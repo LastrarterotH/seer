@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seer: grabadora y editor de pantalla para Mac</title>
+<meta name="description" content="Grabadora y editor de pantalla nativa para Mac, escrita en Swift. Graba la pantalla, el mouse, la voz y la cámara por separado, y después te deja editar y exportar a video. Hecho con Claude.">
+<meta property="og:title" content="Seer">
+<meta property="og:description" content="Ve lo que haces. Muestra lo que sabes. Grabadora y editor de pantalla para Mac.">
+<meta property="og:image" content="https://lastrarteroth.github.io/seer/icono.png">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root {
+    --ventana: #FFFFFF;
+    --tinta: #111113;
+    --gris: #6E6E73;
+    --gris2: #A1A1A6;
+    --linea: #E5E5EA;
+    --suave: #F5F5F7;
+    --lateral: #F7F7F9;
+    --rojo: #E5281F;
+    --foco: #111113;
+    --fuente: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ventana); color: var(--tinta); font-family: var(--fuente); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  a:focus-visible, .boton:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; border-radius: 4px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--suave); padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+  img { max-width: 100%; height: auto; display: block; }
+  .ancho { width: min(1120px, 100% - 48px); margin: 0 auto; }
+
+  .logo { display: inline-flex; align-items: baseline; font-weight: 700; letter-spacing: -.04em; line-height: .9; text-decoration: none; }
+  .logo i { display: block; width: .19em; height: .19em; border-radius: 50%; background: var(--rojo); margin-left: .05em; flex: none; }
+
+  .barra { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.88); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--linea); }
+  .barra .ancho { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .barra .logo { font-size: 26px; }
+  .menu { display: flex; gap: 26px; font-size: 14px; font-weight: 500; }
+  .menu a { text-decoration: none; color: var(--gris); }
+  .menu a:hover { color: var(--tinta); }
+
+  .portada { padding: 76px 0 84px; }
+  .portada .ancho { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.3fr); gap: 48px; align-items: center; }
+  .icono-grande { width: 76px; height: 76px; margin-bottom: 26px; }
+  h1 { font-size: clamp(34px, 4vw, 52px); font-weight: 700; letter-spacing: -.025em; word-spacing: .06em; line-height: 1.06; margin: 0; }
+  .bajada { font-size: 19px; color: var(--gris); letter-spacing: -.01em; line-height: 1.45; margin: 20px 0 0; max-width: 30em; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+  .boton { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: 9px; font-size: 14.5px; font-weight: 600; text-decoration: none; background: var(--ventana); box-shadow: inset 0 0 0 1px var(--linea); }
+  .boton:hover { background: var(--suave); }
+  .boton.principal { background: var(--tinta); color: #fff; box-shadow: none; }
+  .boton.principal:hover { opacity: .86; }
+  .nota { font-size: 13px; color: var(--gris); margin: 16px 0 0; }
+
+  .captura { margin: 0; }
+  .captura img { border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.09), 0 24px 60px rgba(17,17,19,.13); }
+  .captura figcaption { font-size: 13px; color: var(--gris); margin: 14px 4px 0; text-align: center; }
+
+  section { padding: 84px 0; border-top: 1px solid var(--linea); }
+  .rotulo { font-size: 13px; font-weight: 600; color: var(--gris); margin: 0 0 10px; }
+  h2.grande { font-size: clamp(28px, 3.6vw, 40px); font-weight: 700; letter-spacing: -.025em; word-spacing: .05em; line-height: 1.05; margin: 0; }
+  .parrafo { font-size: 17px; color: var(--gris); letter-spacing: -.008em; line-height: 1.5; margin: 16px 0 0; max-width: 36em; }
+  .encabezado { margin-bottom: 40px; }
+  .gris-suave { background: var(--lateral); }
+
+  .sellos { padding: 0; border-top: 0; }
+  .sellos-envoltorio { padding: 0 0 84px; }
+  .rejilla3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+  .sello { padding: 28px 28px 26px; }
+  .sello + .sello { border-left: 1px solid var(--linea); }
+  .sello h3 { font-size: 20px; font-weight: 700; letter-spacing: -.03em; margin: 0 0 8px; }
+  .sello p { font-size: 14.5px; color: var(--gris); margin: 0 0 8px; line-height: 1.5; }
+  .sello p:last-child { margin-bottom: 0; }
+  .sello .glifo { width: 26px; height: 26px; margin-bottom: 14px; fill: none; stroke: var(--tinta); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  .dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 64px; align-items: start; }
+  .pasos { border-top: 1px solid var(--linea); counter-reset: paso; margin: 0; padding: 0; list-style: none; }
+  .paso { display: grid; grid-template-columns: 48px minmax(0, 1fr); padding: 18px 0; border-bottom: 1px solid var(--linea); align-items: baseline; font-size: 15.5px; counter-increment: paso; }
+  .paso:before { content: "0" counter(paso); font-size: 14px; font-weight: 600; color: var(--gris); font-variant-numeric: tabular-nums; }
+  .paso p { margin: 0; }
+  .lista { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--linea); }
+  .lista li { padding: 15px 0; border-bottom: 1px solid var(--linea); font-size: 15.5px; }
+  .lista b { display: block; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+  .lista span { color: var(--gris); font-size: 14.5px; }
+  .centrada { display: flex; justify-content: center; }
+  .centrada .captura img { max-height: 520px; width: auto; }
+  .par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+  .par .captura { display: flex; flex-direction: column; align-items: center; }
+  .par .captura img { max-height: 460px; width: auto; }
+
+  .terminal { margin: 0; min-width: 0; max-width: 100%; padding: 22px 24px; border-radius: 12px; background: var(--suave); box-shadow: inset 0 0 0 1px var(--linea); font-family: var(--mono); font-size: 13px; line-height: 1.75; overflow-x: auto; white-space: pre; color: var(--tinta); }
+  .terminal .p, .terminal .c { color: var(--gris); }
+  .terminal .p { user-select: none; }
+  .requisitos { margin: 22px 0 0; padding-left: 20px; color: var(--gris); font-size: 15.5px; }
+  .requisitos li { margin: 6px 0; }
+  .aviso { margin: 22px 0 0; font-size: 15.5px; font-weight: 600; }
+
+  footer { border-top: 1px solid var(--linea); padding: 40px 0 56px; background: var(--lateral); }
+  footer p { font-size: 13.5px; color: var(--gris); margin: 0 0 8px; max-width: 52em; }
+  footer .logo { font-size: 22px; margin-bottom: 14px; color: var(--tinta); }
+
+  @media (max-width: 900px) {
+    .portada { padding: 48px 0 56px; }
+    .portada .ancho, .dos, .par { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+    .rejilla3 { grid-template-columns: minmax(0, 1fr); }
+    .sello + .sello { border-left: 0; border-top: 1px solid var(--linea); }
+    section { padding: 56px 0; }
+    .sellos-envoltorio { padding-bottom: 56px; }
+    .menu a:not(:last-child) { display: none; }
+  }
+  @media (max-width: 520px) {
+    .ancho { width: calc(100% - 36px); }
+    .bajada { font-size: 17px; }
+    .paso { grid-template-columns: 36px minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="barra">
+  <div class="ancho">
+    <a class="logo" href="#inicio" aria-label="Seer, inicio">Seer<i aria-hidden="true"></i></a>
+    <nav class="menu" aria-label="Secciones">
+      <a href="#usarla">Usarla</a>
+      <a href="#editor">El editor</a>
+      <a href="#permisos">Permisos</a>
+      <a href="#instalar">Instalar</a>
+      <a href="https://github.com/LastrarterotH/seer">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="inicio">
+  <div class="portada">
+    <div class="ancho">
+      <div>
+        <img class="icono-grande" src="icono.png" alt="Ícono de Seer: un ojo negro con la pupila roja" width="76" height="76">
+        <h1>Ve lo que haces. Muestra lo que sabes.</h1>
+        <p class="bajada">Seer es una grabadora y editor de pantalla nativa para Mac, escrita en Swift. Graba la pantalla, el mouse, la voz y la cámara por separado, y después te deja editar el resultado y exportarlo a video. Vive en la barra de menús.</p>
+        <div class="acciones">
+          <a class="boton principal" href="https://github.com/LastrarterotH/seer">Ver el código en GitHub</a>
+          <a class="boton" href="#instalar">Cómo instalarla</a>
+        </div>
+        <p class="nota">macOS 15.2 o posterior. Apple Silicon. Dominio público.</p>
+      </div>
+      <figure class="captura">
+        <img src="img/editor.png" width="1600" height="1000" alt="El editor de Seer: vista previa con fondo degradado, línea de tiempo con cortes, audio, zoom y cámara, y el panel de ajustes a la derecha.">
+        <figcaption>El editor, con una grabación de ejemplo.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="sellos">
+    <div class="ancho sellos-envoltorio">
+      <div class="rejilla3" role="group" aria-label="Hecho con Claude, autoría y garantía">
+        <div class="sello">
+          <svg class="glifo" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 3v4M13 19v4M3 13h4M19 13h4M6 6l2.8 2.8M17.2 17.2 20 20M20 6l-2.8 2.8M8.8 17.2 6 20"/></svg>
+          <h3>Hecho con Claude</h3>
+          <p>El diseño, el código y las pruebas los hizo Claude (Anthropic) en Claude Code, a partir de pedidos en lenguaje corriente. No es un producto de Anthropic ni cuenta con su respaldo.</p>
+        </div>
+        <div class="sello">
+          <svg class="glifo" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 3 4.5 6.5V13c0 5 3.6 8.4 8.5 10 4.9-1.6 8.5-5 8.5-10V6.5Z"/><path d="m9 13 3 3 5-5.5"/></svg>
+          <h3>Autoría</h3>
+          <p>Seer se escribió desde cero, sin ingeniería inversa de ningún otro programa.</p>
+          <p>Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).</p>
+        </div>
+        <div class="sello">
+          <svg class="glifo" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="9.5"/><path d="M13 7.5V14M13 17.5v.5"/></svg>
+          <h3>Tal cual, sin garantía</h3>
+          <p>Haz una grabación corta de prueba antes de usarla en algo importante.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="usarla">
+    <div class="ancho dos">
+      <div>
+        <p class="rotulo">Usarla</p>
+        <h2 class="grande">Del panel al video.</h2>
+        <p class="parrafo">Seer no tiene ventana principal: aparece su ícono en la barra de menús y, la primera vez, una bienvenida.</p>
+        <figure class="captura centrada" style="margin-top:32px">
+          <img src="img/panel.png" width="800" height="876" alt="El panel de grabación de Seer: pestañas Pantalla, Ventana y Zona, selección de micrófono y cámara, audio de apps, el botón rojo Grabar y el atajo de teclado.">
+        </figure>
+      </div>
+      <ol class="pasos">
+        <li class="paso"><p>Abre el panel desde el ícono y elige qué grabar: la pantalla, una ventana o una zona.</p></li>
+        <li class="paso"><p>Decide si grabas la voz (micrófono), el audio de la computadora o de ciertas apps, y la cámara.</p></li>
+        <li class="paso"><p>Empieza con el botón del panel o con el atajo global (<code>⌘⇧2</code> por defecto; en Ajustes puedes elegir <code>⌥⌘R</code> o <code>⌃⌘R</code>). Hay una cuenta regresiva.</p></li>
+        <li class="paso"><p>Para detener, usa el mismo atajo o el panel.</p></li>
+        <li class="paso"><p>Al detener, la grabación se abre sola en el editor. Las anteriores están en la ventana Grabaciones.</p></li>
+        <li class="paso"><p>Elige un estilo, ajusta lo que quieras y usa "Exportar".</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="editor" class="gris-suave">
+    <div class="ancho">
+      <div class="encabezado">
+        <p class="rotulo">El editor</p>
+        <h2 class="grande">Cambia el aspecto sin volver a grabar.</h2>
+        <p class="parrafo">Como la pantalla, el cursor y la cámara se guardan por separado, puedes cambiar el estilo después. Cada grabación guarda <code>pantalla.mov</code>, <code>camara.mov</code> (si grabaste cámara), <code>eventos.json</code> (mouse y clics) y <code>proyecto.json</code> (tu edición).</p>
+      </div>
+      <ul class="lista">
+        <li><b>Contenido</b><span>Cortar, dividir, quitar tramos y cambiar la velocidad en la línea de tiempo.</span></li>
+        <li><b>Fondo</b><span>Colores, degradados, una biblioteca de fondos o una imagen tuya. El video sale en 16:9 o con la forma de tu pantalla, y la grabación ocupa del 50 al 100 % del cuadro: al 100 %, sin fondo a la vista.</span></li>
+        <li><b>Cursor</b><span>Tamaño, forma, efecto de clic, suavizado, ocultarlo o volverlo al punto de partida al final.</span></li>
+        <li><b>Cámara</b><span>Su lugar y su forma sobre la pantalla.</span></li>
+        <li><b>Zoom</b><span>Bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics.</span></li>
+        <li><b>Audio y música</b><span>Limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.</span></li>
+        <li><b>Estilos</b><span>Guarda una combinación y úsala en la próxima grabación.</span></li>
+        <li><b>Exportar</b><span>Video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo.</span></li>
+      </ul>
+      <div class="par" style="margin-top:56px">
+        <figure class="captura">
+          <img src="img/estilos.png" width="624" height="962" alt="La pestaña Estilos del editor: tres estilos guardados, Predeterminado, Clases y LinkedIn, cada uno con su miniatura.">
+          <figcaption>Los estilos guardan fondo, cursor y cámara. No tocan los cortes, el zoom ni el audio.</figcaption>
+        </figure>
+        <figure class="captura">
+          <img src="img/bienvenida.png" width="1040" height="760" alt="La tarjeta de bienvenida de Seer: el ícono del ojo, el logotipo Seer con punto rojo y la frase Ve lo que haces. Muestra lo que sabes.">
+          <figcaption>La bienvenida de la primera vez.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="permisos">
+    <div class="ancho dos">
+      <div>
+        <p class="rotulo">Permisos</p>
+        <h2 class="grande">Pide solo lo que usa.</h2>
+        <p class="parrafo">Nunca pide Accesibilidad ni Monitoreo de entrada. El atajo global y el registro del mouse funcionan sin ellos. Los permisos están en Ajustes del Sistema &gt; Privacidad y seguridad, y el panel de Seer tiene atajos para llegar ahí.</p>
+      </div>
+      <ul class="lista">
+        <li><b>Grabación de pantalla</b><span>Obligatorio. Después de darlo, macOS exige reabrir la app (el panel te ofrece hacerlo).</span></li>
+        <li><b>Micrófono</b><span>Solo si grabas tu voz.</span></li>
+        <li><b>Cámara</b><span>Solo si grabas tu cámara.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="instalar" class="gris-suave">
+    <div class="ancho dos">
+      <div>
+        <p class="rotulo">Instalar</p>
+        <h2 class="grande">Compílala en tu Mac.</h2>
+        <p class="parrafo">No está notarizada por Apple y no se distribuye ya compilada: la compilas tú en tu Mac.</p>
+        <ul class="requisitos">
+          <li>macOS 15.2 o posterior, con Apple Silicon.</li>
+          <li>Las herramientas de línea de comandos de Apple: <code>xcode-select --install</code>. No necesita Xcode.</li>
+          <li><b>Certificado (opcional):</b> <code>herramientas/certificado.sh</code> crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero (te pide la contraseña de macOS). Con él, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones. Sin él, los pide de nuevo cada vez que reinstalas.</li>
+          <li><b>Versiones nuevas:</b> en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.</li>
+          <li><b>Actualizar:</b> en la carpeta donde clonaste el código, corre <code>git pull</code> y <code>./build.sh</code>. Tus grabaciones y tus estilos se conservan.</li>
+        </ul>
+      </div>
+      <pre class="terminal"><span class="p">$</span> git clone https://github.com/LastrarterotH/seer.git
+<span class="p">$</span> cd seer
+<span class="p">$</span> herramientas/certificado.sh  <span class="c"># opcional</span>
+<span class="p">$</span> ./build.sh   <span class="c"># compila e instala</span>
+<span class="c"># para actualizar, en la misma carpeta:</span>
+<span class="p">$</span> git pull
+<span class="p">$</span> ./build.sh</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="ancho">
+    <a class="logo" href="#inicio" aria-label="Seer, inicio">Seer<i aria-hidden="true"></i></a>
+    <p>Hecho con Claude Code. Seer no es un producto de Anthropic ni cuenta con su respaldo. Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).</p>
+    <p>El código es de dominio público (<a href="https://github.com/LastrarterotH/seer/blob/main/LICENSE">Unlicense</a>): haz con él lo que quieras, sin pedir permiso ni nombrar a nadie. La excepción es la música: las muestras de instrumentos de <code>Recursos/Musica</code> son de terceros y conservan su licencia. El piano eléctrico (jRhodes3d, de Jeff Learman) es CC BY 4.0, y sus muestras modificadas también se ofrecen bajo CC BY-SA 4.0. Los demás instrumentos son CC0 según su archivo de créditos. El detalle está en <a href="https://github.com/LastrarterotH/seer/blob/main/Recursos/Musica/CREDITOS.md">Recursos/Musica/CREDITOS.md</a>.</p>
+    <p><a href="https://github.com/LastrarterotH/seer">github.com/LastrarterotH/seer</a></p>
+  </div>
+</footer>
+</body>
+</html>
