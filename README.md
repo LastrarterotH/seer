@@ -129,7 +129,7 @@ Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --gra
 
 ## Licencia
 
-El código es de dominio público ([Unlicense](LICENSE)): haz con él lo que quieras, sin pedir permiso ni nombrar a nadie.
+El código usa la licencia [0BSD](LICENSE) (Zero-Clause BSD): haz con él lo que quieras, sin pedir permiso ni nombrar a nadie.
 
 **La excepción es la música.** Las muestras de instrumentos de `Recursos/Musica` no son de este proyecto: son de terceros y conservan su licencia.
 El piano eléctrico (jRhodes3d, de Jeff Learman) es CC BY 4.0, y sus muestras modificadas también se ofrecen bajo CC BY-SA 4.0.
