@@ -1,0 +1,343 @@
+import Foundation
+import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
+
+struct Grabacion: Equatable {
+    var carpeta: URL; var fecha: Date; var duracion: Double?; var bytes: Int64
+    var tipo: TipoFuente? = nil        // de `fuente` en eventos.json; nil en las de versión 1
+    var rescatada = false              // la carpeta tiene `.rescatada`
+}
+
+/// "pantalla", "zona", "ventana: <app> - <título>" a su tipo; nil si no se reconoce.
+func tipoDesdeFuente(_ fuente: String?) -> TipoFuente? {
+    guard let fuente else { return nil }
+    if fuente.hasPrefix("ventana") { return .ventana }
+    return TipoFuente(rawValue: fuente)
+}
+
+/// Meses abreviados sin punto, compartidos por `describir` y `fechaCorta`.
+let mesesCortos = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+enum ErrorGrabaciones: LocalizedError {
+    case sinVideo(URL)
+    case yaSeGraba, grabandoAhora
+    var errorDescription: String? {
+        switch self {
+        case .sinVideo(let c): return "No hay video que recuperar en \(c.path)."
+        case .yaSeGraba: return "Esa carpeta ya se está grabando."
+        case .grabandoAhora: return "Esa grabación todavía se está grabando."
+        }
+    }
+}
+
+/// Bloqueo (flock) sobre `<carpeta>/.grabando`: lo tiene quien graba y guarda esa carpeta.
+final class BloqueoGrabacion {
+    private var fd: Int32
+    private let ruta: String
+    fileprivate init(fd: Int32, ruta: String) { self.fd = fd; self.ruta = ruta }
+    deinit { soltar() }
+    func soltar() {
+        guard fd >= 0 else { return }
+        unlink(ruta)
+        flock(fd, LOCK_UN)
+        close(fd)
+        fd = -1
+    }
+}
+
+enum MigracionCarpeta: Equatable { case nada, movida, ambas, fallo(String) }
+
+/// Carpetas de grabaciones: una por grabación, con pantalla.mov, eventos y proyecto.
+enum Grabaciones {
+    /// Carpeta de siempre: Películas/Seer.
+    static var porDefecto: URL {
+        FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("Seer")
+    }
+
+    /// Carpeta elegida en Ajustes; la pone la app desde `Preferencias.carpeta` al arrancar.
+    nonisolated(unsafe) static var elegida: URL?
+
+    static var raiz: URL { elegida ?? porDefecto }
+
+    /// La vieja existe y la nueva no: la renombra (.movida). Existen las dos: no toca nada (.ambas). Si el renombre falla: .fallo con el detalle y nada cambia. Si no: .nada.
+    static func migrar(desde vieja: URL, a nueva: URL) -> MigracionCarpeta {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: vieja.path) else { return .nada }
+        if fm.fileExists(atPath: nueva.path) { return .ambas }
+        do { try fm.moveItem(at: vieja, to: nueva); return .movida } catch { return .fallo(String(describing: error)) }
+    }
+
+    private static func formato(_ zona: TimeZone) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zona
+        f.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        return f
+    }
+
+    static func nombreCarpeta(_ fecha: Date, zona: TimeZone = .current) -> String {
+        formato(zona).string(from: fecha)
+    }
+
+    /// Crea la carpeta de una grabación nueva; si el nombre ya existe agrega " (2)", " (3)"…
+    static func nueva(en raiz: URL, fecha: Date) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: raiz, withIntermediateDirectories: true)
+        let base = nombreCarpeta(fecha)
+        var n = 1
+        while true {
+            let nombre = n == 1 ? base : "\(base) (\(n))"
+            let url = raiz.appendingPathComponent(nombre, isDirectory: true)
+            if !fm.fileExists(atPath: url.path) {
+                try fm.createDirectory(at: url, withIntermediateDirectories: false)
+                return url
+            }
+            n += 1
+        }
+    }
+
+    static func bloquear(_ carpeta: URL) throws -> BloqueoGrabacion {
+        let ruta = carpeta.appendingPathComponent(".grabando").path
+        let fd = open(ruta, O_RDWR | O_CREAT, 0o644)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: ruta]) }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            let e = errno
+            close(fd)
+            if e == EWOULDBLOCK { throw ErrorGrabaciones.yaSeGraba }
+            throw POSIXError(POSIXErrorCode(rawValue: e) ?? .EIO)
+        }
+        return BloqueoGrabacion(fd: fd, ruta: ruta)
+    }
+
+    /// true si alguien tiene el bloqueo de la carpeta ahora (un `.grabando` sobrante sin bloqueo no cuenta).
+    static func enUso(_ carpeta: URL) -> Bool {
+        let fd = open(carpeta.appendingPathComponent(".grabando").path, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 { flock(fd, LOCK_UN); return false }
+        return errno == EWOULDBLOCK
+    }
+
+    private static func subcarpetas(_ raiz: URL) -> [URL] {
+        let claves: [URLResourceKey] = [.isDirectoryKey, .creationDateKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: claves,
+                                                                options: [.skipsHiddenFiles])) ?? []
+        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+    }
+
+    private static func existe(_ carpeta: URL, _ nombre: String) -> Bool {
+        FileManager.default.fileExists(atPath: carpeta.appendingPathComponent(nombre).path)
+    }
+
+    private static func fechaDe(_ carpeta: URL) -> Date {
+        var nombre = carpeta.lastPathComponent
+        if let r = nombre.range(of: #" \(\d+\)$"#, options: .regularExpression) { nombre.removeSubrange(r) }
+        if let f = formato(.current).date(from: nombre) { return f }
+        return (try? carpeta.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+    }
+
+    static func bytesDe(_ carpeta: URL) -> Int64 {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: carpeta, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
+        return urls.reduce(Int64(0)) { suma, u in
+            let v = try? u.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            return v?.isRegularFile == true ? suma + Int64(v?.fileSize ?? 0) : suma
+        }
+    }
+
+    /// Solo `version`, `duracion` y `fuente` de eventos.json: no decodifica las muestras del mouse.
+    private struct EventosMinimos: Decodable { var version: Int; var duracion: Double; var fuente: String? }
+    private struct DatosEventos { var duracion: Double?; var tipo: TipoFuente? }
+    private static let candado = NSLock()
+    private static var cacheEventos: [String: DatosEventos] = [:]
+    /// Cuántas veces se decodificó un eventos.json para medir su duración (las pruebas lo leen).
+    private(set) static var mediciones = 0
+
+    /// Duración y tipo de eventos.json; nil en ambos si no existe, está dañado o es de una versión más nueva.
+    /// Se recuerda en memoria por ruta + fecha de modificación + tamaño.
+    private static func datosDe(_ carpeta: URL) -> DatosEventos {
+        let url = carpeta.appendingPathComponent("eventos.json")
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path) else { return DatosEventos() }
+        let tam = (a[.size] as? NSNumber)?.int64Value ?? -1
+        let mod = (a[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        let clave = "\(url.path)|\(mod)|\(tam)"
+        candado.lock(); defer { candado.unlock() }
+        if let guardada = cacheEventos[clave] { return guardada }
+        mediciones += 1
+        var d = DatosEventos()
+        if let datos = try? Data(contentsOf: url), let m = try? JSONDecoder().decode(EventosMinimos.self, from: datos),
+           m.version <= Eventos.versionActual {
+            d = DatosEventos(duracion: m.duracion, tipo: tipoDesdeFuente(m.fuente))
+        }
+        cacheEventos[clave] = d
+        return d
+    }
+
+    /// Tope de la lista completa de la ventana Grabaciones.
+    static let maximoListadas = 500
+
+    static func listar(en raiz: URL, maximo: Int = 10) -> [Grabacion] {
+        // Lo barato primero (fecha); bytes y duración solo de las que se muestran.
+        let candidatas = subcarpetas(raiz).filter { existe($0, "pantalla.mov") && !enUso($0) }
+            .map { ($0, fechaDe($0)) }
+            .sorted { $0.1 > $1.1 }
+            .prefix(max(0, maximo))
+        return candidatas.map {
+            let datos = datosDe($0.0)
+            return Grabacion(carpeta: $0.0, fecha: $0.1, duracion: datos.duracion, bytes: bytesDe($0.0),
+                             tipo: datos.tipo, rescatada: existe($0.0, ".rescatada"))
+        }
+    }
+
+    static func pendientesDeRecuperar(en raiz: URL) -> [URL] {
+        subcarpetas(raiz).filter {
+            existe($0, "pantalla.mov") && existe($0, "eventos.diario") && !existe($0, "eventos.json") && !enUso($0)
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// El archivo que abre "Escuchar": `microfono.mov` o, si no está, el primer segmento (`microfono-2.mov`, ...). Nil si no hay ninguno.
+    static func primerArchivoDeMicrofono(en carpeta: URL) -> URL? {
+        let existe = { (n: String) in FileManager.default.fileExists(atPath: carpeta.appendingPathComponent(n).path) }
+        if existe("microfono.mov") { return carpeta.appendingPathComponent("microfono.mov") }
+        let nombres = (try? FileManager.default.contentsOfDirectory(atPath: carpeta.path)) ?? []
+        let segmentos = nombres.compactMap { n -> (Int, String)? in
+            guard n.hasPrefix("microfono-"), n.hasSuffix(".mov"),
+                  let numero = Int(n.dropFirst("microfono-".count).dropLast(".mov".count)), numero >= 2 else { return nil }
+            return (numero, n)
+        }.sorted { $0.0 < $1.0 }
+        return segmentos.first.map { carpeta.appendingPathComponent($0.1) }
+    }
+
+    private static func tieneContenido(_ carpeta: URL, _ nombre: String) -> Bool {
+        let ruta = carpeta.appendingPathComponent(nombre).path
+        guard let t = (try? FileManager.default.attributesOfItem(atPath: ruta))?[.size] as? NSNumber else { return false }
+        return t.int64Value > 0
+    }
+
+    /// Escribe eventos.json y proyecto.json y, solo si ambos salieron bien, borra el diario.
+    /// Las pistas que no quedaron en disco (o quedaron vacías) se quitan de los eventos.
+    static func guardar(_ eventos: Eventos, en carpeta: URL, estilo: Estilo) throws {
+        var e = eventos
+        if !tieneContenido(carpeta, "camara.mov") { e.camaraInicio = nil }
+        if !tieneContenido(carpeta, "audio-apps.mov") { e.appsInicio = nil }
+        if !tieneContenido(carpeta, "microfono.mov") { e.microfonoInicio = nil }
+        let segmentos = e.microfonoSegmentos?.filter { tieneContenido(carpeta, $0.archivo) }
+        e.microfonoSegmentos = (segmentos?.isEmpty ?? true) ? nil : segmentos
+        try e.guardar(carpeta.appendingPathComponent("eventos.json"))
+        try Proyecto.inicial(eventos: e, estilo: estilo).guardar(carpeta.appendingPathComponent("proyecto.json"))
+        Captura.borrarDiario(en: carpeta)
+    }
+
+    static func recuperar(_ carpeta: URL, estilo: Estilo) throws {
+        guard !enUso(carpeta) else { throw ErrorGrabaciones.grabandoAhora }
+        let video = carpeta.appendingPathComponent("pantalla.mov")
+        guard FileManager.default.fileExists(atPath: video.path) else { throw ErrorGrabaciones.sinVideo(carpeta) }
+        let duracion = duracionDeVideo(video)
+        guard let duracion, duracion.isFinite, duracion > 0 else { throw ErrorGrabaciones.sinVideo(carpeta) }
+        let texto = try String(contentsOf: carpeta.appendingPathComponent("eventos.diario"), encoding: .utf8)
+        let eventos = try armarEventos(diario: texto, duracion: duracion)
+        try guardar(eventos, en: carpeta, estilo: estilo)
+        marcarRescatada(carpeta)
+        try? FileManager.default.removeItem(at: carpeta.appendingPathComponent(".grabando"))
+    }
+
+    /// Deja el archivo vacío `.rescatada` en la carpeta.
+    static func marcarRescatada(_ carpeta: URL) {
+        FileManager.default.createFile(atPath: carpeta.appendingPathComponent(".rescatada").path, contents: Data())
+    }
+
+    /// `miniatura.jpg`: cuadro de pantalla.mov en min(1 s, duración/2), 320 px de ancho como máximo, JPEG 0,7.
+    /// Si ya existe no la rehace. nil si falla. Bloquea: llamar fuera del hilo principal.
+    static func miniatura(de carpeta: URL) -> URL? {
+        let destino = carpeta.appendingPathComponent("miniatura.jpg")
+        if FileManager.default.fileExists(atPath: destino.path) { return destino }
+        let video = carpeta.appendingPathComponent("pantalla.mov")
+        guard FileManager.default.fileExists(atPath: video.path) else { return nil }
+        do {
+            let asset = AVURLAsset(url: video)
+            guard let pista = try esperarMiniatura({ try await asset.loadTracks(withMediaType: .video).first }) else { return nil }
+            let rango = try esperarMiniatura { try await pista.load(.timeRange) }
+            let t = min(1, rango.duration.seconds / 2)
+            let generador = AVAssetImageGenerator(asset: asset)
+            generador.appliesPreferredTrackTransform = true
+            generador.maximumSize = CGSize(width: 320, height: 100_000)
+            let momento = CMTime(seconds: rango.start.seconds + t, preferredTimescale: 6000)
+            let imagen = try esperarMiniatura { try await generador.image(at: momento).image }
+            let datos = NSMutableData()
+            guard let salida = CGImageDestinationCreateWithData(datos, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(salida, imagen, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
+            guard CGImageDestinationFinalize(salida) else { return nil }
+            try (datos as Data).write(to: destino, options: .atomic)
+            return destino
+        } catch {
+            return nil
+        }
+    }
+
+    private static func duracionDeVideo(_ url: URL) -> Double? {
+        let caja = CajaDuracion()
+        let hecho = DispatchSemaphore(value: 0)
+        Task.detached {
+            if let d = try? await AVURLAsset(url: url).load(.duration) { caja.valor = d.seconds }
+            hecho.signal()
+        }
+        hecho.wait()
+        return caja.valor
+    }
+}
+
+private final class CajaDuracion: @unchecked Sendable { var valor: Double? }
+
+private final class CajaResultado<V>: @unchecked Sendable { var valor: Result<V, Error>? }
+/// Espera un trabajo async (las APIs modernas de AVFoundation lo son); el mismo patrón que `esperarAsync` del Exportador.
+private func esperarMiniatura<T>(_ trabajo: @escaping () async throws -> T) throws -> T {
+    let caja = CajaResultado<T>()
+    let semaforo = DispatchSemaphore(value: 0)
+    Task {
+        do { caja.valor = .success(try await trabajo()) } catch { caja.valor = .failure(error) }
+        semaforo.signal()
+    }
+    semaforo.wait()
+    return try caja.valor!.get()
+}
+
+func formatoBytes(_ b: Int64) -> String {
+    if b < 1_000_000 { return "menos de 1 MB" }
+    if b < 1_000_000_000 { return "\(Int((Double(b) / 1_000_000).rounded())) MB" }
+    return String(format: "%.1f", locale: Locale(identifier: "es"), Double(b) / 1_000_000_000) + " GB"
+}
+
+func formatoDuracion(_ s: Double) -> String {
+    let t = Int(max(0, s).rounded())
+    let h = t / 3600, m = (t % 3600) / 60, seg = t % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, seg) : String(format: "%d:%02d", m, seg)
+}
+
+func describir(_ g: Grabacion, zona: TimeZone = .current) -> String {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = zona
+    let c = cal.dateComponents([.month, .day, .hour, .minute], from: g.fecha)
+    let cuando = String(format: "%d %@ %02d:%02d", c.day ?? 1, mesesCortos[(c.month ?? 1) - 1], c.hour ?? 0, c.minute ?? 0)
+    var partes = [cuando]
+    if let d = g.duracion { partes.append(formatoDuracion(d)) }
+    partes.append(formatoBytes(g.bytes))
+    return partes.joined(separator: " · ")
+}
+
+/// Rectángulo entre dos puntos de un arrastre, normalizado y recortado al límite (vacío si queda fuera).
+func rectDesdeArrastre(_ a: CGPoint, _ b: CGPoint, dentro limite: CGRect) -> CGRect {
+    let r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+    let c = r.intersection(limite.standardized)
+    return c.isNull ? .zero : c
+}
+
+extension Grabaciones {
+    /// El único bloque de "recuperar si hace falta" (lo usan el editor y la exportación). Si falta eventos.json y está
+    /// eventos.diario, recupera con `estilo` y da true; si no, no toca nada y da false.
+    static func recuperarSiFalta(_ carpeta: URL, estilo: Estilo) throws -> Bool {
+        guard !existe(carpeta, "eventos.json"), existe(carpeta, "eventos.diario") else { return false }
+        try recuperar(carpeta, estilo: estilo)
+        return true
+    }
+}

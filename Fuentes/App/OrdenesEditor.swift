@@ -1,0 +1,132 @@
+import Foundation
+
+// Las órdenes de edición que salen de las teclas (y, en las tareas siguientes, de los menús y los gestos).
+// Qué orden toca la decide `ordenTecla` (Nucleo, con pruebas); aquí solo se aplica.
+
+extension ModeloEditor {
+    /// Un paso de deshacer por orden; deja `seleccion` válida. `.cortarRango(r)` corta el rango (`cortarElRango`), sea de
+    /// Contenido o de Audio (imagen y sonido); `.dividirCamara` divide el bloque bajo el cabezal y lo deja elegido;
+    /// `.silenciarRango(r)` pone un tramo al 0 % sobre el rango de Audio y lo deja elegido.
+    func ejecutar(_ o: OrdenEditor) {
+        switch o {
+        case .dividirContenido:
+            dividirAqui(cabezal)
+        case .dividirCamara:
+            dividirCamara(en: cabezal)
+        case .alternarCorte(let i):
+            alternarCorte(i)
+        case .cortarRango(let r):
+            cortarElRango(r)
+        case .silenciarRango(let r):
+            guard case .audio(let carril) = r.barra else { return }
+            var indice: Int?
+            cambiar { indice = $0.ponerTramo(carril, desde: r.inicio, hasta: r.fin, volumen: 0, fps: fps) }
+            if let indice {
+                seleccion = .tramo(carril, indice)
+                rango = nil
+                avisar(.tramoSilenciado)
+            } else {
+                avisar(.tramoCorto)
+            }
+        case .alternarSilencio(let carril, let i):
+            guard proyecto.tramos(carril).indices.contains(i) else { return }
+            cambiar { $0.alternarSilencio(carril, i) }
+            avisar(proyecto.tramos(carril)[i].volumen == 0 ? .tramoSilenciado : .tramoAlCien)
+        case .quitarTramo(let carril, let i):
+            guard proyecto.tramos(carril).indices.contains(i) else { return }
+            cambiar { $0.quitarTramo(carril, i) }
+            seleccion = nil
+            avisar(.tramoQuitado)
+        case .moverTramo(let carril, let i, let n):
+            guard proyecto.tramos(carril).indices.contains(i) else { return }
+            let destino = proyecto.tramos(carril)[i].inicio + Double(n) / Double(fps), duracion = eventos.duracion
+            cambiar { $0.moverTramo(carril, i, aInicio: destino, duracion: duracion) }
+        case .agregarZoom:
+            let t = cabezal, duracion = eventos.duracion
+            let encima = proyecto.zooms.contains { t >= $0.inicio - 1e-9 && t < $0.fin - 1e-9 }
+            var indice: Int?
+            cambiar { indice = $0.agregarZoom(en: t, duracion: duracion, fps: fps) }
+            if let indice {
+                seleccion = .zoom(indice)
+                avisar(.zoomAgregado)
+            } else {
+                avisar(encima ? .yaHayZoom : .noCabeZoom)
+            }
+        case .quitarZoom(let i):
+            guard proyecto.zooms.indices.contains(i) else { return }
+            cambiar { $0.quitarZoom(i) }
+            seleccion = nil
+            avisar(.zoomQuitado)
+        case .quitarCamara(let i):
+            var quitado = false
+            cambiar { quitado = $0.quitarCamara(i) }
+            if quitado { seleccion = nil }
+            avisar(quitado ? .camaraQuitada : .camaraUnBloque)
+        case .velocidad(let i, let v):
+            guard proyecto.contenido.indices.contains(i) else { return }
+            cambiarVelocidad(pedazo: i, v)
+        case .moverPedazo(let i, let n):
+            guard proyecto.contenido.indices.contains(i) else { return }
+            var valido = false
+            cambiar { valido = $0.moverPedazo(i, en: Double(n) / Double(fps), fps: fps) }
+            if !valido { avisar(.primeroYUltimo) }
+        case .moverZoom(let i, let n):
+            guard proyecto.zooms.indices.contains(i) else { return }
+            let destino = proyecto.zooms[i].inicio + Double(n) / Double(fps), duracion = eventos.duracion
+            cambiar { $0.moverZoom(i, aInicio: destino, duracion: duracion) }
+        case .moverCamara(let i, let n):
+            var valido = false
+            cambiar { valido = $0.moverBloqueCamara(i, en: Double(n) / Double(fps), fps: fps) }
+            if !valido { avisar(.primeroYUltimo) }
+        case .aviso(let a):
+            avisar(a)
+        }
+        seleccion = seleccionValida(seleccion, proyecto: proyecto)
+    }
+
+    /// Corta de r.inicio a r.fin con `Proyecto.cortarRango(desde:hasta:fps:)`: el único camino de la orden ⌫ y del menú
+    /// "Cortar el rango", para rangos de Contenido y de Audio. Los de Zoom y Cámara no cortan nada.
+    func cortarElRango(_ r: RangoMarcado) {
+        switch r.barra {
+        case .contenido, .audio: break
+        case .zoom, .camara: return
+        }
+        cambiarConservandoElegido { $0.cortarRango(desde: r.inicio, hasta: r.fin, fps: fps) }
+        rango = nil
+        avisar(.rangoCortado(r.inicio, r.fin))
+    }
+
+    /// Parte en `t` el bloque de cámara que lo contiene y deja elegido el que empieza ahí. Un paso de deshacer.
+    func dividirCamara(en t: Double) {
+        var dividido = false
+        cambiar { dividido = $0.dividirCamara(en: t, fps: fps) }
+        if dividido {
+            seleccion = proyecto.camara.firstIndex { $0.inicio - 1e-9 <= t && t < $0.fin - 1e-9 }.map(Seleccion.camara)
+            avisar(.camaraDividida(t))
+        } else {
+            avisar(proyecto.avisoSinDividirCamara(en: t))
+        }
+    }
+
+    /// Las teclas de edición (C, ⌫, Z, 1 2 4 8, ⌥← ⌥→, Esc, ?). false si la tecla no es de aquí o no hay nada que soltar.
+    func atenderEdicion(_ a: AccionTecla) -> Bool {
+        // Con la hoja de atajos abierta, solo ? y Esc llegan; el resto no edita detrás de ella.
+        if hojaAtajos, !teclaPasaConHoja(a) { return true }
+        if let orden = ordenTecla(a, seleccion: seleccionValida(seleccion, proyecto: proyecto), rango: rango) {
+            ejecutar(orden)
+            return true
+        }
+        switch a {
+        case .verAtajos:
+            hojaAtajos.toggle()
+        case .soltar:
+            if hojaAtajos { hojaAtajos = false; return true }
+            guard seleccion != nil || rango != nil else { return false }
+            seleccion = nil
+            rango = nil
+        default:
+            return false
+        }
+        return true
+    }
+}

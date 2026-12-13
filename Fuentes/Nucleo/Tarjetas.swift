@@ -1,0 +1,261 @@
+import Foundation
+
+// Tarjetas del panel: qué dicen (catálogo de la sección 6.11) y en qué orden se apilan (cola).
+
+enum ResumenSilencio: Equatable { case todo, tramo(Double) }
+
+struct ResumenGrabacion: Equatable {
+    var grabacion: Grabacion
+    var faltas: [Falta] = []
+    var silencio: ResumenSilencio? = nil
+    /// La pista del micrófono quedó guardada: solo entonces la tarjeta ofrece "Escuchar".
+    var pistaMicrofono = true
+}
+
+enum CausaInicio: Equatable { case permisoPantalla, ventanaCerrada, otra }
+
+enum TipoTarjeta: Equatable {
+    case lista(ResumenGrabacion), cortada(ResumenGrabacion), detenidaPorDisco(ResumenGrabacion), rescatada(ResumenGrabacion)
+    case noGuardada(detalle: String)
+    case errorAlEmpezar(CausaInicio, detalle: String, ajustesAbiertos: Bool)
+    case exportando(nombre: String, progreso: Double, restante: String?, pausada: Bool)
+    case videoListo(destino: URL, duracion: Double, bytes: Int64, faltas: [Falta])
+    case errorAlExportar(incompleta: Bool, detalle: String)
+    case exportacionVacia(detalle: String)
+}
+
+enum AccionTarjeta: Equatable {
+    case exportar, mostrarEnFinder, abrir, cancelar, reintentar, abrirAjustesPantalla, volverAAbrir, elegirVentana, escuchar, detalles
+}
+
+struct ContenidoTarjeta: Equatable {
+    var titulo: String
+    var cuerpo: String? = nil
+    var segunda: String? = nil
+    var valor: String? = nil
+    var lineas: [String] = []
+    var acciones: [AccionTarjeta]
+    var invertida = false
+    var detalle: String? = nil
+    var progreso: Double? = nil
+}
+
+func etiqueta(_ a: AccionTarjeta) -> String {
+    switch a {
+    case .exportar: return "Exportar"
+    case .mostrarEnFinder: return "Mostrar en el Finder"
+    case .abrir: return "Abrir"
+    case .cancelar: return "Cancelar"
+    case .reintentar: return "Reintentar"
+    case .abrirAjustesPantalla: return "Abrir Ajustes"
+    case .volverAAbrir: return "Volver a abrir \(Marca.nombre)"
+    case .elegirVentana: return "Elegir ventana"
+    case .escuchar: return "Escuchar"
+    case .detalles: return "Detalles"
+    }
+}
+
+private func textoSilencio(_ s: ResumenSilencio) -> String {
+    switch s {
+    case .todo: return "El micrófono no captó sonido"
+    case .tramo(let segundos): return "El micrófono estuvo sin sonido \(formatoDuracion(segundos))"
+    }
+}
+
+func contenido(_ t: TipoTarjeta, ahora: Date, zona: TimeZone = .current) -> ContenidoTarjeta {
+    switch t {
+    case .lista(let r):
+        let g = r.grabacion
+        var partes: [String] = []
+        if let tipo = g.tipo { partes.append(nombreTipo(tipo)) }
+        if let d = g.duracion { partes.append(formatoDuracion(d)) }
+        partes.append(formatoBytes(g.bytes))
+        var lineas = r.faltas.map(textoFalta)
+        var acciones: [AccionTarjeta] = [.exportar, .mostrarEnFinder]
+        if let s = r.silencio {
+            lineas.append(textoSilencio(s))
+            if r.pistaMicrofono { acciones.append(.escuchar) }
+        }
+        return ContenidoTarjeta(titulo: "Grabación lista", cuerpo: fechaCorta(g.fecha, ahora: ahora, zona: zona),
+                                segunda: partes.joined(separator: ", "), lineas: lineas, acciones: acciones)
+    case .cortada(let r):
+        let titulo = r.grabacion.duracion.map { "La grabación se cortó a los \(formatoDuracion($0))" } ?? "La grabación se cortó"
+        return ContenidoTarjeta(titulo: titulo, cuerpo: "Lo grabado hasta ahí está a salvo.",
+                                acciones: [.exportar, .mostrarEnFinder])
+    case .detenidaPorDisco:
+        return ContenidoTarjeta(titulo: "La grabación se detuvo",
+                                cuerpo: "El disco se llenó. Lo grabado hasta ahí está a salvo.",
+                                acciones: [.mostrarEnFinder])
+    case .rescatada(let r):
+        let resto = r.grabacion.duracion.map { " (\(formatoDuracion($0)))" } ?? ""
+        return ContenidoTarjeta(titulo: "Grabación rescatada", cuerpo: "La app se cerró, pero lo grabado quedó a salvo\(resto).",
+                                acciones: [.exportar, .mostrarEnFinder])
+    case .noGuardada(let detalle):
+        return ContenidoTarjeta(titulo: "La grabación no se guardó",
+                                cuerpo: "No llegó ninguna imagen de la pantalla. Vuelve a intentarlo.",
+                                acciones: [.detalles], invertida: true, detalle: detalle)
+    case .errorAlEmpezar(let causa, let detalle, let ajustesAbiertos):
+        let titulo = "La grabación no empezó"
+        switch causa {
+        case .permisoPantalla:
+            return ContenidoTarjeta(titulo: titulo, cuerpo: "Falta el permiso para ver la pantalla.",
+                                    segunda: "Después de darlo, \(Marca.nombre) se tiene que volver a abrir.",
+                                    acciones: [ajustesAbiertos ? .volverAAbrir : .abrirAjustesPantalla, .detalles],
+                                    invertida: true, detalle: detalle)
+        case .ventanaCerrada:
+            return ContenidoTarjeta(titulo: titulo, cuerpo: "La ventana elegida se cerró. Elige otra.",
+                                    acciones: [.elegirVentana], invertida: true, detalle: detalle)
+        case .otra:
+            return ContenidoTarjeta(titulo: titulo, cuerpo: "Algo falló al preparar la captura. Vuelve a intentarlo.",
+                                    acciones: [.reintentar, .detalles], invertida: true, detalle: detalle)
+        }
+    case .exportando(let nombre, let progreso, let restante, let pausada):
+        return ContenidoTarjeta(titulo: "Exportando \"\(nombre)\"", cuerpo: pausada ? "En pausa mientras grabas" : restante,
+                                valor: "\(Int((progreso * 100).rounded())) %", acciones: [.cancelar], progreso: progreso)
+    case .videoListo(_, let duracion, let bytes, let faltas):
+        return ContenidoTarjeta(titulo: "Video listo", cuerpo: "\(formatoDuracion(duracion)), \(formatoBytes(bytes))",
+                                lineas: faltas.map(textoFalta), acciones: [.mostrarEnFinder, .abrir])
+    case .errorAlExportar(let incompleta, let detalle):
+        return ContenidoTarjeta(titulo: "No se pudo exportar",
+                                cuerpo: incompleta ? "Esta grabación está incompleta." : "Cierra apps pesadas y vuelve a intentarlo.",
+                                acciones: incompleta ? [.detalles] : [.reintentar, .detalles],
+                                invertida: true, detalle: detalle)
+    case .exportacionVacia(let detalle):
+        return ContenidoTarjeta(titulo: "No se pudo exportar", cuerpo: "Todo el contenido está cortado.",
+                                acciones: [.detalles], invertida: true, detalle: detalle)
+    }
+}
+
+/// Las faltas en palabras de una lista de avisos; lo técnico no se muestra.
+func faltas(de avisos: [Aviso]) -> [Falta] {
+    avisos.compactMap { if case .falta(let f) = $0 { return f } else { return nil } }
+}
+
+/// Qué tarjeta sale al parar. Sin grabación: `.noGuardada(detalle)`. `.sistema`: `.cortada`. `.discoLleno`:
+/// `.detenidaPorDisco`. Si no: `.lista`, con las faltas de los avisos y el silencio del micrófono.
+func tarjetaAlParar(grabacion: Grabacion?, motivo: CausaCaida?, avisos: [Aviso], silencio: ResumenSilencio?, pistaMicrofono: Bool = true,
+                   detalle: String) -> TipoTarjeta {
+    guard let g = grabacion else { return .noGuardada(detalle: detalle) }
+    let r = ResumenGrabacion(grabacion: g, faltas: faltas(de: avisos), silencio: silencio,
+                          pistaMicrofono: pistaMicrofono)
+    switch motivo {
+    case .sistema?: return .cortada(r)
+    case .discoLleno?: return .detenidaPorDisco(r)
+    case nil: return .lista(r)
+    }
+}
+
+/// Por qué no empezó a grabar. Solo el permiso de pantalla y la ventana que ya no existe tienen texto propio.
+func causaInicio(_ e: Error) -> CausaInicio {
+    switch e as? ErrorCaptura {
+    case .permisoPantalla?: return .permisoPantalla
+    case .ventanaInvalida?: return .ventanaCerrada
+    default: return .otra
+    }
+}
+
+/// El texto técnico de un error, para el registro y para "Detalles": el de la exportación tal cual, sin el envoltorio del sistema.
+func detalleTecnico(_ e: Error) -> String {
+    (e as? ErrorExportador)?.description ?? e.localizedDescription
+}
+
+/// La tarjeta de una exportación que falló. Cancelar no es una falla: nil. `.falta` es una grabación incompleta.
+/// `.sinContenido` (todo cortado) no se arregla reintentando: su tarjeta no ofrece Reintentar.
+func tarjetaDeExportacion(_ e: Error) -> TipoTarjeta? {
+    switch e as? ErrorExportador {
+    case .cancelada?: return nil
+    case .falta?: return .errorAlExportar(incompleta: true, detalle: detalleTecnico(e))
+    case .sinContenido?: return .exportacionVacia(detalle: detalleTecnico(e))
+    default: return .errorAlExportar(incompleta: false, detalle: detalleTecnico(e))
+    }
+}
+
+/// Por qué una acción de la tarjeta no está disponible; nil si lo está. Exportar (y Reintentar una exportación que
+/// falló) necesita que no se grabe ni haya otra exportación en curso: el mismo criterio que las acciones de la ventana Grabaciones.
+func motivoSinAccion(_ a: AccionTarjeta, en tipo: TipoTarjeta, grabando: Bool, exportando: Bool) -> NoDisponible? {
+    switch (a, tipo) {
+    case (.exportar, _), (.reintentar, .errorAlExportar):
+        if grabando { return .grabando }
+        return exportando ? .otraExportacion : nil
+    default:
+        return nil
+    }
+}
+
+struct Tarjeta: Equatable, Identifiable {
+    let id: Int
+    var carpeta: URL?
+    var tipo: TipoTarjeta
+    var sinVer = false
+}
+
+/// Las tarjetas pendientes del panel; la última es la visible.
+struct ColaTarjetas: Equatable {
+    private(set) var tarjetas: [Tarjeta] = []
+    private var siguienteId = 1
+
+    /// Queda alguna tarjeta que llegó con el panel cerrado y aún no se vio (la marca del ícono).
+    var sinVer: Bool { tarjetas.contains { $0.sinVer } }
+
+    var visible: Tarjeta? { tarjetas.last }
+
+    private static func esErrorAlEmpezar(_ t: TipoTarjeta) -> Bool {
+        if case .errorAlEmpezar = t { return true }
+        return false
+    }
+
+    /// Reemplaza a la de la misma carpeta (queda arriba) o se apila. Solo hay una de error al empezar.
+    /// Con el panel cerrado, la tarjeta nueva queda sin ver. Devuelve el id de la tarjeta.
+    @discardableResult
+    mutating func mostrar(_ t: TipoTarjeta, carpeta: URL?, panelAbierto: Bool) -> Int {
+        if Self.esErrorAlEmpezar(t) { quitarErroresAlEmpezar() }
+        if let c = carpeta { tarjetas.removeAll { $0.carpeta?.path == c.path } }
+        let id = siguienteId
+        siguienteId += 1
+        tarjetas.append(Tarjeta(id: id, carpeta: carpeta, tipo: t, sinVer: !panelAbierto))
+        return id
+    }
+
+    /// Cambia el contenido sin tocar el orden ni si se vio (por ejemplo, el avance de una exportación).
+    mutating func actualizar(id: Int, _ t: TipoTarjeta) {
+        guard let i = tarjetas.firstIndex(where: { $0.id == id }) else { return }
+        tarjetas[i].tipo = t
+    }
+
+    mutating func quitar(id: Int) {
+        tarjetas.removeAll { $0.id == id }
+    }
+
+    /// Las de una grabación que ya no está (por ejemplo, mandada a la Papelera).
+    mutating func quitar(carpeta: URL) {
+        tarjetas.removeAll { $0.carpeta?.path == carpeta.path }
+    }
+
+    mutating func quitarErroresAlEmpezar() {
+        tarjetas.removeAll { Self.esErrorAlEmpezar($0.tipo) }
+    }
+
+    mutating func marcarVistas() {
+        for i in tarjetas.indices { tarjetas[i].sinVer = false }
+    }
+}
+
+// MARK: Al parar, con el editor (tarea 7)
+
+/// El editor se abre solo al parar si hay grabación, no se cortó por un error, se guardó bien y la app no está saliendo
+/// (diseño 3.1 y decisión 14).
+func abreEditorAlParar(hayGrabacion: Bool, caida: Bool, errorAlGuardar: Bool, saliendo: Bool) -> Bool {
+    hayGrabacion && !caida && !errorAlGuardar && !saliendo
+}
+
+/// Decisión 14: con el editor abierto, una "Grabación lista" sin faltas ni silencio ya se vio; las demás quedan sin ver.
+func quedaSinVer(_ t: TipoTarjeta, abreEditor: Bool) -> Bool {
+    guard abreEditor, case .lista(let r) = t else { return true }
+    return !r.faltas.isEmpty || r.silencio != nil
+}
+
+/// Lo que Sesion.parar pasa como `panelAbierto`: panelAbierto || !quedaSinVer(t, abreEditor:). Con el panel a la
+/// vista la tarjeta sigue contando como vista, como hoy.
+func cuentaComoVista(_ t: TipoTarjeta, panelAbierto: Bool, abreEditor: Bool) -> Bool {
+    panelAbierto || !quedaSinVer(t, abreEditor: abreEditor)
+}

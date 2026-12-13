@@ -1,0 +1,232 @@
+import Foundation
+
+// Imán, lupa, regla y teclas del editor. Lógica pura: las vistas la consumen tal cual.
+
+enum TipoAncla: Equatable { case cabezal, clic, corte, zoom, camara, tramoAudio }
+struct Ancla: Equatable { var t: Double; var tipo: TipoAncla }
+
+/// Cabezal primero; clics que bajan; límites entre pedazos (salvo `excluirLimite`, el índice del límite
+/// entre el pedazo i e i + 1); inicio y fin de cada zoom; inicio de cada bloque de cámara salvo el primero;
+/// inicio y fin de cada tramo de voz y de apps. `excluir` quita los bordes del bloque que se arrastra: `.zoom(i)` sus dos
+/// bordes, `.camara(i)` el inicio del bloque i, `.tramo(c, i)` sus dos bordes; un pedazo no quita nada (para eso está
+/// `excluirLimite`).
+func anclas(proyecto: Proyecto, clics: [Clic], cabezal: Double, excluirLimite: Int? = nil, excluir: Seleccion? = nil) -> [Ancla] {
+    var a = [Ancla(t: cabezal, tipo: .cabezal)]
+    a += clics.filter { $0.baja }.map { Ancla(t: $0.t, tipo: .clic) }
+    for i in proyecto.contenido.indices.dropFirst() where i - 1 != excluirLimite {
+        a.append(Ancla(t: proyecto.contenido[i].inicio, tipo: .corte))
+    }
+    for (i, z) in proyecto.zooms.enumerated() where excluir != .zoom(i) {
+        a += [Ancla(t: z.inicio, tipo: .zoom), Ancla(t: z.fin, tipo: .zoom)]
+    }
+    for (i, c) in proyecto.camara.enumerated().dropFirst() where excluir != .camara(i) { a.append(Ancla(t: c.inicio, tipo: .camara)) }
+    for (carril, tramos) in [(Carril.voz, proyecto.audio.voz), (Carril.apps, proyecto.audio.apps)] {
+        for (i, tr) in tramos.enumerated() where excluir != .tramo(carril, i) {
+            a += [Ancla(t: tr.inicio, tipo: .tramoAudio), Ancla(t: tr.fin, tipo: .tramoAudio)]
+        }
+    }
+    return a
+}
+
+struct Pegado: Equatable { var t: Double; var ancla: Ancla? }
+
+/// Activo: la más cercana con |a.t − t| < umbral (empate: la primera). Si no, `round(t·fps)/fps` sin ancla.
+func pegar(_ t: Double, anclas: [Ancla], umbral: Double, fps: Int, activo: Bool = true) -> Pegado {
+    if activo {
+        var mejor: Ancla?
+        for a in anclas where abs(a.t - t) < umbral {
+            if let m = mejor, abs(m.t - t) <= abs(a.t - t) { continue }
+            mejor = a
+        }
+        if let m = mejor { return Pegado(t: m.t, ancla: m) }
+    }
+    return Pegado(t: (t * Double(fps)).rounded() / Double(fps), ancla: nil)
+}
+
+struct VistaLinea: Equatable {
+    var t0: Double, pps: Double, ancho: Double          // segundo en el borde, puntos por segundo, ancho del área de barras
+    static let margen = 14.0, factor = 1.6, puntosPorCuadroMaximo = 44.0, cuadroPorCuadroDesde = 5.0
+
+    var visible: Double { max(ancho - 2 * VistaLinea.margen, 1) / max(pps, 1e-9) }
+    func x(_ t: Double) -> Double { VistaLinea.margen + (t - t0) * pps }
+    func t(_ x: Double) -> Double { t0 + (x - VistaLinea.margen) / pps }
+    func ppsAjuste(duracion: Double) -> Double { max(ancho - 2 * VistaLinea.margen, 1) / max(duracion, 1e-3) }
+
+    /// pps entre "todo a la vista" y 44 puntos por cuadro; t0 entre 0 y duracion − visible.
+    mutating func limitar(duracion: Double, fps: Int) {
+        let tope = VistaLinea.puntosPorCuadroMaximo * Double(max(fps, 1))
+        let ajuste = ppsAjuste(duracion: duracion)
+        pps = pps.isFinite ? max(min(pps, tope), ajuste) : ajuste
+        t0 = t0.isFinite ? min(max(t0, 0), max(duracion - visible, 0)) : 0
+    }
+
+    /// El punto `ancla` no se mueve de la pantalla.
+    mutating func lupa(_ f: Double, ancla: Double, duracion: Double, fps: Int) {
+        guard f.isFinite, f > 0, ancla.isFinite else { return }
+        let xa = x(ancla)
+        pps *= f
+        limitar(duracion: duracion, fps: fps)      // fija el pps definitivo; el t0 se recalcula con él
+        t0 = ancla - (xa - VistaLinea.margen) / pps
+        limitar(duracion: duracion, fps: fps)
+    }
+
+    /// Si `t` no se ve, lo deja al 30 % de la vista.
+    mutating func mostrar(_ t: Double, duracion: Double, fps: Int) {
+        guard t.isFinite else { return }
+        if t < t0 || t > t0 + visible { t0 = t - visible * 0.3 }
+        limitar(duracion: duracion, fps: fps)
+    }
+
+    /// Durante la reproducción: si el cabezal pasa de `ancho − 30`, lo deja al 15 % de la vista.
+    mutating func seguir(_ t: Double, duracion: Double, fps: Int) {
+        guard t.isFinite else { return }
+        if x(t) > ancho - 30 { t0 = t - visible * 0.15 }
+        limitar(duracion: duracion, fps: fps)
+    }
+
+    mutating func desplazar(puntos: Double, duracion: Double, fps: Int) {
+        guard puntos.isFinite else { return }
+        t0 += puntos / pps
+        limitar(duracion: duracion, fps: fps)
+    }
+}
+
+struct MarcaRegla: Equatable { var t: Double; var mayor: Bool; var texto: String? }
+
+/// Con 5 o más puntos por cuadro, una marca por cuadro; si no, marcas por segundos. Solo entre 0 y la duración.
+func marcasRegla(_ v: VistaLinea, duracion: Double, fps: Int) -> [MarcaRegla] {
+    guard v.pps > 0, v.pps.isFinite, duracion > 0, fps > 0 else { return [] }
+    let tA = max(v.t(0), 0), tB = min(v.t(v.ancho), duracion)
+    guard tB >= tA else { return [] }
+    var marcas: [MarcaRegla] = []
+    let pxC = v.pps / Double(fps)
+    if pxC >= VistaLinea.cuadroPorCuadroDesde {
+        let n = [1, 2, 5, 10, 15, 30].first { Double($0) * pxC >= 30 } ?? 30
+        let ultimo = Int((tB * Double(fps)).rounded(.down) + 1e-6)
+        var f = Int((tA * Double(fps)).rounded(.up) - 1e-6)
+        while f <= ultimo {
+            let cuadro = f % fps
+            if cuadro == 0 {
+                marcas.append(MarcaRegla(t: Double(f) / Double(fps), mayor: true, texto: reglaEntero(f / fps)))
+            } else {
+                let rotulada = cuadro % n == 0 && pxC * Double(n) >= 24
+                marcas.append(MarcaRegla(t: Double(f) / Double(fps), mayor: false, texto: rotulada ? String(cuadro) : nil))
+            }
+            f += 1
+        }
+    } else {
+        let st = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60].first { $0 * v.pps >= 68 } ?? 60
+        let div = st == 15 ? 3 : (String(st).hasPrefix("2") ? 4 : 5)
+        let paso = st / Double(div)
+        var k = Int((tA / paso).rounded(.up) - 1e-6)
+        while Double(k) * paso <= tB + 1e-9 {
+            let t = Double(k) * paso
+            let mayor = k % div == 0
+            var texto: String?
+            if mayor {
+                if st < 1 {
+                    let decimas = Int((t * 10).rounded())
+                    texto = "\(reglaEntero(decimas / 10)),\(decimas % 10)"
+                } else {
+                    texto = reglaEntero(Int(t.rounded()))
+                }
+            }
+            marcas.append(MarcaRegla(t: t, mayor: mayor, texto: texto))
+            k += 1
+        }
+    }
+    return marcas
+}
+
+private func reglaEntero(_ s: Int) -> String { "\(s / 60):" + (s % 60 < 10 ? "0" : "") + "\(s % 60)" }
+
+enum AccionTecla: Equatable {
+    case reproducir, cuadros(Int), segundos(Int), dividir, quitar, velocidad(Double), moverElegido(Int)
+    case atras, pausar, adelante, verAtajos, soltar, lupa(Int), zoom, silenciar
+}
+
+/// ⌘Z y ⇧⌘Z se atienden en la raíz del editor cuando el foco quedó fuera de ella (un globo abierto) y no se edita un campo.
+func atiendeDeshacerFueraDeRaiz(primerRespondedorEnRaiz: Bool, editandoTexto: Bool) -> Bool {
+    !primerRespondedorEnRaiz && !editandoTexto
+}
+
+enum AtajoDeshacer: Equatable { case deshacer, rehacer }
+
+/// ⌘Z y ⇧⌘Z se leen por la letra (no por el código físico de la tecla, que en otras distribuciones es otra letra), como el menú.
+func atajoDeshacer(caracteres: String, comando: Bool, mayusculas: Bool, opcion: Bool, control: Bool) -> AtajoDeshacer? {
+    guard comando, !opcion, !control, caracteres.lowercased() == "z" else { return nil }
+    return mayusculas ? .rehacer : .deshacer
+}
+
+/// Códigos: espacio 49, ← 123, → 124, ⌫ 51, ⌦ 117, Esc 53. Con ⌘ solo "+", "=" y "-" (⌘Z es Deshacer). S es Silenciar.
+func accionTecla(caracteres: String, codigo: UInt16, comando: Bool, opcion: Bool, control: Bool, mayusculas: Bool) -> AccionTecla? {
+    if comando {
+        switch caracteres {
+        case "+", "=": return .lupa(1)
+        case "-", "−": return .lupa(-1)
+        default: return nil
+        }
+    }
+    if control { return nil }
+    switch codigo {
+    case 123, 124:
+        let signo = codigo == 123 ? -1 : 1
+        if opcion { return .moverElegido(signo) }
+        return mayusculas ? .segundos(signo) : .cuadros(signo)
+    case 49: return opcion ? nil : .reproducir
+    case 51, 117: return opcion ? nil : .quitar
+    case 53: return .soltar
+    default: break
+    }
+    if opcion { return nil }
+    if caracteres.count == 1, let v = Double(caracteres), velocidadesRapidas.contains(v) { return .velocidad(v) }
+    switch caracteres.lowercased() {
+    case "c": return .dividir
+    case "z": return .zoom
+    case "s": return .silenciar
+    case "j": return .atras
+    case "k": return .pausar
+    case "l": return .adelante
+    case "?": return .verAtajos
+    default: return nil
+    }
+}
+
+struct AtajoEditor: Equatable { var teclas: [String]; var texto: String }
+
+/// La fila de la maqueta.
+let atajosFila: [AtajoEditor] = [
+    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir"),
+    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro"),
+    AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo"),
+    AtajoEditor(teclas: ["C"], texto: "Dividir"),
+    AtajoEditor(teclas: ["⌫"], texto: "Quitar"),
+    AtajoEditor(teclas: ["Z"], texto: "Zoom"),
+    AtajoEditor(teclas: ["S"], texto: "Silenciar"),
+    AtajoEditor(teclas: ["⌥", "←", "→"], texto: "Mover bloque"),
+    AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer"),
+    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa"),
+]
+
+/// Las velocidades de `velocidadesRapidas` que caben en una tecla (un dígito entero).
+private let teclasDeVelocidad: [Double] = velocidadesRapidas.filter { $0 == $0.rounded() && $0 >= 0 && $0 < 10 }
+
+/// La tabla 3.5 del diseño.
+let atajosCompletos: [AtajoEditor] = [
+    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir y pausar"),
+    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro"),
+    AtajoEditor(teclas: ["⇧←", "⇧→"], texto: "Un segundo"),
+    AtajoEditor(teclas: ["C"], texto: "Dividir en el cabezal (Contenido; Cámara si hay un bloque de cámara elegido)"),
+    AtajoEditor(teclas: ["⌫"], texto: "Quitar lo elegido"),
+    AtajoEditor(teclas: ["Z"], texto: "Agregar un zoom en el cabezal"),
+    AtajoEditor(teclas: ["S"], texto: "Silenciar el rango marcado (Audio)"),
+    AtajoEditor(teclas: ["⌥←", "⌥→"], texto: "Mover el bloque elegido un cuadro"),
+    AtajoEditor(teclas: ["⌘Z", "⇧⌘Z"], texto: "Deshacer y rehacer"),
+    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa"),
+    AtajoEditor(teclas: teclasDeVelocidad.map { String(Int($0)) },
+                texto: "Velocidad " + teclasDeVelocidad.map { formatoVelocidad($0) }.joined(separator: ", ") + " del pedazo elegido"),
+    AtajoEditor(teclas: ["J", "K", "L"],
+                texto: "Reproducir hacia atrás, pausar, reproducir; L otra vez acelera la vista previa (×2, ×4, ×8) sin cambiar el video"),
+    AtajoEditor(teclas: ["?"], texto: "Ver todos los atajos"),
+    AtajoEditor(teclas: ["Esc"], texto: "Soltar lo elegido"),
+]

@@ -1,0 +1,557 @@
+import SwiftUI
+import AppKit
+import AVFoundation
+import Observation
+
+// MARK: Editores abiertos
+
+/// Las ventanas del editor, una por carpeta (diseño 3.1). Vive en Principal. Solo el hilo principal.
+@MainActor
+final class Editores {
+    private let modelo: ModeloApp
+    private let exportaciones: Exportaciones
+    private let ajustes: VentanaAjustes
+    private var ventanas: [String: VentanaEditor] = [:]
+
+    init(modelo: ModeloApp, exportaciones: Exportaciones, ajustes: VentanaAjustes) {
+        self.modelo = modelo
+        self.exportaciones = exportaciones
+        self.ajustes = ajustes
+    }
+
+    /// Abre el editor de la carpeta, o lo trae al frente si ya está abierto. Quien llama cierra el panel antes.
+    func abrir(_ carpeta: URL) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
+        if let v = ventanas[carpeta.path] { v.alFrente(); return }
+        let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
+                              exportar: { [weak self] in self?.exportar(carpeta, $0) },
+                              alCerrar: { [weak self] in
+                                  self?.ventanas[carpeta.path] = nil
+                                  // "Mostrar en el Finder" dura hasta cerrar (decisión 18). Solo hay videos ya terminados: una
+                                  // exportación en curso no está aquí y sigue su camino.
+                                  self?.modelo.videosExportados[carpeta.path] = nil
+                              })
+        ventanas[carpeta.path] = v
+        v.alFrente()
+        v.cargar(espejo: modelo.preferencias.camaraEspejo)
+    }
+
+    func guardarAhora(_ carpeta: URL) { ventanas[carpeta.path]?.guardarAhora() }
+
+    /// La carpeta se va a la Papelera: su editor, si está abierto, se cierra sin guardar nada (si no, el guardado la
+    /// revive con un proyecto.json suelto).
+    func cerrarSinGuardar(_ carpeta: URL) { ventanas[carpeta.path]?.cerrarSinGuardar() }
+
+    var carpetasAbiertas: [URL] { ventanas.values.map(\.carpeta) }
+
+    /// Las rutas de imagen de cada editor ya cargado: una copia de `Fondos` que aparece aquí todavía está en uso.
+    var rutasDeImagen: Set<String> {
+        ventanas.values.reduce(into: Set<String>()) { $0.formUnion($1.modelo?.rutasDeImagen ?? []) }
+    }
+
+    /// Mientras Seer graba, los editores pausan la reproducción (diseño 3.1). Editar sí se puede.
+    func alCambiarGrabando(_ grabando: Bool) {
+        guard grabando else { return }
+        for v in ventanas.values { v.modelo?.reproductor?.pausar() }
+    }
+
+    /// Hay un editor a la vista (también minimizado: así no se pierde del Dock).
+    var hayAlaVista: Bool { ventanas.values.contains { $0.aLaVista } }
+
+    /// "Exportar" de la hoja del editor: fija la salida elegida (sin paso de deshacer) y exporta la copia que se ve; guardar
+    /// lo pendiente lo hace `Exportaciones.exportar`, la ruta de todos.
+    private func exportar(_ carpeta: URL, _ salida: Salida) {
+        guard let m = ventanas[carpeta.path]?.modelo, m.motivoSinExportar == nil else { return }
+        m.reproductor?.pausar()
+        m.fijarSalida(salida)
+        exportaciones.exportar(carpeta, proyecto: m.proyecto, salida: salida)
+    }
+
+    /// La grabación de la carpeta, para la barra de título: de la lista de Grabaciones o de las tarjetas; si no, la
+    /// fecha del nombre de la carpeta la completa al cargar.
+    private func grabacion(de carpeta: URL) -> Grabacion? {
+        if let g = modelo.grabaciones.first(where: { $0.carpeta.path == carpeta.path }) { return g }
+        for t in modelo.tarjetas.tarjetas.reversed() {
+            switch t.tipo {
+            case .lista(let r), .cortada(let r), .detenidaPorDisco(let r), .rescatada(let r):
+                if r.grabacion.carpeta.path == carpeta.path { return r.grabacion }
+            default: break
+            }
+        }
+        return nil
+    }
+}
+
+/// La app pasa a `.regular` (con menú principal y Dock) mientras haya a la vista Ajustes, Grabaciones o un editor; si
+/// no, vuelve a `.accessory`. Se llama al cerrar cada una de esas ventanas: revisa en la vuelta siguiente del bucle,
+/// cuando la ventana que se cierra ya no está a la vista.
+enum PoliticaApp {
+    @MainActor static func revisar() {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let alguna = Principal.ajustesVivos?.estaVisible == true || Principal.grabacionesVivas?.estaVisible == true
+                    || Principal.editoresVivos?.hayAlaVista == true
+                NSApp.setActivationPolicy(alguna ? .regular : .accessory)
+            }
+        }
+    }
+}
+
+// MARK: Medidas
+
+/// Medidas de la ventana del editor, de la maqueta (1 px es 1 pt).
+enum MedidasEditor {
+    static let minimo = NSSize(width: 1100, height: 720)
+    static let barraTitulo: CGFloat = 46
+    static let vistaMinima: CGFloat = 220
+    /// El panel de estilos a la derecha de la vista previa y el transporte, con su filete dentro (decisión 14).
+    static let panel: CGFloat = 312
+    static let margenEscena: CGFloat = 18
+    static let transporte: CGFloat = 66
+    /// Regla (28) y barras (68, 80, 42, 54, 48), más el filete de arriba. Las tareas 9 a 12 la llenan.
+    static let lineaDeTiempo: CGFloat = 321
+    static let cabeceras: CGFloat = 212
+    static let ajustes: CGFloat = 52
+    /// El semáforo del sistema, centrado en la barra de 46 pt: primer botón a 16 pt del borde (`.titulo` y `.semaforo`).
+    static let semaforoX: CGFloat = 16
+}
+
+// MARK: La ventana
+
+/// Lo que muestra la ventana: cargando, el editor o por qué no se pudo abrir (decisión 20).
+@MainActor @Observable
+final class CargaEditor {
+    var titulo: (nombre: String, detalle: String) = ("", "")
+    var modelo: ModeloEditor?
+    var fallo: (texto: String, detalle: String?)?
+}
+
+/// Una ventana del editor: titulada, con `.fullSizeContentView` y barra transparente; la barra de título es la de la
+/// maqueta, dibujada en SwiftUI, con el semáforo del sistema centrado en ella.
+@MainActor
+final class VentanaEditor: NSObject, NSWindowDelegate {
+    let carpeta: URL
+    private let app: ModeloApp
+    private var grabacion: Grabacion?
+    private let carga = CargaEditor()
+    /// Exporta con la salida que eligió la hoja (la abre `abrirHojaExportar`, en HojaExportar.swift).
+    let exportar: (Salida) -> Void
+    private let alCerrar: () -> Void
+    private(set) var ventana: NSWindow?
+
+    var modelo: ModeloEditor? { carga.modelo }
+    var aLaVista: Bool { ventana.map { $0.isVisible || $0.isMiniaturized } ?? false }
+
+    init(carpeta: URL, app: ModeloApp, grabacion: Grabacion?, exportar: @escaping (Salida) -> Void, alCerrar: @escaping () -> Void) {
+        self.carpeta = carpeta
+        self.app = app
+        self.grabacion = grabacion
+        self.exportar = exportar
+        self.alCerrar = alCerrar
+        super.init()
+        if let g = grabacion { carga.titulo = tituloEditor(g, ahora: Date()) }
+    }
+
+    func alFrente() {
+        let w = ventana ?? crear()
+        ventana = w
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+        // Al parar con el atajo, otra app está al frente y macOS puede no activar Seer (activación cooperativa):
+        // la ventana quedaba detrás de todo. orderFrontRegardless la deja a la vista aunque Seer no se active.
+        w.orderFrontRegardless()
+        acomodarSemaforo()
+    }
+
+    private var vigiaFoco: NSKeyValueObservation?
+
+    private func crear() -> NSWindow {
+        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let w = NSWindow(contentRect: visible, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                         backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.title = carga.titulo.nombre.isEmpty ? "Editor" : "\(carga.titulo.nombre) \(carga.titulo.detalle)"
+        w.isMovableByWindowBackground = false
+        w.contentMinSize = MedidasEditor.minimo
+        w.isReleasedWhenClosed = false
+        w.collectionBehavior.insert(.fullScreenNone)        // ocupa el área visible, sin pantalla completa
+        w.appearance = NSAppearance(named: .aqua)            // la versión clara de la maqueta
+        let raiz = VistaRaizEditor(carga: carga, exportar: { [weak self] in self?.abrirHojaExportar() })
+        w.contentView = raiz
+        w.setFrame(visible, display: false)
+        w.delegate = self
+        w.makeFirstResponder(raiz)
+        // AppKit comprobado: el primer respondedor de un popover se pasa a la ventana madre, y al cerrarse el globo (X o Esc)
+        // el primer respondedor queda en la propia NSWindow, que responde a `undo:` y `redo:` con un undoManager vacío.
+        // Así Deshacer queda apagado y `keyDown` no llega a la raíz. Se recupera la raíz en la vuelta siguiente, no
+        // dentro de la notificación, porque AppKit todavía está cambiando el foco.
+        vigiaFoco = w.observe(\.firstResponder, options: [.new]) { [weak raiz] ventana, _ in
+            MainActor.assumeIsolated {
+                guard ventana.firstResponder === ventana else { return }
+                DispatchQueue.main.async { [weak ventana, weak raiz] in
+                    MainActor.assumeIsolated {
+                        guard let ventana, let raiz, ventana.firstResponder === ventana else { return }
+                        ventana.makeFirstResponder(raiz)
+                    }
+                }
+            }
+        }
+        return w
+    }
+
+    /// Lee la grabación fuera del hilo principal: recupera si hace falta, eventos.json, proyecto.json y el cuadro de la
+    /// edición (decisión 4). Si algo falla, la ventana muestra `textoAperturaFallida`.
+    func cargar(espejo: Bool) {
+        let carpeta = self.carpeta
+        let conocida = grabacion
+        let estilo = EstilosGuardados.compartidos.estiloParaGrabacionNueva(espejo: espejo)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let resultado = Result { () -> (Eventos, Proyecto, Int) in
+                _ = try Grabaciones.recuperarSiFalta(carpeta, estilo: estilo)
+                let eventos = try Eventos.cargar(carpeta.appendingPathComponent("eventos.json"))
+                let proyecto = try Proyecto.cargar(carpeta.appendingPathComponent("proyecto.json"), eventos: eventos)
+                return (eventos, proyecto, VentanaEditor.cuadrosPorSegundo(carpeta.appendingPathComponent("pantalla.mov")))
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.cargado(resultado, conocida: conocida) }
+            }
+        }
+    }
+
+    /// `conocida` viene de la lista de Grabaciones o de la tarjeta al parar; la duración y el tipo salen de los eventos
+    /// recién leídos. Sin ella, la fecha es la de creación de la carpeta.
+    private func cargado(_ r: Result<(Eventos, Proyecto, Int), Error>, conocida: Grabacion?) {
+        switch r {
+        case .success(let (eventos, proyecto, fps)):
+            let fecha = conocida?.fecha ?? (try? carpeta.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
+            var g = conocida ?? Grabacion(carpeta: carpeta, fecha: fecha, duracion: nil, bytes: 0)
+            g.duracion = eventos.duracion
+            g.tipo = g.tipo ?? tipoDesdeFuente(eventos.fuente)
+            grabacion = g
+            carga.titulo = tituloEditor(g, ahora: Date())
+            ventana?.title = "\(carga.titulo.nombre) \(carga.titulo.detalle)"
+            let destino = carpeta.appendingPathComponent("proyecto.json")
+            let m = ModeloEditor(carpeta: carpeta, eventos: eventos, proyecto: proyecto, grabacion: g, fps: fps, app: app,
+                                 guardar: VentanaEditor.escritor(destino, carpeta: carpeta))
+            m.reproductor = ReproductorEditor(modelo: m)
+            carga.modelo = m
+            m.prepararVozLimpia()      // con Limpiar voz encendido y algún limpio pendiente, lo calcula (o lo retoma)
+            // La música antes que Emparejar: su actividad entra primero en la cola de medición y la vista previa no queda
+            // muda mientras se mide una grabación larga.
+            m.prepararMusica()         // con la música encendida, carga la actividad de la voz y pide el archivo
+            m.prepararMedicionVoz()    // con Emparejar volumen encendido y sin ganancias, mide la voz (o la retoma)
+        case .failure(let e):
+            NSLog("\(Marca.nombre): no pude abrir el editor de \(carpeta.path): \(detalleTecnico(e))")
+            carga.fallo = textoAperturaFallida(e)
+        }
+    }
+
+    /// Escribe proyecto.json desde la cola del guardado. Fuera del actor principal: el guardado lo llama desde su cola.
+    /// Devuelve si salió bien; no crea la carpeta de la grabación si ya no existe. Lo que falla se conserva y avisa en el editor.
+    nonisolated private static func escritor(_ destino: URL, carpeta: URL) -> (Proyecto) -> Bool {
+        { p in
+            guard FileManager.default.fileExists(atPath: carpeta.path) else {
+                NSLog("\(Marca.nombre): no guardo \(destino.path): la carpeta ya no está")
+                return false
+            }
+            do { try p.guardar(destino); return true }
+            catch {
+                NSLog("\(Marca.nombre): no pude guardar \(destino.path): \(error.localizedDescription)")
+                return false
+            }
+        }
+    }
+
+    /// Decisión 4: `nominalFrameRate` de pantalla.mov redondeado a 30 o 60; 60 si no se puede leer. Bloquea su hilo.
+    nonisolated private static func cuadrosPorSegundo(_ video: URL) -> Int {
+        final class Caja: @unchecked Sendable { var valor: Float? }
+        let caja = Caja()
+        let hecho = DispatchSemaphore(value: 0)
+        Task.detached {
+            if let pista = try? await AVURLAsset(url: video).loadTracks(withMediaType: .video).first {
+                caja.valor = try? await pista.load(.nominalFrameRate)
+            }
+            hecho.signal()
+        }
+        hecho.wait()
+        guard let r = caja.valor, r.isFinite, r > 0 else { return 60 }
+        return r < 45 ? 30 : 60
+    }
+
+    // MARK: Semáforo
+
+    /// El semáforo del sistema, centrado en la barra de 46 pt: agranda su contenedor al alto de la barra y centra cada
+    /// botón (el mismo arreglo que usan otras apps con barra propia). Se rehace al cambiar de tamaño.
+    private func acomodarSemaforo() {
+        guard let w = ventana, let cerrar = w.standardWindowButton(.closeButton),
+              let contenedor = cerrar.superview?.superview else { return }
+        var marco = contenedor.frame
+        marco.size.height = MedidasEditor.barraTitulo
+        marco.origin.y = w.frame.height - MedidasEditor.barraTitulo
+        contenedor.frame = marco
+        let botones: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        let paso = (w.standardWindowButton(.miniaturizeButton)?.frame.minX ?? 26) - cerrar.frame.minX
+        for (i, tipo) in botones.enumerated() {
+            guard let b = w.standardWindowButton(tipo) else { continue }
+            b.setFrameOrigin(NSPoint(x: MedidasEditor.semaforoX + CGFloat(i) * paso,
+                                     y: ((b.superview?.frame.height ?? MedidasEditor.barraTitulo) - b.frame.height) / 2))
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) { acomodarSemaforo() }
+    func windowDidBecomeKey(_ notification: Notification) { acomodarSemaforo() }
+
+    // MARK: Cerrar
+
+    /// Termina la edición de un campo sin confirmar (un tiempo a medio escribir) para que entre en lo que se guarda, y
+    /// devuelve el foco a la vista raíz.
+    func confirmarCampo() {
+        guard let w = ventana, let raiz = w.contentView, w.firstResponder !== raiz else { return }
+        w.makeFirstResponder(nil)
+        w.makeFirstResponder(raiz)
+    }
+
+    /// Confirma el campo y escribe ya lo pendiente (al salir de la app, al exportar, al cerrar).
+    func guardarAhora() {
+        confirmarCampo()
+        carga.modelo?.guardarAhora()
+    }
+
+    private var descartando = false
+
+    /// Cierra la ventana sin guardar (decisión del hallazgo 1: la carpeta se va a la Papelera).
+    func cerrarSinGuardar() {
+        descartando = true
+        carga.modelo?.descartar()
+        ventana?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        vigiaFoco = nil
+        carga.modelo?.reproductor?.pausar()
+        if !descartando { guardarAhora() }
+        carga.modelo?.cerrarCaches()
+        alCerrar()
+        PoliticaApp.revisar()
+    }
+}
+
+// MARK: Vista raíz (teclado y menú)
+
+/// Los títulos de Deshacer y Rehacer del menú Edición: los arma `MenuPrincipal` y los repone `VistaRaizEditor.validateMenuItem`.
+enum TitulosEdicion {
+    static let deshacer = "Deshacer"
+    static let rehacer = "Rehacer"
+}
+
+/// La vista raíz: aloja el SwiftUI del editor y es la que responde a `undo:` y `redo:` del menú Edición (decisión 22) y
+/// a las teclas del editor (`accionTecla`). Un campo de texto que está editando es el primer respondedor y tiene prioridad.
+final class VistaRaizEditor: NSView, NSMenuItemValidation {
+    private let carga: CargaEditor
+
+    @MainActor init(carga: CargaEditor, exportar: @escaping () -> Void) {
+        self.carga = carga
+        super.init(frame: .zero)
+        let h = NSHostingView(rootView: VistaEditor(carga: carga, exportar: exportar, biblioteca: .compartida))
+        h.sizingOptions = []
+        h.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(h)
+        NSLayoutConstraint.activate([
+            h.leadingAnchor.constraint(equalTo: leadingAnchor), h.trailingAnchor.constraint(equalTo: trailingAnchor),
+            h.topAnchor.constraint(equalTo: topAnchor), h.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    @objc func undo(_ sender: Any?) { MainActor.assumeIsolated { carga.modelo?.deshacer() } }
+    @objc func redo(_ sender: Any?) { MainActor.assumeIsolated { carga.modelo?.rehacer() } }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        MainActor.assumeIsolated {
+            // AppKit le pone al ítem el título del undoManager de otra ventana (el campo del globo: "Deshacer texto
+            // tecleado") cuando esa ventana valida, y nadie lo devuelve. Aquí se repone en todos los caminos.
+            switch item.action {
+            case #selector(VistaRaizEditor.undo(_:)): item.title = TitulosEdicion.deshacer
+            case #selector(VistaRaizEditor.redo(_:)): item.title = TitulosEdicion.rehacer
+            default: break
+            }
+            guard let m = carga.modelo else { return false }
+            switch item.action {
+            case #selector(VistaRaizEditor.undo(_:)): return m.puedeDeshacer
+            case #selector(VistaRaizEditor.redo(_:)): return m.puedeRehacer
+            default: return true
+            }
+        }
+    }
+
+    override func keyDown(with e: NSEvent) {
+        let f = e.modifierFlags
+        let accion = accionTecla(caracteres: e.charactersIgnoringModifiers ?? "", codigo: e.keyCode, comando: f.contains(.command),
+                                 opcion: f.contains(.option), control: f.contains(.control), mayusculas: f.contains(.shift))
+        guard let accion, MainActor.assumeIsolated({ atender(accion) }) else { super.keyDown(with: e); return }
+    }
+
+    /// ⌘+ y ⌘− llegan como equivalentes de teclado, antes que `keyDown`.
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        // Con un globo abierto (popover), el primer respondedor de la ventana está fuera de esta vista y ⌘Z no llega a
+        // `undo:`. Si no se está editando un campo, ⌘Z y ⇧⌘Z se atienden aquí.
+        let f = e.modifierFlags
+        if let atajo = atajoDeshacer(caracteres: e.charactersIgnoringModifiers ?? "", comando: f.contains(.command),
+                                     mayusculas: f.contains(.shift), opcion: f.contains(.option), control: f.contains(.control)) {
+            let r = window?.firstResponder
+            let enRaiz = (r as? NSView).map { $0 === self || $0.isDescendant(of: self) } ?? false
+            if atiendeDeshacerFueraDeRaiz(primerRespondedorEnRaiz: enRaiz, editandoTexto: r is NSText) {
+                return MainActor.assumeIsolated {
+                    guard let m = carga.modelo else { return false }
+                    if atajo == .rehacer { m.rehacer() } else { m.deshacer() }
+                    return true
+                }
+            }
+        }
+        guard e.modifierFlags.contains(.command), window?.firstResponder === self,
+              let accion = accionTecla(caracteres: e.charactersIgnoringModifiers ?? "", codigo: e.keyCode, comando: true,
+                                       opcion: false, control: false, mayusculas: false)
+        else { return super.performKeyEquivalent(with: e) }
+        return MainActor.assumeIsolated { atender(accion) }
+    }
+
+    /// Cada tarea conecta sus teclas aquí: la lupa, las flechas del cabezal, Espacio, J, K y L (tarea 8) y las de edición (tarea 10, `atenderEdicion`). Devuelve false si la tecla no
+    /// se usa todavía.
+    @MainActor private func atender(_ a: AccionTecla) -> Bool {
+        guard let m = carga.modelo else { return false }
+        switch a {
+        case .lupa(let paso): m.lupa(paso); return true
+        case .cuadros, .segundos: return m.avanzarCabezal(a)
+        case .reproducir, .atras, .pausar, .adelante: return m.reproductor?.tecla(a) ?? false
+        default: return m.atenderEdicion(a)
+        }
+    }
+}
+
+// MARK: Contenido (SwiftUI)
+
+/// La ventana de arriba abajo, como la maqueta: barra de título, vista previa, transporte, línea de tiempo y fila de
+/// ajustes. Las tareas 8 a 12 llenan las zonas que aquí quedan con su fondo y sus filetes.
+struct VistaEditor: View {
+    let carga: CargaEditor
+    let exportar: () -> Void
+    /// Los favoritos de la galería del panel de estilos: la ventana real pasa `.compartida`; las muestras, una de una carpeta
+    /// temporal (nunca tocan la carpeta de soporte real).
+    let biblioteca: BibliotecaFondos
+    /// Los estilos guardados: la ventana real pasa `.compartidos`; las muestras, una de una carpeta temporal.
+    var estilos: EstilosGuardados = .compartidos
+    /// Las muestras dibujan el semáforo a mano (en la ventana real es el del sistema) y pasan la vista previa dibujada.
+    var semaforoDibujado = false
+    var previaDibujada: CGImage? = nil
+    var lineaDibujada: CGImage? = nil
+    /// Las muestras dibujan aquí la hoja de Exportar (en la ventana real es una hoja del sistema).
+    var sobrepuesta: AnyView? = nil
+
+    var body: some View {
+        VStack(spacing: 0) {
+            BarraTituloEditor(titulo: carga.titulo, modelo: carga.modelo, exportar: exportar, semaforoDibujado: semaforoDibujado)
+            if let m = carga.modelo {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        ZonaVistaPrevia(modelo: m, dibujada: previaDibujada)
+                        TransporteEditor(modelo: m)
+                    }
+                    PanelEstilos(modelo: m, biblioteca: biblioteca, estilos: estilos, dibujada: semaforoDibujado)
+                        .frame(width: MedidasEditor.panel)
+                }
+                ZonaLineaDeTiempo(modelo: m, dibujada: lineaDibujada)
+                FilaAjustesEditor(modelo: m, dibujada: semaforoDibujado)
+            } else {
+                ZStack {
+                    PaletaEditor.mesa.color
+                    if let f = carga.fallo { AperturaFallida(texto: f.texto, detalle: f.detalle) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(PaletaEditor.ventana.color)
+        .foregroundStyle(PaletaEditor.texto.color)
+        .overlay { if let m = carga.modelo, m.hojaAtajos { HojaAtajos(modelo: m) } }
+        .overlay { sobrepuesta }
+        .environment(\.colorScheme, .light)
+        .ignoresSafeArea()
+    }
+}
+
+/// Filete de 1 pt dentro del alto de la zona (`border-top` y `border-bottom` con `box-sizing: border-box`).
+private extension View {
+    func fileteEditor(_ borde: Alignment) -> some View {
+        overlay(alignment: borde) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
+    }
+}
+
+/// `.titulo` de la maqueta: semáforo, nombre al centro y Exportar a la derecha (sin el selector Claro/Oscuro).
+private struct BarraTituloEditor: View {
+    let titulo: (nombre: String, detalle: String)
+    let modelo: ModeloEditor?
+    let exportar: () -> Void
+    let semaforoDibujado: Bool
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                if semaforoDibujado { semaforo }
+                Spacer(minLength: 0)
+                ControlesExportar(modelo: modelo, abrirHoja: exportar)
+            }
+            .padding(.leading, 16).padding(.trailing, 14)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(titulo.nombre).fontWeight(.semibold)
+                if !titulo.detalle.isEmpty { Text(titulo.detalle).fontWeight(.medium).foregroundStyle(PaletaEditor.gris.color) }
+            }
+            .font(.system(size: 13))
+            .tracking(-0.005 * 13)
+            .lineLimit(1)
+            .padding(.horizontal, 120)
+        }
+        .frame(height: MedidasEditor.barraTitulo)
+        .frame(maxWidth: .infinity)
+        .fileteEditor(.bottom)
+    }
+
+    private var semaforo: some View {
+        HStack(spacing: 8) {
+            ForEach([0xFF5F57, 0xFEBC2E, 0x28C840] as [UInt32], id: \.self) { hex in
+                Circle().fill(ColorEditor(hex).color)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+                    .frame(width: 12, height: 12)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Decisión 20: el texto centrado y, si hay detalle técnico, "Detalles" que lo despliega. Nunca el error del sistema a la vista.
+private struct AperturaFallida: View {
+    let texto: String
+    let detalle: String?
+    @State private var abierto = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(texto).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
+            if let detalle {
+                Button(abierto ? "Ocultar detalles" : "Detalles") { abierto.toggle() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(PaletaEditor.gris.color)
+                if abierto {
+                    Text(detalle).font(.system(size: 11.5)).foregroundStyle(PaletaEditor.gris.color)
+                        .textSelection(.enabled).multilineTextAlignment(.center).frame(maxWidth: 480)
+                }
+            }
+        }
+        .padding(24)
+    }
+}

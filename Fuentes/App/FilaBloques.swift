@@ -1,0 +1,352 @@
+import SwiftUI
+import AppKit
+
+// Las filas de ajustes de un zoom y de un bloque de cámara (diseño 3.6, `pintarAjustes` de la maqueta). Qué muestra cada una
+// lo decide `contenidoFila` (Nucleo, con pruebas); aquí solo se pinta y se conectan los campos al modelo.
+
+// MARK: Campo numérico
+
+/// Una caja con unidad ("×" del nivel, "s" de la transición): lo escrito, las flechas y Esc siguen las reglas de los campos de
+/// 3A (↩ y salir confirman en un paso; una ráfaga de flechas es un solo gesto; Esc la abandona). `leer` y `paso` son las
+/// funciones del núcleo de cada campo; `aplicar` lleva el valor al modelo y su segundo parámetro dice si va dentro de una ráfaga.
+private struct CampoNumero: View {
+    let modelo: ModeloEditor
+    let etiqueta: String
+    let valor: Double
+    let unidad: String
+    var dibujada = false
+    var mostrarEtiqueta = true
+    var ayuda: String? = nil
+    let leer: (String, Double) -> Double
+    let paso: (Double, Int, Bool) -> Double
+    let aplicar: (Double, Bool) -> Void
+
+    var body: some View {
+        Campo(etiqueta: mostrarEtiqueta ? etiqueta : nil) {
+            CajaCampo(etiqueta: etiqueta, texto: formatoNumero(valor), ancho: 36, unidad: unidad, dibujada: dibujada,
+                      confirmar: { s in
+                          let v = leer(s, valor)
+                          if abs(v - valor) > 1e-9 { aplicar(v, modelo.gestoDeCampoAbierto) }
+                          modelo.cerrarCampo(cancelando: false)
+                      },
+                      paso: { flecha, mayusculas, s, enRafaga in
+                          let v = paso(leer(s, valor), flecha, mayusculas)
+                          aplicar(v, enRafaga)
+                          return formatoNumero(v)
+                      },
+                      cancelar: { modelo.cerrarCampo(cancelando: true) })
+        }
+        .help(ayuda ?? "")
+    }
+}
+
+// MARK: Zoom
+
+/// `.ajustes` de un zoom: Nivel, Sigue al mouse o Fijo, Empieza, Termina, Transición, Aplicar a todos y Quitar zoom.
+struct FilaDeZoom: View {
+    let modelo: ModeloEditor
+    let f: FilaZoom
+    let i: Int
+    var ayuda = true
+    var etiquetas = true
+    var dibujada = false
+
+    // Al quitar el bloque, SwiftUI puede redibujar esta fila una vez más con su `i` de antes, antes de que la fila de
+    // ajustes la saque (cierre del 2026-12-09 con ⌫ en Cámara): sin el bloque no dibuja nada.
+    var body: some View {
+        if modelo.proyecto.zooms.indices.contains(i) { fila }
+    }
+
+    @ViewBuilder private var fila: some View {
+        let duracion = modelo.eventos.duracion
+        HStack(spacing: 12) {
+            CampoNumero(modelo: modelo, etiqueta: "Nivel", valor: f.nivel, unidad: "×", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+                        leer: confirmarCampoNivel, paso: { v, flecha, mayusculas in pasoCampoNivel(v, flecha: flecha, mayusculas: mayusculas) }) { n, r in
+                modelo.cambiarNivelZoom(i, n, enRafaga: r)
+            }
+            Segmentos(opciones: [
+                .init(titulo: "Sigue al mouse", encendida: f.sigueMouse) { modelo.cambiarModoZoom(i, .sigueMouse) },
+                .init(titulo: "Fijo", encendida: !f.sigueMouse) { modelo.fijarZoom(i) },
+            ], compacto: !etiquetas)
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].inicio,
+                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarInicioZoom(i, t, enRafaga: r)
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].fin,
+                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarFinZoom(i, t, enRafaga: r)
+            }
+            CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+                        ayuda: "Cuánto tarda el zoom en entrar y en salir",
+                        leer: confirmarCampoTransicion, paso: { v, flecha, mayusculas in pasoCampoTransicion(v, flecha: flecha, mayusculas: mayusculas) }) { s, r in
+                modelo.cambiarTransicionZoom(i, s, enRafaga: r)
+            }
+            BotonFila(titulo: "Aplicar a todos") { modelo.aplicarZoomATodos(desde: i) }
+                .help("Copia el nivel y la transición a todos los zooms")
+            BotonFila(titulo: "Quitar zoom", tecla: "⌫") { modelo.ejecutar(.quitarZoom(i)) }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: Cámara
+
+/// `.esquinas` de la maqueta: cuatro recuadros de 18 × 11 pt en dos columnas; el de la esquina actual va en tinta.
+private struct GrupoEsquinas: View {
+    let actual: Esquina?
+    let elegir: (Esquina) -> Void
+    private let orden: [[Esquina]] = [[.superiorIzquierda, .superiorDerecha], [.inferiorIzquierda, .inferiorDerecha]]
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(Array(orden.enumerated()), id: \.offset) { _, fila in
+                HStack(spacing: 3) {
+                    ForEach(fila, id: \.self) { e in
+                        let encendida = actual == e
+                        Button { elegir(e) } label: {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(encendida ? PaletaEditor.texto.color : PaletaEditor.suave.color)
+                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PaletaEditor.linea.color, lineWidth: encendida ? 0 : 1))
+                                .frame(width: 18, height: 11)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Esquina " + nombreEsquinaCompleto(e))
+                        .accessibilityLabel(nombreEsquinaCompleto(e))
+                    }
+                }
+            }
+        }
+        .padding(3)
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Esquina")
+        .fixedSize()
+    }
+}
+
+/// `.ajustes` de un bloque de cámara: Posición (con las cuatro esquinas si es Esquina), Empieza, Termina y Transición.
+struct FilaDeCamara: View {
+    let modelo: ModeloEditor
+    let f: FilaCamara
+    let i: Int
+    var ayuda = true
+    var etiquetas = true
+    var dibujada = false
+
+    private var esquinaActual: Esquina? {
+        if case .esquina(let e) = f.posicion { return e }
+        return nil
+    }
+
+    // Al quitar el bloque, SwiftUI puede redibujar esta fila una vez más con su `i` de antes, antes de que la fila de
+    // ajustes la saque (cierre del 2026-12-09 con ⌫ en Cámara): sin el bloque no dibuja nada.
+    var body: some View {
+        if modelo.proyecto.camara.indices.contains(i) { fila }
+    }
+
+    @ViewBuilder private var fila: some View {
+        let duracion = modelo.eventos.duracion, esquina = esquinaActual
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                if etiquetas { Text("Posición").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
+                Segmentos(opciones: [
+                    .init(titulo: "Grande", encendida: f.posicion == .grande) { modelo.cambiarPosicionCamara(i, .grande) },
+                    .init(titulo: "Esquina", encendida: esquina != nil) {
+                        // Venía de otra posición: la inferior derecha, como en un bloque nuevo.
+                        if esquina == nil { modelo.cambiarPosicionCamara(i, .esquina(.inferiorDerecha)) }
+                    },
+                    .init(titulo: "Oculta", encendida: f.posicion == .oculta) { modelo.cambiarPosicionCamara(i, .oculta) },
+                ], compacto: !etiquetas)
+            }
+            .fixedSize()
+            if esquina != nil {
+                GrupoEsquinas(actual: esquina) { modelo.cambiarPosicionCamara(i, .esquina($0)) }
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].inicio,
+                              activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarInicioCamara(i, t, enRafaga: r)
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].fin,
+                              activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarFinCamara(i, t, enRafaga: r)
+            }
+            CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+                        ayuda: "Cuánto tarda la cámara en llegar a esta posición",
+                        leer: confirmarCampoTransicion, paso: { v, flecha, mayusculas in pasoCampoTransicion(v, flecha: flecha, mayusculas: mayusculas) }) { s, r in
+                modelo.cambiarTransicionCamara(i, s, enRafaga: r)
+            }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: Audio
+
+/// La caja "%" del volumen: 0 a 200, de 5 en 5 y de 25 en 25 con ⇧ (`pasoCampoPorcentaje`). `valor` es el porcentaje.
+private struct CampoVolumen: View {
+    let modelo: ModeloEditor
+    let etiqueta: String
+    let valor: Int
+    var dibujada = false
+    var mostrarEtiqueta = true
+    /// Confirmar aplica aunque el número no cambie (el rango no tiene volumen propio: decide quien aplica).
+    var aplicarSiempre = false
+    /// Lo que decide aplicar: el porcentaje y si va dentro de una ráfaga de flechas.
+    let aplicar: (Int, Bool) -> Void
+
+    var body: some View {
+        Campo(etiqueta: mostrarEtiqueta ? "Volumen" : nil) {
+            CajaCampo(etiqueta: etiqueta, texto: "\(valor)", ancho: 36, unidad: "%", dibujada: dibujada,
+                      confirmar: { s in
+                          let v = confirmarCampoPorcentaje(s, actual: valor, maximo: 200)
+                          if aplicarSiempre || v != valor { aplicar(v, modelo.gestoDeCampoAbierto) }
+                          modelo.cerrarCampo(cancelando: false)
+                      },
+                      paso: { flecha, mayusculas, s, enRafaga in
+                          let v = pasoCampoPorcentaje(confirmarCampoPorcentaje(s, actual: valor, maximo: 200), flecha: flecha,
+                                                      mayusculas: mayusculas, maximo: 200, pasoMayusculas: 25)
+                          aplicar(v, enRafaga)
+                          return "\(v)"
+                      },
+                      cancelar: { modelo.cerrarCampo(cancelando: true) })
+        }
+    }
+}
+
+/// `.ajustes` de un tramo de volumen: Empieza, Termina, Volumen, Silenciar (o Devolver al 100 %) y Quitar tramo.
+struct FilaDeTramo: View {
+    let modelo: ModeloEditor
+    let f: FilaTramo
+    let carril: Carril
+    let i: Int
+    var ayuda = true
+    var etiquetas = true
+    var dibujada = false
+
+    // Al quitar el bloque, SwiftUI puede redibujar esta fila una vez más con su `i` de antes, antes de que la fila de
+    // ajustes la saque (cierre del 2026-12-09 con ⌫ en Cámara): sin el bloque no dibuja nada.
+    var body: some View {
+        if modelo.proyecto.tramos(carril).indices.contains(i) { fila }
+    }
+
+    @ViewBuilder private var fila: some View {
+        let duracion = modelo.eventos.duracion
+        let tramo = modelo.proyecto.tramos(carril)[i]
+        HStack(spacing: 12) {
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: tramo.inicio,
+                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarInicioTramo(carril, i, t, enRafaga: r)
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: tramo.fin,
+                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                modelo.fijarFinTramo(carril, i, t, enRafaga: r)
+            }
+            CampoVolumen(modelo: modelo, etiqueta: etiquetaCampoVolumen, valor: f.volumen, dibujada: dibujada, mostrarEtiqueta: etiquetas) { v, r in
+                modelo.cambiarVolumenTramo(carril, i, Double(v) / 100, enRafaga: r)
+            }
+            BotonFila(titulo: f.botonSilencio, tecla: "S") { modelo.ejecutar(.alternarSilencio(carril, i)) }
+            BotonFila(titulo: "Quitar tramo", tecla: "⌫") { modelo.ejecutar(.quitarTramo(carril, i)) }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// `.ajustes` de un rango de Audio: desde y hasta, Volumen (confirmar pone un tramo con ese volumen y lo elige), Silenciar,
+/// Cortar el rango y Descartar rango.
+struct FilaDeRangoAudio: View {
+    let modelo: ModeloEditor
+    let f: FilaRango
+    var dibujada = false
+
+    var body: some View {
+        HStack(spacing: 16) {
+            let partes = f.desdeHasta.components(separatedBy: " a ")
+            HStack(spacing: 4) {
+                ForEach(Array(partes.enumerated()), id: \.offset) { k, p in
+                    if k > 0 { Text("a").foregroundStyle(PaletaEditor.gris.color) }
+                    Text(p).fontWeight(.semibold).foregroundStyle(PaletaEditor.texto.color)
+                }
+            }
+            .font(.system(size: 12.5)).monospacedDigit().fixedSize()
+            // Un rango no tiene volumen propio: la caja arranca en 100 % y, al confirmar, el rango se vuelve un tramo y la fila pasa
+            // a ser la de ese tramo. Las flechas de la caja lo hacen de inmediato; ↑ y ↓ dentro del campo solo mueven el número.
+            // En 100 % sin tramos debajo, confirmar no cambia nada (un clic dentro y fuera de la caja no ensucia el historial).
+            CampoVolumen(modelo: modelo, etiqueta: etiquetaCampoVolumenRango, valor: 100, dibujada: dibujada, aplicarSiempre: true) { v, enRafaga in
+                if enRafaga { return }
+                if v != 100 || modelo.rangoDeAudioPisaTramos { modelo.ponerTramoEnRango(volumen: Double(v) / 100) }
+            }
+            BotonFila(titulo: "Silenciar", tecla: "S") { if let r = modelo.rango { modelo.ejecutar(.silenciarRango(r)) } }
+            BotonFila(titulo: "Cortar el rango", tecla: "⌫") { modelo.cortarRangoMarcado() }
+            BotonFila(titulo: "Descartar rango", tecla: "esc") { modelo.rango = nil }
+        }
+    }
+}
+
+// MARK: Cambios que hacen los campos y los botones
+
+extension ModeloEditor {
+    /// Deja el zoom "Fijo" en el punto donde estaba el mouse a mitad del bloque (decisión 6). Si ya era fijo no lo mueve.
+    func fijarZoom(_ i: Int) {
+        guard proyecto.zooms.indices.contains(i) else { return }
+        if case .fijo = proyecto.zooms[i].modo { return }
+        let centro = centroAlFijar(proyecto.zooms[i], pista: pistaZoom, area: eventos.tamanoPuntos)
+        cambiarModoZoom(i, .fijo(centro: centro))
+    }
+
+    /// Nivel y transición del zoom elegido a todos los zooms; un paso de deshacer.
+    func aplicarZoomATodos(desde i: Int) {
+        guard proyecto.zooms.indices.contains(i) else { return }
+        cambiar { $0.aplicarZoomATodos(desde: i) }
+        avisar(.aplicadoATodos(proyecto.zooms.count))
+    }
+
+    func cambiarNivelZoom(_ i: Int, _ n: Double, enRafaga: Bool) {
+        cambiarDeCampo(enRafaga: enRafaga) { $0.cambiarZoom(i, nivel: n) }
+    }
+
+    func cambiarTransicionZoom(_ i: Int, _ s: Double, enRafaga: Bool) {
+        cambiarDeCampo(enRafaga: enRafaga) { $0.cambiarZoom(i, transicion: s) }
+    }
+
+    func cambiarTransicionCamara(_ i: Int, _ s: Double, enRafaga: Bool) {
+        cambiarDeCampo(enRafaga: enRafaga) { $0.cambiarCamara(i, transicion: s) }
+    }
+
+    /// Devuelven el valor que quedó, que puede ser otro si un vecino o el mínimo del bloque lo limitaron.
+    func fijarInicioZoom(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let duracion = eventos.duracion, fps = fps
+        cambiarDeCampo(enRafaga: enRafaga) { $0.fijarBordeZoom(i, inicio: true, a: t, duracion: duracion, fps: fps) }
+        return proyecto.zooms.indices.contains(i) ? proyecto.zooms[i].inicio : t
+    }
+
+    func fijarFinZoom(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let duracion = eventos.duracion, fps = fps
+        cambiarDeCampo(enRafaga: enRafaga) { $0.fijarBordeZoom(i, inicio: false, a: t, duracion: duracion, fps: fps) }
+        return proyecto.zooms.indices.contains(i) ? proyecto.zooms[i].fin : t
+    }
+
+    /// El borde de un bloque de cámara es el límite que comparte con su vecino: Empieza mueve el límite con el anterior y
+    /// Termina el límite con el siguiente (en el primero y el último bloque esos campos están inactivos).
+    func fijarInicioCamara(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let fps = fps
+        guard i > 0, proyecto.camara.indices.contains(i) else { return proyecto.camara.indices.contains(i) ? proyecto.camara[i].inicio : t }
+        cambiarDeCampo(enRafaga: enRafaga) { $0.moverLimiteCamara(i - 1, a: t, fps: fps) }
+        return proyecto.camara.indices.contains(i) ? proyecto.camara[i].inicio : t
+    }
+
+    func fijarFinCamara(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let fps = fps
+        guard proyecto.camara.indices.contains(i), i + 1 < proyecto.camara.count else {
+            return proyecto.camara.indices.contains(i) ? proyecto.camara[i].fin : t
+        }
+        cambiarDeCampo(enRafaga: enRafaga) { $0.moverLimiteCamara(i, a: t, fps: fps) }
+        return proyecto.camara.indices.contains(i) ? proyecto.camara[i].fin : t
+    }
+}

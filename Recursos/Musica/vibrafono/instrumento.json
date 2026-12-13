@@ -1,0 +1,253 @@
+{
+  "banco": "VCSL Vibraphone, Soft Mallets",
+  "canales": 2,
+  "frecuencia": 48000,
+  "ganancia_unica_db": 5.62,
+  "liberacion_s": 0.5,
+  "licencia": "CC0",
+  "nombre": "vibrafono",
+  "zonas": [
+    {
+      "archivo": "F2-v1.m4a",
+      "bucle": null,
+      "desde": 51,
+      "ganancia_db": 0,
+      "hasta": 55,
+      "raiz": 53,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "A2-v1.m4a",
+      "bucle": null,
+      "desde": 56,
+      "ganancia_db": 0,
+      "hasta": 58,
+      "raiz": 57,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "C3-v1.m4a",
+      "bucle": null,
+      "desde": 59,
+      "ganancia_db": 0,
+      "hasta": 62,
+      "raiz": 60,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "E3-v1.m4a",
+      "bucle": null,
+      "desde": 63,
+      "ganancia_db": 0,
+      "hasta": 65,
+      "raiz": 64,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "G3-v1.m4a",
+      "bucle": null,
+      "desde": 66,
+      "ganancia_db": 0,
+      "hasta": 69,
+      "raiz": 67,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "B3-v1.m4a",
+      "bucle": null,
+      "desde": 70,
+      "ganancia_db": 0,
+      "hasta": 72,
+      "raiz": 71,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "D4-v1.m4a",
+      "bucle": null,
+      "desde": 73,
+      "ganancia_db": 0,
+      "hasta": 75,
+      "raiz": 74,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "F4-v1.m4a",
+      "bucle": null,
+      "desde": 76,
+      "ganancia_db": 0,
+      "hasta": 79,
+      "raiz": 77,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "A4-v1.m4a",
+      "bucle": null,
+      "desde": 80,
+      "ganancia_db": 0,
+      "hasta": 82,
+      "raiz": 81,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "C5-v1.m4a",
+      "bucle": null,
+      "desde": 83,
+      "ganancia_db": 0,
+      "hasta": 86,
+      "raiz": 84,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "E5-v1.m4a",
+      "bucle": null,
+      "desde": 87,
+      "ganancia_db": 0,
+      "hasta": 90,
+      "raiz": 88,
+      "rr": 1,
+      "vel_desde": 0,
+      "vel_hasta": 0.5
+    },
+    {
+      "archivo": "F2-v2.m4a",
+      "bucle": null,
+      "desde": 51,
+      "ganancia_db": 0,
+      "hasta": 55,
+      "raiz": 53,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "A2-v2.m4a",
+      "bucle": null,
+      "desde": 56,
+      "ganancia_db": 0,
+      "hasta": 58,
+      "raiz": 57,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "C3-v2.m4a",
+      "bucle": null,
+      "desde": 59,
+      "ganancia_db": 0,
+      "hasta": 62,
+      "raiz": 60,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "E3-v2.m4a",
+      "bucle": null,
+      "desde": 63,
+      "ganancia_db": 0,
+      "hasta": 65,
+      "raiz": 64,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "G3-v2.m4a",
+      "bucle": null,
+      "desde": 66,
+      "ganancia_db": 0,
+      "hasta": 69,
+      "raiz": 67,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "B3-v2.m4a",
+      "bucle": null,
+      "desde": 70,
+      "ganancia_db": 0,
+      "hasta": 72,
+      "raiz": 71,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "D4-v2.m4a",
+      "bucle": null,
+      "desde": 73,
+      "ganancia_db": 0,
+      "hasta": 75,
+      "raiz": 74,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "F4-v2.m4a",
+      "bucle": null,
+      "desde": 76,
+      "ganancia_db": 0,
+      "hasta": 79,
+      "raiz": 77,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "A4-v2.m4a",
+      "bucle": null,
+      "desde": 80,
+      "ganancia_db": 0,
+      "hasta": 82,
+      "raiz": 81,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "C5-v2.m4a",
+      "bucle": null,
+      "desde": 83,
+      "ganancia_db": 0,
+      "hasta": 86,
+      "raiz": 84,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    },
+    {
+      "archivo": "E5-v2.m4a",
+      "bucle": null,
+      "desde": 87,
+      "ganancia_db": 0,
+      "hasta": 90,
+      "raiz": 88,
+      "rr": 1,
+      "vel_desde": 0.5,
+      "vel_hasta": 1
+    }
+  ]
+}

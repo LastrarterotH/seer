@@ -1,0 +1,153 @@
+import Foundation
+
+// El volumen de un carril a lo largo del video final (tramos de volumen y ganancias de Emparejar) y el limitador que
+// lo acompaña sobre 100 %. Lógica pura, con pruebas; la aplica el procesador de audio (ProcesadorAudio.swift).
+
+/// Un tramo en segundos del video final, con su valor (volumen o ganancia, factor lineal).
+struct TramoFinal: Equatable { var inicio, fin, valor: Double }
+
+/// La curva de volumen de un carril en el tiempo del video final: así sirve a todas las pistas de composición de un
+/// archivo (hay una por velocidad), que comparten ese tiempo.
+struct Envolvente: Equatable {
+    /// Lo que tardan los bordes de un tramo en subir o bajar, por fuera del tramo (diseño 3.4).
+    static let rampa = 0.12
+    /// El paso de una ganancia de Emparejar a la siguiente, centrado en el borde.
+    static let rampaGanancia = 0.5
+
+    /// Ordenados por inicio, con los bordes pasados al video final (`MapaTiempo.aFinal`). Los que quedan de largo
+    /// menor que 1e-6 (dentro de un corte) no entran.
+    let tramos: [TramoFinal], ganancias: [TramoFinal]
+    /// Algún valor sobre 1: hace falta el limitador. Se calcula una vez aquí: el tap lo lee en cada buffer y no puede
+    /// reservar memoria en el hilo de audio.
+    let superaUno: Bool
+    /// Una curva por puntos (la ganancia de la música, `curvaMusica`), en segundos del video final: lineal entre puntos y
+    /// constante fuera de ellos. nil en las envolventes de Voz y Apps.
+    let curva: [PuntoCurva]?
+
+    /// Solo la curva: sin tramos ni ganancias.
+    init(curva: [PuntoCurva]) {
+        tramos = []
+        ganancias = []
+        superaUno = false
+        self.curva = curva
+    }
+
+    init(tramos: [TramoAudio], ganancias: [GananciaVoz], mapa: MapaTiempo) {
+        func enFinal(_ inicio: Double, _ fin: Double, _ valor: Double) -> TramoFinal? {
+            let a = mapa.aFinal(inicio), b = mapa.aFinal(fin)
+            return b - a >= 1e-6 ? TramoFinal(inicio: a, fin: b, valor: valor) : nil
+        }
+        self.tramos = tramos.compactMap { enFinal($0.inicio, $0.fin, $0.volumen) }.sorted { $0.inicio < $1.inicio }
+        self.ganancias = ganancias.compactMap { enFinal($0.inicio, $0.fin, $0.ganancia) }.sorted { $0.inicio < $1.inicio }
+        superaUno = self.tramos.contains { $0.valor > 1 } || self.ganancias.contains { $0.valor > 1 }
+        curva = nil
+    }
+
+    /// Sin tramos ni ganancias: el audio pasa tal cual.
+    var neutra: Bool { tramos.isEmpty && ganancias.isEmpty && curva == nil }
+
+    /// El factor en `tf` (segundos del video final): la curva de los tramos por la de las ganancias (y por la de puntos, si la hay).
+    func ganancia(en tf: Double) -> Double {
+        let base = curvaTramos(tf) * curvaGanancias(tf)
+        guard let curva else { return base }
+        return base * Self.valor(de: curva, en: tf)
+    }
+
+    /// Lineal entre puntos (búsqueda binaria), constante antes del primero y después del último; 1 sin puntos.
+    private static func valor(de curva: [PuntoCurva], en tf: Double) -> Double {
+        guard let primero = curva.first, let ultimo = curva.last else { return 1 }
+        if tf <= primero.t { return primero.valor }
+        if tf >= ultimo.t { return ultimo.valor }
+        var bajo = 0, alto = curva.count
+        while bajo < alto {
+            let medio = (bajo + alto) / 2
+            if curva[medio].t <= tf { bajo = medio + 1 } else { alto = medio }
+        }
+        let a = curva[bajo - 1], b = curva[bajo]
+        return b.t > a.t ? a.valor + (b.valor - a.valor) * (tf - a.t) / (b.t - a.t) : b.valor
+    }
+
+    /// Índice del último elemento de `lista` con `inicio <= tf`, si lo hay.
+    private static func ultimo(_ lista: [TramoFinal], hasta tf: Double) -> Int? {
+        var bajo = 0, alto = lista.count
+        while bajo < alto {
+            let medio = (bajo + alto) / 2
+            if lista[medio].inicio <= tf { bajo = medio + 1 } else { alto = medio }
+        }
+        return bajo > 0 ? bajo - 1 : nil
+    }
+
+    /// Dentro de un tramo, su valor. Entre dos tramos a menos de dos rampas, una recta de uno al otro (sin volver a 1);
+    /// si no, cada uno sale y entra con su rampa por fuera y en el resto vale 1. Sin tramos, 1.
+    private func curvaTramos(_ tf: Double) -> Double {
+        guard !tramos.isEmpty else { return 1 }
+        let i = Self.ultimo(tramos, hasta: tf)
+        if let i, tf <= tramos[i].fin { return tramos[i].valor }
+        let anterior = i.map { tramos[$0] }
+        let siguiente = (i ?? -1) + 1 < tramos.count ? tramos[(i ?? -1) + 1] : nil
+        if let a = anterior, let s = siguiente {
+            let h = s.inicio - a.fin
+            if h < 2 * Self.rampa { return a.valor + (s.valor - a.valor) * (tf - a.fin) / h }
+        }
+        if let a = anterior, tf < a.fin + Self.rampa {
+            return a.valor + (1 - a.valor) * (tf - a.fin) / Self.rampa
+        }
+        if let s = siguiente, tf > s.inicio - Self.rampa {
+            return 1 + (s.valor - 1) * (tf - (s.inicio - Self.rampa)) / Self.rampa
+        }
+        return 1
+    }
+
+    /// El valor de la ganancia que contiene `tf`; entre dos que se tocan, una recta de ±h alrededor del borde, con
+    /// h = min(rampaGanancia / 2, largo de cada una / 2): así las rampas de dos bordes vecinos nunca se pisan (una ventana
+    /// corta no da saltos) y con ventanas de 0,5 s o más h es rampaGanancia / 2. Fuera de todas, 1. Sin reservar memoria:
+    /// corre por muestra en el hilo de audio.
+    private func curvaGanancias(_ tf: Double) -> Double {
+        guard let i = Self.ultimo(ganancias, hasta: tf) else { return 1 }
+        let actual = ganancias[i]
+        // Borde izquierdo: con la anterior, si se tocan.
+        if i > 0, abs(actual.inicio - ganancias[i - 1].fin) < 1e-6 {
+            let a = ganancias[i - 1]
+            let h = Self.mediaRampa(a, actual)
+            if tf < actual.inicio + h {
+                return a.valor + (actual.valor - a.valor) * (tf - (actual.inicio - h)) / (2 * h)
+            }
+        }
+        // Borde derecho: con la siguiente, si se tocan.
+        if i + 1 < ganancias.count, abs(ganancias[i + 1].inicio - actual.fin) < 1e-6 {
+            let s = ganancias[i + 1]
+            let h = Self.mediaRampa(actual, s)
+            if tf > actual.fin - h {
+                return actual.valor + (s.valor - actual.valor) * (tf - (actual.fin - h)) / (2 * h)
+            }
+        }
+        return tf <= actual.fin ? actual.valor : 1
+    }
+
+    /// La media rampa del borde entre `a` y `s`: no pasa de la mitad de ninguna de las dos.
+    private static func mediaRampa(_ a: TramoFinal, _ s: TramoFinal) -> Double {
+        min(rampaGanancia / 2, (a.fin - a.inicio) / 2, (s.fin - s.inicio) / 2)
+    }
+}
+
+/// Limitador de pico con ataque instantáneo: ninguna muestra sale por encima de `umbral`, y la ganancia vuelve hacia 1
+/// con una constante de `liberacion`. Uno por canal; su estado es de quien lo usa (el hilo de audio, sin candados).
+struct Limitador {
+    static let umbral: Float = 0.891   // −1 dBFS
+    static let liberacion = 0.08        // s
+    private let coeficiente: Float
+    private var g: Float = 1
+
+    /// Vuelve a ganancia 1 (cuando el limitador estuvo apagado y se enciende de nuevo).
+    mutating func reiniciar() { g = 1 }
+
+    init(frecuencia: Double) { coeficiente = Float(exp(-1 / (Self.liberacion * frecuencia))) }
+
+    /// `g = min(gRel, umbral/|x|)`, con `gRel` la ganancia anterior vuelta hacia 1 una muestra; devuelve `x·g`.
+    mutating func procesar(_ x: Float) -> Float {
+        let gRel = 1 - (1 - g) * coeficiente
+        let a = abs(x)
+        g = a * gRel > Self.umbral ? Self.umbral / a : gRel
+        return x * g
+    }
+}

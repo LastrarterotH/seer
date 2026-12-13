@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba de sincronía</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, sans-serif; }
+  canvas { position: fixed; inset: 0; }
+  #inicio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #ddd; z-index: 2; }
+  #inicio button { font-size: 28px; padding: 18px 44px; border-radius: 14px; border: 0; background: #2f7cf6; color: #fff; cursor: pointer; }
+  #inicio p { margin: 0; font-size: 18px; color: #999; max-width: 560px; text-align: center; line-height: 1.5; }
+</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="inicio">
+  <button id="empezar">Empezar</button>
+  <p>Cada segundo la pantalla destella y suena un pitido, los dos al mismo tiempo. Un clic también destella y suena. El anillo rojo sigue al mouse.</p>
+</div>
+<script>
+const lienzo = document.getElementById('lienzo');
+const ctx2d = lienzo.getContext('2d');
+let ancho = 0, alto = 0;
+function medir() {
+  const r = devicePixelRatio || 1;
+  ancho = innerWidth; alto = innerHeight;
+  lienzo.width = ancho * r; lienzo.height = alto * r;
+  lienzo.style.width = ancho + 'px'; lienzo.style.height = alto + 'px';
+  ctx2d.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener('resize', medir); medir();
+
+let audio = null;
+let destellos = [];          // tiempos (performance.now) en que empieza un destello
+const DURACION = 100;        // ms de destello
+let mouse = null;
+addEventListener('mousemove', e => { mouse = { x: e.clientX, y: e.clientY }; });
+
+function pitido(tContexto, hz) {
+  const osc = audio.createOscillator();
+  const gan = audio.createGain();
+  osc.frequency.value = hz;
+  gan.gain.setValueAtTime(0, tContexto);
+  gan.gain.linearRampToValueAtTime(0.9, tContexto + 0.001);
+  gan.gain.setValueAtTime(0.9, tContexto + 0.059);
+  gan.gain.linearRampToValueAtTime(0, tContexto + 0.060);
+  osc.connect(gan).connect(audio.destination);
+  osc.start(tContexto); osc.stop(tContexto + 0.07);
+}
+
+// Momento (performance.now) en que el parlante reproduce el instante tContexto del audio.
+function salidaEn(tContexto) {
+  const ts = audio.getOutputTimestamp();
+  if (!ts || !ts.performanceTime) return performance.now() + (tContexto - audio.currentTime) * 1000 + (audio.outputLatency || 0) * 1000;
+  return ts.performanceTime + (tContexto - ts.contextTime) * 1000;
+}
+
+function programar() {
+  // Un pitido por segundo, programado con 300 ms de anticipación.
+  const t = Math.ceil(audio.currentTime + 0.3);
+  pitido(t, 1000);
+  destellos.push(salidaEn(t));
+  setTimeout(programar, Math.max(50, (t - audio.currentTime) * 1000 - 200));
+}
+
+document.getElementById('empezar').addEventListener('click', async e => {
+  e.stopPropagation();
+  audio = new AudioContext({ latencyHint: 'interactive' });
+  await audio.resume();
+  document.getElementById('inicio').style.display = 'none';
+  console.log('outputLatency', audio.outputLatency, 'baseLatency', audio.baseLatency);
+  programar();
+});
+
+addEventListener('mousedown', () => {
+  if (!audio) return;
+  const t = audio.currentTime + 0.01;
+  pitido(t, 2000);
+  destellos.push(salidaEn(t));
+});
+
+function cuadro() {
+  const ahora = performance.now();
+  destellos = destellos.filter(d => d + DURACION > ahora - 1000);
+  const encendido = destellos.some(d => ahora >= d && ahora < d + DURACION);
+  ctx2d.fillStyle = encendido ? '#fff' : '#000';
+  ctx2d.fillRect(0, 0, ancho, alto);
+  if (mouse) {
+    ctx2d.beginPath();
+    ctx2d.arc(mouse.x, mouse.y, 22, 0, Math.PI * 2);
+    ctx2d.lineWidth = 6; ctx2d.strokeStyle = '#ff2a2a'; ctx2d.stroke();
+  }
+  requestAnimationFrame(cuadro);
+}
+requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

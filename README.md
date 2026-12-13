@@ -1,0 +1,128 @@
+# Seer
+
+Grabadora y editor de pantalla nativa para Mac, escrita en Swift.
+Graba la pantalla, el mouse, la voz y la cámara por separado, y después te deja editar el resultado y exportarlo a video.
+Vive en la barra de menús. Su frase: "Ve lo que haces. Muestra lo que sabes."
+
+**Página del proyecto:** https://lastrarteroth.github.io/seer/
+
+**Hecho con Claude.** El diseño, el código y las pruebas los hizo Claude (Anthropic) en Claude Code, a partir de pedidos en lenguaje corriente. No es un producto de Anthropic ni cuenta con su respaldo.
+
+**Autoría.** Seer se escribió desde cero, sin ingeniería inversa de ningún otro programa.
+Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).
+
+**Se entrega tal cual, sin garantía.** Haz una grabación corta de prueba antes de usarla en algo importante.
+
+## Instalar y actualizar
+
+```
+git clone https://github.com/LastrarterotH/seer.git
+cd seer
+herramientas/certificado.sh   # opcional, una sola vez (ver abajo)
+./build.sh                    # compila e instala en /Applications
+```
+
+Necesita macOS 15.2 o posterior con Apple Silicon y las herramientas de línea de comandos de Apple (`xcode-select --install`). No necesita Xcode.
+
+**No está notarizada por Apple:** la compilas tú en tu Mac.
+
+**Sobre `herramientas/certificado.sh`.** No hace falta correrlo para que `./build.sh` funcione.
+Crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero de inicio de sesión (te pide la contraseña de macOS para confiar en él).
+`build.sh` firma con ese certificado si existe y, si no, con una firma ad hoc.
+Con el certificado, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones.
+Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo antes del primer `./build.sh`.
+
+**Para enterarte de versiones nuevas:** en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.
+
+**Para actualizar:** en la carpeta donde clonaste el código, corre `git pull` y `./build.sh`. Tus grabaciones y tus estilos se conservan.
+
+## Usarla
+
+1. Abre **Seer** (queda en `/Applications`). No tiene ventana principal: aparece su ícono en la barra de menús, y la primera vez, una bienvenida.
+2. Abre el panel desde el ícono y elige qué grabar: la pantalla, una ventana o una zona.
+3. Decide si grabas la voz (micrófono), el audio de la computadora o de ciertas apps, y la cámara.
+4. Empieza con el botón del panel o con el atajo global (`⌘⇧2` por defecto; en Ajustes puedes elegir `⌥⌘R` o `⌃⌘R`). Hay una cuenta regresiva.
+5. Para detener, usa el mismo atajo o el panel.
+6. Al detener, la grabación se abre sola en el editor. Las anteriores están en la ventana Grabaciones.
+7. Elige un estilo, ajusta lo que quieras y usa "Exportar".
+
+## Permisos
+
+Seer pide solo lo que usa:
+
+- **Grabación de pantalla:** obligatorio. Después de darlo, macOS exige reabrir la app (el panel te ofrece hacerlo).
+- **Micrófono:** solo si grabas tu voz.
+- **Cámara:** solo si grabas tu cámara.
+
+**Nunca pide** Accesibilidad ni Monitoreo de entrada. El atajo global y el registro del mouse funcionan sin ellos.
+Los permisos están en Ajustes del Sistema > Privacidad y seguridad, y el panel de Seer tiene atajos para llegar ahí.
+
+## Dónde quedan las grabaciones
+
+En `~/Movies/Seer` (Películas/Seer), una carpeta por grabación. Puedes cambiar la carpeta en Ajustes.
+Cada una guarda `pantalla.mov`, `camara.mov` (si grabaste cámara), `eventos.json` (mouse y clics) y `proyecto.json` (tu edición).
+Como la pantalla, el cursor y la cámara se guardan por separado, puedes cambiar el estilo después sin volver a grabar.
+
+Tus estilos guardados y las imágenes propias que uses de fondo viven en `~/Library/Application Support/Seer`.
+
+Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanzó a guardarse.
+
+## El editor
+
+- **Contenido:** cortar, dividir, quitar tramos y cambiar la velocidad en la línea de tiempo.
+- **Fondo:** colores, degradados, una biblioteca de fondos o una imagen tuya. El video sale en 16:9 o con la forma de tu pantalla, y la grabación ocupa del 50 al 100 % del cuadro: al 100 %, sin fondo a la vista.
+- **Cursor:** tamaño, forma, efecto de clic, suavizado, ocultarlo o volverlo al punto de partida al final.
+- **Cámara:** su lugar y su forma sobre la pantalla.
+- **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics.
+- **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.
+- **Estilos:** guarda una combinación y úsala en la próxima grabación.
+- **Exportar:** video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo.
+
+## Desde la terminal
+
+Sin opciones, Seer abre la barra de menús. Con opciones, trabaja sin interfaz:
+
+```
+Seer --grabar <carpeta> [--segundos N | --hasta-parar] [--sin-camara]
+     [--audio ninguno|sistema|<bundle,bundle>] [--microfono ninguno|predeterminado|<id>]
+     [--zona x,y,ancho,alto] [--fps 30|60]
+Seer --parar                  # detiene la grabación en curso
+Seer --exportar <carpeta> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
+Seer --cuadro <carpeta> <segundo> <png>   # guarda un cuadro compuesto
+Seer --dispositivos           # cámaras, micrófonos y apps abiertas con su id
+Seer --preparar <carpeta>     # escribe un proyecto.json inicial
+Seer --recuperar <carpeta>    # reconstruye eventos y proyecto de una grabación cortada
+```
+
+El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
+Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --grabar …`, así macOS le da el permiso de pantalla a la app.
+
+## Desarrollo
+
+```
+./probar.sh        # 853 pruebas del núcleo
+./build.sh         # compila, firma e instala en /Applications
+./build.sh --local # compila en .build/ sin instalar
+```
+
+- `Fuentes/Nucleo`: lógica sin interfaz (captura, modelos, edición, zoom, exportador, estilos).
+- `Fuentes/App`: la barra de menús, el panel y el editor, en SwiftUI y AppKit.
+- `Fuentes/MotorMusica`: el motor de la música de fondo.
+- `Pruebas`: las pruebas del núcleo. `herramientas`: ícono, cursores y utilidades de build.
+- Swift con las Command Line Tools, sin Xcode. `build.sh` elige un SDK compatible con el compilador.
+
+## Licencia
+
+El código es de dominio público ([Unlicense](LICENSE)): haz con él lo que quieras, sin pedir permiso ni nombrar a nadie.
+
+**La excepción es la música.** Las muestras de instrumentos de `Recursos/Musica` no son de este proyecto: son de terceros y conservan su licencia.
+El piano eléctrico (jRhodes3d, de Jeff Learman) es CC BY 4.0, y sus muestras modificadas también se ofrecen bajo CC BY-SA 4.0.
+Los demás instrumentos son CC0 según su archivo de créditos.
+El detalle de autoría, licencias y modificaciones está en [Recursos/Musica/CREDITOS.md](Recursos/Musica/CREDITOS.md).
+
+## Lo que no hace (todavía)
+
+- Funcionar en Macs con Intel ni en macOS anteriores a 15.2.
+- Exportar a otro formato que no sea MP4 (H.264 o HEVC).
+- Ofrecer 4K en el editor (la terminal sí tiene `--4k`).
+- Distribuirse ya compilada: no está notarizada, así que la compilas tú.

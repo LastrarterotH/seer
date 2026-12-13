@@ -1,0 +1,123 @@
+import Foundation
+
+// Lo elegido en la línea de tiempo y lo que hacen las teclas de edición con ello. Lógica pura, con pruebas.
+
+enum Carril: String, Codable, Equatable { case voz, apps }
+
+/// Lo elegido. Decisión 13: un bloque por su índice en su lista.
+enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int) }
+
+/// Las barras de la línea de tiempo.
+enum BarraEditor: Equatable { case contenido, audio(Carril), zoom, camara }
+
+/// Contenido, un carril de Audio por cada carril con audio, Zoom, y Cámara solo si `eventos.camaraInicio` existe y el
+/// proyecto tiene bloques de cámara.
+func barrasDelEditor(eventos: Eventos, proyecto: Proyecto, carriles: [Carril]) -> [BarraEditor] {
+    var b: [BarraEditor] = [.contenido] + carriles.map(BarraEditor.audio) + [.zoom]
+    if eventos.camaraInicio != nil, !proyecto.camara.isEmpty { b.append(.camara) }
+    return b
+}
+
+/// Un rango marcado sobre una barra, en segundos de la grabación.
+struct RangoMarcado: Equatable { var barra: BarraEditor; var inicio, fin: Double }
+
+/// La selección si su bloque sigue existiendo; si no, nil (decisión 13 de 3A, para todas las barras).
+func seleccionValida(_ s: Seleccion?, proyecto: Proyecto) -> Seleccion? {
+    guard let s else { return nil }
+    let existe: Bool
+    switch s {
+    case .pedazo(let i): existe = proyecto.contenido.indices.contains(i)
+    case .zoom(let i): existe = proyecto.zooms.indices.contains(i)
+    case .camara(let i): existe = proyecto.camara.indices.contains(i)
+    case .tramo(let carril, let i):
+        existe = (carril == .voz ? proyecto.audio.voz : proyecto.audio.apps).indices.contains(i)
+    }
+    return existe ? s : nil
+}
+
+/// ¿`t` (segundos de la grabación) está dentro del zoom? El rango es cerrado, con medio cuadro de tolerancia a cada lado.
+func zoomContiene(_ z: BloqueZoom, t: Double, fps: Int) -> Bool {
+    let medio = 0.5 / Double(max(fps, 1)) + 1e-9
+    return t >= z.inicio - medio && t <= z.fin + medio
+}
+
+/// El zoom elegido se suelta cuando el cabezal sale de él (`zoomContiene`). Solo los zooms; lo demás (y nil) queda igual.
+/// Un índice que ya no existe también suelta. El cabezal y el zoom van en segundos de la grabación.
+func seleccionTrasMoverCabezal(_ s: Seleccion?, cabezal: Double, proyecto: Proyecto, fps: Int) -> Seleccion? {
+    guard case .zoom(let i)? = s else { return s }
+    guard proyecto.zooms.indices.contains(i) else { return nil }
+    return zoomContiene(proyecto.zooms[i], t: cabezal, fps: fps) ? s : nil
+}
+
+/// El proyecto con el que se compone la vista previa: sin el zoom elegido (que se ve como recuadro) y con los demás. Sin un
+/// zoom elegido válido, el proyecto tal cual.
+func proyectoParaVistaPrevia(_ p: Proyecto, seleccion: Seleccion?) -> Proyecto {
+    guard case .zoom(let i)? = seleccion, p.zooms.indices.contains(i) else { return p }
+    var q = p
+    q.zooms.remove(at: i)
+    return q
+}
+
+/// El recuadro del zoom elegido se ve solo si `t` (el instante que muestra la vista) está dentro de ese zoom.
+func recuadroVisible(seleccion: Seleccion?, t: Double, proyecto: Proyecto, fps: Int) -> Bool {
+    guard case .zoom(let i)? = seleccion, proyecto.zooms.indices.contains(i) else { return false }
+    return zoomContiene(proyecto.zooms[i], t: t, fps: fps)
+}
+
+/// `t` llevado a [inicio, fin] del zoom y redondeado a un cuadro. Por la tolerancia de medio cuadro de
+/// `seleccionTrasMoverCabezal`, el resultado siempre cuenta como dentro.
+func tiempoDentroDeZoom(_ t: Double, zoom: BloqueZoom, fps: Int) -> Double {
+    let f = Double(max(fps, 1))
+    return (min(max(t, zoom.inicio), zoom.fin) * f).rounded() / f
+}
+
+enum OrdenEditor: Equatable {
+    case dividirContenido, dividirCamara, alternarCorte(Int), cortarRango(RangoMarcado), agregarZoom
+    case quitarZoom(Int), quitarCamara(Int), velocidad(Int, Double)
+    case moverPedazo(Int, Int), moverZoom(Int, Int), moverCamara(Int, Int)      // cuadros (±1)
+    case silenciarRango(RangoMarcado), alternarSilencio(Carril, Int), quitarTramo(Carril, Int)
+    case moverTramo(Carril, Int, Int)                                           // cuadros (±1)
+    case aviso(AvisoEditor)
+}
+
+/// Qué hace una tecla de edición con lo elegido (diseño 3.4 y 3.5). nil: la tecla no es de edición
+/// (Espacio, flechas, J K L, lupa, ?, Esc, que siguen como en 3A).
+func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -> OrdenEditor? {
+    switch a {
+    case .dividir:
+        if case .camara = seleccion { return .dividirCamara }
+        return .dividirContenido
+    case .quitar:
+        switch seleccion {
+        case .pedazo(let i): return .alternarCorte(i)
+        case .zoom(let i): return .quitarZoom(i)
+        case .camara(let i): return .quitarCamara(i)
+        case .tramo(let c, let i): return .quitarTramo(c, i)
+        case nil:
+            guard let r = rango else { return .aviso(.eligeAlgo) }
+            switch r.barra {
+            case .contenido, .audio: return .cortarRango(r)
+            case .zoom, .camara: return .aviso(.eligeAlgo)
+            }
+        }
+    case .zoom:
+        return .agregarZoom
+    case .velocidad(let v):
+        if case .pedazo(let i) = seleccion { return .velocidad(i, v) }
+        return .aviso(.eligeAlgo)
+    case .silenciar:
+        if case .tramo(let c, let i) = seleccion { return .alternarSilencio(c, i) }
+        if let r = rango, case .audio = r.barra { return .silenciarRango(r) }
+        return .aviso(.eligeAudio)
+    case .moverElegido(let n):
+        switch seleccion {
+        case .pedazo(let i): return .moverPedazo(i, n)
+        case .zoom(let i): return .moverZoom(i, n)
+        case .camara(let i): return .moverCamara(i, n)
+        case .tramo(let c, let i): return .moverTramo(c, i, n)
+        case nil: return .aviso(.eligeAlgo)
+        }
+    default:
+        return nil
+    }
+}

@@ -1,0 +1,160 @@
+import Foundation
+
+// Geometría de la línea de tiempo: qué hay bajo un punto y cómo se mueve el cabezal. Lógica pura. Toda conversión entre
+// puntos y tiempo pasa por `VistaLinea.x(_:)` y `VistaLinea.t(_:)`: aquí no hay otra fórmula.
+
+/// Qué hay bajo el puntero en una barra. `.bloque` y `.borde` son de los bloques libres (zooms, tramos) y de la cámara.
+enum GolpeBarra: Equatable { case nada, pedazo(Int), limite(Int), recorteInicio, recorteFinal, bloque(Int), borde(Int, inicio: Bool) }
+
+enum ZonaLinea: Equatable { case regla, barra(Int), nada }
+
+/// `y` medido desde arriba del área de la línea de tiempo: [0, alturaRegla) es la regla; después, cada barra con su alto.
+func zonaLinea(y: Double, altosBarras: [Double], alturaRegla: Double = 28) -> ZonaLinea {
+    guard y >= 0 else { return .nada }
+    if y < alturaRegla { return .regla }
+    var tope = alturaRegla
+    for (i, alto) in altosBarras.enumerated() {
+        tope += alto
+        if y < tope { return .barra(i) }
+    }
+    return .nada
+}
+
+/// Qué hay bajo `x` en una fila de pedazos. Primero los bordes (a menos de `umbral` pt; gana el más cercano, y en un
+/// empate el primero): el de 0 da `.recorteInicio`, el de la duración `.recorteFinal`, el que separa i de i + 1
+/// `.limite(i)`. Si no, `.pedazo(i)` del que contiene `vista.t(x)`; fuera de [0, duración], `.nada`.
+func golpePedazos(x: Double, pedazos: [Pedazo], vista: VistaLinea, umbral: Double = 6) -> GolpeBarra {
+    guard let ultimo = pedazos.last else { return .nada }
+    var mejor: (golpe: GolpeBarra, distancia: Double)?
+    func candidato(_ t: Double, _ g: GolpeBarra) {
+        let d = abs(vista.x(t) - x)
+        guard d < umbral else { return }
+        if let m = mejor, m.distancia <= d { return }
+        mejor = (g, d)
+    }
+    candidato(0, .recorteInicio)
+    for i in pedazos.indices.dropLast() { candidato(pedazos[i].fin, .limite(i)) }
+    candidato(ultimo.fin, .recorteFinal)
+    if let m = mejor { return m.golpe }
+    let t = vista.t(x)
+    guard t >= 0, t < ultimo.fin else { return .nada }
+    guard let i = pedazos.firstIndex(where: { t >= $0.inicio && t < $0.fin }) else { return .nada }
+    return .pedazo(i)
+}
+
+/// Bloques libres (zooms, tramos): primero los bordes a menos de `umbral` pt (gana el final si el bloque mide más de
+/// 2·umbral o si x está en su mitad derecha, como la maqueta), después el cuerpo, que en un bloque de menos de
+/// `anchoMinimo` pt se toca en `anchoMinimo` pt centrados. Fuera de todo: .nada.
+func golpeBloques(x: Double, bloques: [(inicio: Double, fin: Double)], vista: VistaLinea, umbral: Double = 6,
+                  anchoMinimo: Double = 0) -> GolpeBarra {
+    var mejor: (golpe: GolpeBarra, distancia: Double)?
+    for (i, b) in bloques.enumerated() {
+        let xa = vista.x(b.inicio), xb = vista.x(b.fin)
+        let da = abs(x - xa), db = abs(x - xb)
+        // Dentro de un bloque, el borde más cercano; si empatan, el final. Cada bloque da a lo sumo un candidato.
+        let (d, alInicio) = da < db ? (da, true) : (db, false)
+        guard d < umbral else { continue }
+        // Un bloque de más de 2·umbral no tiene los dos bordes a la vez; uno estrecho se reparte por mitades.
+        if let m = mejor, m.distancia <= d { continue }
+        mejor = (.borde(i, inicio: alInicio), d)
+    }
+    if let m = mejor { return m.golpe }
+    for (i, b) in bloques.enumerated() {
+        let xa = vista.x(b.inicio), xb = vista.x(b.fin)
+        let medio = (xa + xb) / 2, mitad = max(xb - xa, anchoMinimo) / 2
+        if x >= medio - mitad, x <= medio + mitad { return .bloque(i) }
+    }
+    return .nada
+}
+
+/// Bloques seguidos (cámara): un límite interno a menos de `umbral` da .limite(i); si no, .bloque(i) del que contiene
+/// vista.t(x); fuera de [0, duración], .nada.
+func golpeSeguidos(x: Double, bloques: [(inicio: Double, fin: Double)], vista: VistaLinea, umbral: Double = 6) -> GolpeBarra {
+    guard let ultimo = bloques.last else { return .nada }
+    var mejor: (i: Int, distancia: Double)?
+    for i in bloques.indices.dropLast() {
+        let d = abs(vista.x(bloques[i].fin) - x)
+        guard d < umbral else { continue }
+        if let m = mejor, m.distancia <= d { continue }
+        mejor = (i, d)
+    }
+    if let m = mejor { return .limite(m.i) }
+    let t = vista.t(x)
+    guard t >= 0, t <= ultimo.fin else { return .nada }
+    return bloques.firstIndex { t >= $0.inicio && t < $0.fin }.map(GolpeBarra.bloque)
+        ?? (t >= ultimo.inicio ? .bloque(bloques.count - 1) : .nada)
+}
+
+enum RotuloZoom: Equatable { case completo(String), nivelConIcono(String), nivel(String), ninguno }
+
+/// "2× · sigue al mouse" (`formatoNivel` + " · " + `nombreModo`) si cabe con 20 pt de aire; si no, el nivel con el ícono
+/// del modo (34 pt de aire); si no, el nivel solo (20 pt); si no, nada.
+func rotuloZoom(_ z: BloqueZoom, ancho: Double, anchoDe: (String) -> Double) -> RotuloZoom {
+    let nivel = formatoNivel(z.nivel)
+    let completo = nivel + " · " + nombreModo(z.modo)
+    let w = anchoDe(nivel)
+    if anchoDe(completo) + 20 <= ancho { return .completo(completo) }
+    if w + 34 <= ancho { return .nivelConIcono(nivel) }
+    if w + 20 <= ancho { return .nivel(nivel) }
+    return .ninguno
+}
+
+/// El rótulo de un bloque de cámara que cabe con 20 pt de aire (12 pt semibold, el ancho lo mide `anchoDe`): "Grande",
+/// "Esquina inferior der." y si no "Esquina", "Oculta". nil si ninguno cabe. `ancho` es lo que queda para el texto.
+func rotuloCamara(_ p: PosicionCamara, ancho: Double, anchoDe: (String) -> Double) -> String? {
+    let opciones: [String]
+    switch p {
+    case .grande: opciones = ["Grande"]
+    case .oculta: opciones = ["Oculta"]
+    case .esquina(let e): opciones = ["Esquina " + nombreEsquina(e), "Esquina"]
+    }
+    return opciones.first { anchoDe($0) + 20 <= ancho }
+}
+
+private func alCuadro(_ t: Double, fps: Int) -> Double { (t * Double(fps)).rounded() / Double(fps) }
+
+/// El tiempo del recorrido: `vista.t(x)` redondeado al cuadro; nil fuera de [0, duración].
+func tiempoBajoPuntero(x: Double, vista: VistaLinea, duracion: Double, fps: Int) -> Double? {
+    let t = vista.t(x)
+    guard t >= 0, t <= duracion else { return nil }
+    return min(alCuadro(t, fps: fps), duracion)
+}
+
+/// El cabezal que fija un clic o un arrastre en la regla: el mismo cuadro que `tiempoBajoPuntero`, pero fuera del área se
+/// queda en 0 o en la duración (arrastrar más allá del borde no suelta el cabezal).
+func tiempoCabezalEn(x: Double, vista: VistaLinea, duracion: Double, fps: Int) -> Double {
+    min(max(alCuadro(vista.t(x), fps: fps), 0), duracion)
+}
+
+/// La barra de 2 pt al pie de la regla: dónde está lo que se ve dentro del total, con el mismo margen que las barras.
+/// nil si todo está a la vista.
+func porcionVisible(_ v: VistaLinea, duracion: Double) -> (x: Double, ancho: Double)? {
+    let util = max(v.ancho - 2 * VistaLinea.margen, 1)
+    guard duracion > 0, v.visible < duracion * (1 - 1e-6) else { return nil }
+    return (VistaLinea.margen + v.t0 / duracion * util, v.visible / duracion * util)
+}
+
+/// ← → (`.cuadros(n)`) y ⇧← ⇧→ (`.segundos(n)`): el cabezal al cuadro más cercano más n cuadros o n segundos, dentro de
+/// [0, duración]. Otras acciones: nil.
+func moverCabezal(_ t: Double, _ a: AccionTecla, fps: Int, duracion: Double) -> Double? {
+    let paso: Int
+    switch a {
+    case .cuadros(let n): paso = n
+    case .segundos(let n): paso = n * fps
+    default: return nil
+    }
+    let cuadro = (t * Double(fps)).rounded() + Double(paso)
+    return min(max(cuadro / Double(fps), 0), duracion)
+}
+
+/// El pedazo que contiene el tiempo de `x`, sin umbral de borde (el doble clic y el menú actúan sobre el pedazo bajo el
+/// puntero aunque esté pegado a un límite). Pasa por `golpePedazos`, como el resto de los golpes.
+func pedazoBajo(x: Double, pedazos: [Pedazo], vista: VistaLinea) -> Int? {
+    if case .pedazo(let i) = golpePedazos(x: x, pedazos: pedazos, vista: vista, umbral: 0) { return i }
+    return nil
+}
+
+/// `x` cae dentro del rango marcado (bordes incluidos), medido en puntos con `VistaLinea.x`.
+func rangoBajo(x: Double, inicio: Double, fin: Double, vista: VistaLinea) -> Bool {
+    x >= vista.x(inicio) && x <= vista.x(fin)
+}

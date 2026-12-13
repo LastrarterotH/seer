@@ -1,0 +1,145 @@
+import Foundation
+import CoreGraphics
+
+func pruebasPreferencias() {
+    prueba("preferencias sobreviven ida y vuelta por UserDefaults") {
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var p = Preferencias()
+        p.fuente = .zona
+        p.zona = CGRect(x: 10, y: 20, width: 300, height: 200)
+        p.audio = .apps(["com.google.Chrome"])
+        p.microfono = .id("abc")
+        p.camara = .ninguno
+        p.fps = 30
+        p.atajo = Atajo.opciones[1]
+        p.guardar(en: d)
+        try igual(Preferencias.cargar(de: d), p)
+    }
+
+    prueba("preferencias dañadas o ausentes dan los valores por defecto") {
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        try igual(Preferencias.cargar(de: d), Preferencias())
+        d.set(Data("no es json".utf8), forKey: "preferencias")
+        try igual(Preferencias.cargar(de: d), Preferencias())
+    }
+
+    prueba("atajos") {
+        try igual(Atajo.porDefecto.texto, "⌘⇧2")
+        try igual(Atajo.opciones.count, 3)
+        try igual(Atajo.opciones.map { $0.modificadores }, [768, 2304, 4352])
+    }
+
+    let jsonDeHoy = #"{"microfono":{"id":{"_0":"abc"}},"camara":{"predeterminado":{}},"fps":30,"fuente":"zona","camaraEspejo":false,"zona":[[100,200],[640,360]],"audio":{"apps":{"_0":["com.google.Chrome"]}},"atajo":{"texto":"⌥⌘R","tecla":15,"modificadores":2304}}"#
+
+    prueba("el JSON que guardaba la versión anterior se lee entero") {
+        let p = try JSONDecoder().decode(Preferencias.self, from: Data(jsonDeHoy.utf8))
+        try igual(p.fuente, .zona)
+        try igual(p.zona, CGRect(x: 100, y: 200, width: 640, height: 360))
+        try igual(p.audio, .apps(["com.google.Chrome"]))
+        try igual(p.microfono, .id("abc"))
+        try igual(p.camara, .predeterminado)
+        try igual(p.camaraEspejo, false)
+        try igual(p.fps, 30)
+        try igual(p.atajo, Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R"))
+        try igual(p.cuentaRegresiva, 3)
+        try igual(p.carpeta, nil)
+        try igual(p.primerUsoVisto, false)
+    }
+
+    prueba("un campo que falta o no se entiende no pierde los demás") {
+        let roto = jsonDeHoy
+            .replacingOccurrences(of: #""fps":30,"#, with: "")
+            .replacingOccurrences(of: #""camaraEspejo":false"#, with: #""camaraEspejo":"sí""#)
+        let p = try JSONDecoder().decode(Preferencias.self, from: Data(roto.utf8))
+        try igual(p.fps, 60)
+        try igual(p.camaraEspejo, true)
+        try igual(p.fuente, .zona)
+        try igual(p.zona, CGRect(x: 100, y: 200, width: 640, height: 360))
+        try igual(p.audio, .apps(["com.google.Chrome"]))
+        try igual(p.microfono, .id("abc"))
+        try igual(p.camara, .predeterminado)
+        try igual(p.atajo, Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R"))
+    }
+
+    prueba("cargar de UserDefaults conserva lo legible de un JSON viejo") {
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        d.set(Data(jsonDeHoy.replacingOccurrences(of: #""fps":30,"#, with: "").utf8), forKey: "preferencias")
+        let p = Preferencias.cargar(de: d)
+        try igual(p.fps, 60)
+        try igual(p.microfono, .id("abc"))
+    }
+
+    prueba("valores por defecto de una instalación nueva") {
+        let p = Preferencias()
+        try igual(p.microfono, .ninguno)
+        try igual(p.camara, .ninguno)
+        try igual(p.cuentaRegresiva, 3)
+        try igual(p.carpeta, nil)
+        try igual(p.primerUsoVisto, false)
+    }
+
+    prueba("los campos nuevos sobreviven ida y vuelta") {
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var p = Preferencias()
+        p.cuentaRegresiva = 5
+        p.carpeta = "/tmp/seer"
+        p.primerUsoVisto = true
+        p.guardar(en: d)
+        try igual(Preferencias.cargar(de: d), p)
+    }
+
+    prueba("preferencias: estilo de la música") {
+        func leer(_ json: String) throws -> Preferencias { try JSONDecoder().decode(Preferencias.self, from: Data(json.utf8)) }
+        try igual(try leer("{}").estiloMusica, nil)
+        try igual(try leer(#"{"estiloMusica": "ambient"}"#).estiloMusica, "ambient")
+        let p = try leer(#"{"estiloMusica": 5, "fps": 30, "cuentaRegresiva": 5}"#)
+        try igual(p.estiloMusica, nil)
+        try igual(p.fps, 30)
+        try igual(p.cuentaRegresiva, 5)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var q = Preferencias()
+        q.estiloMusica = "lofi"
+        q.guardar(en: d)
+        try igual(Preferencias.cargar(de: d), q)
+    }
+
+    prueba("Atajo.desde arma códigos y texto") {
+        try igual(Atajo.desde(tecla: 15, caracter: "r", comando: true, opcion: true, control: false, mayusculas: false),
+                  Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R"))
+        try igual(Atajo.desde(tecla: 19, caracter: "2", comando: true, opcion: false, control: true, mayusculas: true),
+                  Atajo(tecla: 19, modificadores: 4864, texto: "⌃⇧⌘2"))
+        try igual(Atajo.desde(tecla: 15, caracter: "r", comando: false, opcion: false, control: false, mayusculas: true), nil)  // ⇧R: una sola
+        try igual(Atajo.desde(tecla: 15, caracter: "", comando: true, opcion: false, control: false, mayusculas: false), nil)
+    }
+
+    prueba("Atajo.evaluar: exige al menos dos teclas modificadoras") {
+        func ev(_ t: UInt32, _ c: String, cmd: Bool = false, opt: Bool = false, ctl: Bool = false, may: Bool = false) -> ResultadoAtajo {
+            Atajo.evaluar(tecla: t, caracter: c, comando: cmd, opcion: opt, control: ctl, mayusculas: may)
+        }
+        // Una sola: ⌘W, ⌥2, ⌃R.
+        try igual(ev(13, "w", cmd: true), .unaSola)
+        try igual(ev(19, "2", opt: true), .unaSola)
+        try igual(ev(15, "r", ctl: true), .unaSola)
+        // Valen: ⌘⇧2, ⌃⌥R, ⇧⌥2, con el mismo texto y los mismos códigos de siempre.
+        try igual(ev(19, "2", cmd: true, may: true), .valido(Atajo(tecla: 19, modificadores: 768, texto: "⇧⌘2")))
+        try igual(ev(15, "r", opt: true, ctl: true), .valido(Atajo(tecla: 15, modificadores: 6144, texto: "⌃⌥R")))
+        try igual(ev(19, "2", opt: true, may: true), .valido(Atajo(tecla: 19, modificadores: 2560, texto: "⌥⇧2")))
+        // Sin modificadoras útiles o sin tecla: no vale, y tampoco cuenta como "una sola".
+        try igual(ev(19, "2", may: true), .unaSola)
+        try igual(ev(19, "2"), .invalido)
+        try igual(ev(15, "", cmd: true, may: true), .invalido)
+        try igual(ev(15, "", cmd: true), .invalido)
+        // `desde` solo entrega los válidos.
+        try igual(Atajo.desde(tecla: 13, caracter: "w", comando: true, opcion: false, control: false, mayusculas: false), nil)
+    }
+}

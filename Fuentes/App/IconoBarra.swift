@@ -1,0 +1,177 @@
+import AppKit
+import Observation
+
+/// Imagen del ícono de la barra para un estado. Reposo, cuenta y exportando son imagen plantilla (el sistema la tiñe);
+/// grabando lleva el punto rojo, así que no es plantilla y el tiempo usa el color de texto de la barra.
+/// `latido` (0 a 1) es la opacidad del punto rojo. La insignia (`.insignia:after` de la maqueta) es un punto de 7 pt
+/// en la esquina de arriba a la derecha, con un halo recortado: avisa que hay una tarjeta sin ver.
+@MainActor
+func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
+    let alto: CGFloat = 16
+    let ojo = NSSize(width: 20, height: 40.0 / 3)           // #marca-barra (24 × 16) dentro de 20 × 14, como en la maqueta
+    let anillo: CGFloat = 16                                // .anillo de la maqueta: 16 × 16, radio 6, trazo 2,2
+    let separacion: CGFloat = 6
+    let punto: CGFloat = 8
+    let insignia: CGFloat = 7, halo: CGFloat = 1.5
+    let margenInsignia: CGFloat = 4                         // lo que la insignia sobresale por la derecha (`right: -4px`)
+
+    var conOjo = false, conPunto = false, plantilla = true, conInsignia = false
+    var avance: Double?
+    var texto: String?
+    var peso = NSFont.Weight.medium
+    var descripcion = Marca.nombre
+    switch e {
+    case .reposo(let hay):
+        conOjo = true; conInsignia = hay
+    case .cuenta(let n):
+        conOjo = true; texto = "\(n)"
+        descripcion = "\(Marca.nombre): empieza en \(n)"
+    case .grabando(let t):
+        conPunto = true; plantilla = false; texto = t; peso = .semibold
+        descripcion = "\(Marca.nombre): grabando, \(t)"
+    case .exportando(let x, let hay):
+        avance = max(0, min(1, x)); conInsignia = hay
+        descripcion = "\(Marca.nombre): exportando, \(Int((x * 100).rounded())) %"
+    }
+    if conInsignia { descripcion += ", hay un aviso sin ver" }
+
+    let letra = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: peso)
+    let medidaTexto = texto.map { NSAttributedString(string: $0, attributes: [.font: letra]).size() } ?? .zero
+    var ancho: CGFloat = 0
+    if conOjo { ancho += ojo.width }
+    if avance != nil { ancho += anillo }
+    if conPunto { ancho += punto }
+    if texto != nil { ancho += (ancho > 0 ? separacion : 0) + ceil(medidaTexto.width) }
+    let anchoFigura = conOjo ? ojo.width : anillo           // la insignia va en la esquina de la figura, antes del texto
+    if conInsignia { ancho += margenInsignia }
+
+    let ojoImagen = conOjo ? DibujoMarca.ojoBarra(escala: 2) : nil
+    let imagen = NSImage(size: NSSize(width: ancho, height: alto), flipped: false) { _ in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return true }
+        var x: CGFloat = 0
+        if let cg = ojoImagen {
+            ctx.draw(cg, in: CGRect(x: x, y: (alto - ojo.height) / 2, width: ojo.width, height: ojo.height))
+            x += ojo.width + separacion
+        }
+        if let a = avance {
+            let centro = CGPoint(x: x + anillo / 2, y: alto / 2)
+            ctx.setLineWidth(2.2)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.18).cgColor)
+            ctx.strokeEllipse(in: CGRect(x: centro.x - 6, y: centro.y - 6, width: 12, height: 12))
+            if a > 0 {
+                // Desde arriba, en el sentido del reloj.
+                ctx.setStrokeColor(NSColor.black.cgColor)
+                ctx.setLineCap(.round)
+                ctx.addArc(center: centro, radius: 6, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi * a, clockwise: true)
+                ctx.strokePath()
+            }
+            x += anillo + separacion
+        }
+        if conPunto {
+            Diseno.rojoAppKit.withAlphaComponent(latido).setFill()
+            NSBezierPath(ovalIn: NSRect(x: x, y: (alto - punto) / 2, width: punto, height: punto)).fill()
+            x += punto + separacion
+        }
+        if let t = texto {
+            let color: NSColor = plantilla ? .black : .textColor
+            let s = NSAttributedString(string: t, attributes: [.font: letra, .foregroundColor: color])
+            s.draw(at: NSPoint(x: x, y: (alto - s.size().height) / 2))
+        }
+        if conInsignia {
+            // Un poco más abajo que en la maqueta (3,7 pt desde arriba): la imagen mide 16 y el punto no puede salirse.
+            let c = CGPoint(x: anchoFigura + 0.5, y: alto - 3.7)
+            ctx.setBlendMode(.clear)
+            let r = insignia / 2 + halo
+            ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+            ctx.setBlendMode(.normal)
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fillEllipse(in: CGRect(x: c.x - insignia / 2, y: c.y - insignia / 2, width: insignia, height: insignia))
+        }
+        return true
+    }
+    imagen.isTemplate = plantilla
+    imagen.accessibilityDescription = descripcion
+    return imagen
+}
+
+/// El ícono de Seer en la barra de menús. Se vuelve a dibujar cuando cambia el modelo.
+@MainActor
+final class IconoBarra: NSObject {
+    private let modelo: ModeloApp
+    private let alClic: (CGRect) -> Void
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var estado: EstadoIcono?
+    private var latido: Timer?
+    private var inicioLatido = Date()
+
+    init(modelo: ModeloApp, alClic: @escaping (CGRect) -> Void) {
+        self.modelo = modelo
+        self.alClic = alClic
+        super.init()
+        if let b = item.button {
+            b.target = self
+            b.action = #selector(clic(_:))
+            b.sendAction(on: [.leftMouseDown, .rightMouseDown])
+            b.imagePosition = .imageOnly
+            b.setAccessibilityLabel(Marca.nombre)
+        }
+        observar()
+    }
+
+    /// Marco del ícono en coordenadas de pantalla; nil si la barra aún no lo muestra.
+    var marco: CGRect? {
+        guard let b = item.button, let w = b.window else { return nil }
+        return w.convertToScreen(b.convert(b.bounds, to: nil))
+    }
+
+    @objc private func clic(_ sender: NSStatusBarButton) {
+        guard let m = marco else { return }
+        alClic(m)
+    }
+
+    private func observar() {
+        let (e, abierto) = withObservationTracking {
+            (estadoIcono(fase: modelo.fase, cuenta: modelo.cuenta, segundos: modelo.segundos,
+                         exportando: modelo.exportacion?.progreso, pausada: modelo.exportacion?.pausada ?? false,
+                         sinVer: modelo.tarjetas.sinVer),
+             modelo.panelAbierto)
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.observar() } }
+        }
+        item.button?.highlight(abierto)
+        guard e != estado else { return }
+        estado = e
+        dibujar()
+        ajustarLatido()
+    }
+
+    private func dibujar() {
+        guard let e = estado else { return }
+        var alfa: CGFloat = 1
+        if latido != nil {
+            // Ciclo de 1 s, suave: de 1 a 0,3 y de vuelta.
+            let t = Date().timeIntervalSince(inicioLatido)
+            alfa = 0.65 + 0.35 * cos(2 * .pi * t)
+        }
+        item.button?.image = imagenIcono(e, latido: alfa)
+    }
+
+    /// El punto rojo late solo mientras se graba y si "Reducir movimiento" está apagado.
+    private func ajustarLatido() {
+        var grabando = false
+        if case .grabando = estado { grabando = true }
+        let quiere = grabando && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if quiere, latido == nil {
+            inicioLatido = Date()
+            let t = Timer(timeInterval: 1.0 / 12, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.dibujar() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            latido = t
+        } else if !quiere, let t = latido {
+            t.invalidate()
+            latido = nil
+            dibujar()
+        }
+    }
+}

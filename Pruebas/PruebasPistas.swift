@@ -1,0 +1,190 @@
+import Foundation
+
+func pruebasPistas() {
+    func m(_ t: Double, _ x: Double, _ y: Double) -> MuestraMouse { MuestraMouse(t: t, x: x, y: y, forma: .flecha) }
+    let area = CGSize(width: 1600, height: 1000)
+
+    // Mueve hasta t=1 (600 pt/s), queda quieto hasta t=5, vuelve a moverse desde t=5.
+    func caso() -> [MuestraMouse] {
+        var s: [MuestraMouse] = []
+        for i in 0...720 {
+            let t = Double(i) / 120
+            if t <= 1 { s.append(m(t, 100 + 600 * t, 200)) }
+            else if t < 5 { s.append(m(t, 700, 200)) }
+            else { s.append(m(t, 700 + 600 * (t - 5) + 5, 200)) }
+        }
+        return s
+    }
+
+    prueba("suavizar no mueve un mouse quieto") {
+        let q = (0..<120).map { m(Double($0) / 120, 50, 50) }
+        let p = suavizar(q, frecuencia: 5)
+        try cerca(p.posicion(en: 0.5).x, 50, 0.001)
+        try cerca(p.posicion(en: 0.5).y, 50, 0.001)
+    }
+    prueba("suavizar: resorte críticamente amortiguado") {
+        var e: [MuestraMouse] = []
+        for i in -120...240 { let t = Double(i) / 120; e.append(m(t, t < 0 ? 0 : 100, 0)) }
+        let p = suavizar(e, frecuencia: 3)
+        try cerca(p.posicion(en: 0.1).x, 56.2, 2.0)
+        try esperar((0...480).allSatisfy { p.posicion(en: Double($0) / 240).x <= 100.0001 })
+        try esperar(p.posicion(en: 1.0).x > 99.9)
+    }
+    prueba("frecuencia según suavizado") {
+        try cerca(frecuenciaCursor(suavizado: 0), 14, 1e-9)
+        try cerca(frecuenciaCursor(suavizado: 1), 3, 1e-9)
+        try cerca(frecuenciaCursor(suavizado: 0.3), 10.7, 1e-9)
+    }
+    prueba("posicion interpola, satura en los extremos y forma toma la anterior") {
+        let s = [MuestraMouse(t: 1, x: 0, y: 0, forma: .flecha), MuestraMouse(t: 2, x: 10, y: 20, forma: .mano)]
+        let p = PistaMouse(muestras: s)
+        try cerca(p.posicion(en: 1.5).x, 5, 1e-9)
+        try cerca(p.posicion(en: 1.5).y, 10, 1e-9)
+        try cerca(p.posicion(en: 0).x, 0, 1e-9)
+        try cerca(p.posicion(en: 9).y, 20, 1e-9)
+        try igual(p.forma(en: 1.5), .flecha)
+        try igual(p.forma(en: 2.5), .mano)
+        try igual(p.forma(en: 0), .flecha)
+    }
+    prueba("el cursor se oculta tras 2 s quieto y vuelve al moverse") {
+        let o = PistaOpacidad(muestras: caso(), clics: [], tamanoPuntos: area, ocultarQuieto: true)
+        try cerca(o.opacidad(en: 2.9), 1, 1e-6)
+        try cerca(o.opacidad(en: 3.15), 0.5, 0.01)
+        try cerca(o.opacidad(en: 3.4), 0, 1e-6)
+        try cerca(o.opacidad(en: 5.075), 0.5, 0.05)
+        try cerca(o.opacidad(en: 5.2), 1, 1e-6)
+    }
+    prueba("sin parpadeo al llegar la primera muestra") {
+        let o = PistaOpacidad(muestras: [m(0.008, 100, 100), m(1, 100, 100)], clics: [], tamanoPuntos: area, ocultarQuieto: true)
+        try cerca(o.opacidad(en: 0), 1, 1e-6)
+        try cerca(o.opacidad(en: 0.0167), 1, 1e-6)
+    }
+    prueba("con ocultarQuieto apagado siempre se ve") {
+        let o = PistaOpacidad(muestras: caso(), clics: [], tamanoPuntos: area, ocultarQuieto: false)
+        try cerca(o.opacidad(en: 4), 1, 1e-6)
+    }
+    prueba("un clic cuenta como actividad") {
+        let c = [Clic(t: 3.5, x: 700, y: 200, boton: .izquierdo, baja: true)]
+        let o = PistaOpacidad(muestras: caso(), clics: c, tamanoPuntos: area, ocultarQuieto: true)
+        try cerca(o.opacidad(en: 4.0), 1, 1e-6)
+    }
+    prueba("fuera del área el cursor no se ve") {
+        let o = PistaOpacidad(muestras: [m(0, -5, 10), m(1, -5, 10)], clics: [], tamanoPuntos: area, ocultarQuieto: false)
+        try cerca(o.opacidad(en: 0.5), 0, 1e-9)
+    }
+    prueba("sin muestras el cursor no se ve") {
+        let o = PistaOpacidad(muestras: [], clics: [], tamanoPuntos: area, ocultarQuieto: true)
+        try cerca(o.opacidad(en: 1), 0, 1e-9)
+    }
+    prueba("pulso de clic") {
+        let c = [Clic(t: 2, x: 50, y: 60, boton: .izquierdo, baja: true), Clic(t: 2.1, x: 50, y: 60, boton: .izquierdo, baja: false)]
+        try igual(pulsos(en: 2.0, clics: c), [Pulso(centro: CGPoint(x: 50, y: 60), radio: 0, opacidad: 0.55)])
+        try cerca(pulsos(en: 2.225, clics: c)[0].opacidad, 0.275, 1e-6)
+        try cerca(pulsos(en: 2.0, clics: c)[0].progreso, 0, 1e-9)
+        try cerca(pulsos(en: 2.225, clics: c)[0].progreso, 0.5, 1e-9)
+        try cerca(pulsos(en: 2.225, clics: c)[0].radio, 26.25, 1e-6)
+        try igual(pulsos(en: 2.45, clics: c), [])
+        try igual(pulsos(en: 1.9, clics: c), [])
+    }
+
+    // La vuelta al punto de partida (decisión 11): el mouse va de (0, 0) a (100, 100) en el primer segundo y se queda.
+    func vuelta(_ mapa: MapaTiempo, _ crudas: [MuestraMouse]? = nil) -> (muestras: [MuestraMouse], pista: PistaMouse) {
+        let base = crudas ?? [m(0, 0, 0), m(1, 100, 100), m(10, 100, 100)]
+        let v = conVueltaAlInicio(base, mapa: mapa)
+        return (v, PistaMouse(muestras: v))
+    }
+    func esta(_ p: CGPoint, _ x: Double, _ y: Double) throws {
+        try cerca(Double(p.x), x, 1e-6); try cerca(Double(p.y), y, 1e-6)
+    }
+    prueba("vuelta: termina donde empezó") {
+        let r = vuelta(MapaTiempo.identidad(duracion: 10))
+        try esta(r.pista.posicion(en: 8.6), 100, 100)
+        try esta(r.pista.posicion(en: 9.28), 50, 50)
+        try esta(r.pista.posicion(en: 9.88), 0, 0)
+        try esta(r.pista.posicion(en: 10), 0, 0)
+        let agregadas = r.muestras.filter { $0.t > 1 && $0.t < 10 }
+        try esperar(!agregadas.isEmpty && agregadas.allSatisfy { $0.forma == .flecha })
+        try esperar(zip(r.muestras, r.muestras.dropFirst()).allSatisfy { $0.t <= $1.t }, "las muestras no quedan ordenadas")
+    }
+    prueba("vuelta: con velocidad al final") {
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 5), Pedazo(inicio: 5, fin: 10, velocidad: 2)], duracion: 10)
+        let r = vuelta(mapa)
+        try cerca(mapa.duracionFinal, 7.5, 1e-9)
+        try esta(r.pista.posicion(en: 9.76), 0, 0)
+        try esta(r.pista.posicion(en: 7.3), 100, 100)
+    }
+    prueba("vuelta: con el final cortado") {
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 8), Pedazo(inicio: 8, fin: 10, cortado: true)], duracion: 10)
+        let r = vuelta(mapa)
+        try esta(r.pista.posicion(en: 7.88), 0, 0)
+        try esta(r.pista.posicion(en: 6.6), 100, 100)
+    }
+    prueba("vuelta: el inicio cortado") {
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1, cortado: true), Pedazo(inicio: 1, fin: 10)], duracion: 10)
+        let r = vuelta(mapa)
+        try esta(r.pista.posicion(en: 10), 100, 100)
+    }
+    prueba("vuelta: video corto") {
+        let r = vuelta(MapaTiempo.identidad(duracion: 1), [m(0, 0, 0), m(0.3, 100, 0), m(1, 100, 0)])
+        try esta(r.pista.posicion(en: 0.9), 0, 0)
+        try esta(r.pista.posicion(en: 0.49), 100, 0)
+    }
+    prueba("vuelta: con suavizado alto termina exacta") {
+        func suave(_ mapa: MapaTiempo, _ crudas: [MuestraMouse]? = nil) -> (sin: PistaMouse, con: PistaMouse) {
+            let sin = suavizar(vuelta(mapa, crudas).muestras, frecuencia: frecuenciaCursor(suavizado: 1))
+            return (sin, asentarAlFinal(sin, destino: .zero, mapa: mapa))
+        }
+        func termina(_ mapa: MapaTiempo, _ crudas: [MuestraMouse]? = nil) throws {
+            let con = suave(mapa, crudas).con
+            let d = mapa.duracionFinal
+            try esta(con.posicion(en: mapa.aGrabacion(d)), 0, 0)
+            try esta(con.posicion(en: mapa.aGrabacion((d * 60).rounded(.down) / 60)), 0, 0)
+        }
+        // El último cuadro exportado es (round(d * fps) - 1) / fps. Con d de 1,3 a 10 s en pasos de 0,01 s, a 30 y 60 fps,
+        // se cubren todos los redondeos posibles de d * fps; en cada uno el cursor ya está en el destino.
+        func ultimoCuadro(_ fps: Double) throws {
+            var cent = 130
+            while cent <= 1000 {
+                let d = Double(cent) / 100
+                let mapa = MapaTiempo.identidad(duracion: d)
+                let con = suave(mapa).con
+                let t = (((d * fps).rounded()) - 1) / fps
+                let p = con.posicion(en: mapa.aGrabacion(t))
+                try esperar(hypot(Double(p.x), Double(p.y)) < 1e-6, "a \(fps) fps con d = \(d) el último cuadro queda en \(p)")
+                cent += 1
+            }
+        }
+        try ultimoCuadro(30)
+        try ultimoCuadro(60)
+        let identidad = MapaTiempo.identidad(duracion: 10)
+        let hoy = suave(identidad).sin.posicion(en: 10)
+        try esperar(hypot(Double(hoy.x), Double(hoy.y)) > 0.5, "sin asentarAlFinal ya terminaba exacta (\(hoy))")
+        let asentada = suave(identidad).con.posicion(en: 10)
+        try esperar(hypot(Double(asentada.x), Double(asentada.y)) < 1e-6, "con asentarAlFinal queda en \(asentada)")
+        try termina(identidad)
+        try termina(MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 5), Pedazo(inicio: 5, fin: 10, velocidad: 2)], duracion: 10))
+        try termina(MapaTiempo.identidad(duracion: 1), [m(0, 0, 0), m(0.3, 100, 0), m(1, 100, 0)])
+        try termina(identidad, [m(0, 0, 0), m(1, 100, 100), m(5, 100, 100)])
+    }
+    prueba("vuelta: con el suavizado por defecto casi no cambia") {
+        var ms: [MuestraMouse] = []
+        for i in 0...120 {
+            let k = Double(i) / 120
+            ms.append(m(k, 200 + 1200 * k, 200 + 600 * k))
+        }
+        ms.append(m(10, 1400, 800))
+        let mapa = MapaTiempo.identidad(duracion: 10)
+        let hoy = suavizar(conVueltaAlInicio(ms, mapa: mapa), frecuencia: frecuenciaCursor(suavizado: 0.3))
+        let nueva = asentarAlFinal(hoy, destino: CGPoint(x: 200, y: 200), mapa: mapa)
+        var peor = 0.0
+        for i in 0...2400 {
+            let t = Double(i) / 240
+            let a = hoy.posicion(en: t), b = nueva.posicion(en: t)
+            peor = max(peor, hypot(Double(a.x - b.x), Double(a.y - b.y)))
+        }
+        try esperar(peor < 0.5, "la pista cambia \(peor) pt")
+    }
+    prueba("vuelta: sin muestras") {
+        try igual(conVueltaAlInicio([], mapa: MapaTiempo.identidad(duracion: 10)), [])
+    }
+}

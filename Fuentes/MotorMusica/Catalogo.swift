@@ -1,0 +1,22 @@
+// Los estilos que el motor sabe tocar, en el orden en que Seer los muestra (diseño 3.1).
+
+import Foundation
+
+/// Un estilo del catálogo: lo que Seer necesita saber de él sin generar nada.
+public struct EstiloCatalogo: Equatable {
+    public let id: String, nombre: String, version: Int, duracionMinima: Double, descripcion: String
+    /// Carpetas de `Recursos/Musica` que usa.
+    public let instrumentos: [String]
+}
+
+public enum CatalogoMusica {
+    /// Lo-fi y ambient, en ese orden.
+    public static let estilos: [EstiloCatalogo] = [
+        EstiloCatalogo(id: "lofi", nombre: "Lo-fi tranquilo", version: 1, duracionMinima: 10,
+                       descripcion: "Piano eléctrico, bajo y batería suave.",
+                       instrumentos: ["rhodes", "vibrafono", "bajo", "bateria"]),
+        EstiloCatalogo(id: "ambient", nombre: "Ambient luminoso", version: 1, duracionMinima: 10,
+                       descripcion: "Cuerdas y piano sobre un fondo sostenido, sin batería.",
+                       instrumentos: ["cuerdas", "piano"]),
+    ]
+}

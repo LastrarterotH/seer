@@ -1,0 +1,192 @@
+{
+  "nombre": "cuerdas",
+  "banco": "VSCO 2 Community Edition (susVib de violín, viola y cello; capa suave v1)",
+  "licencia": "CC0 (Versilian Studios); crédito a Versilian Studios/Sam Gossner",
+  "frecuencia": 48000,
+  "canales": 2,
+  "liberacion_s": 0.8,
+  "zonas": [
+    {
+      "archivo": "cuerdas-48.m4a",
+      "raiz": 48,
+      "desde": 47,
+      "hasta": 49,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 332386,
+        "inicio": 117600
+      }
+    },
+    {
+      "archivo": "cuerdas-51.m4a",
+      "raiz": 51,
+      "desde": 50,
+      "hasta": 52,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 307438,
+        "inicio": 134400
+      }
+    },
+    {
+      "archivo": "cuerdas-54.m4a",
+      "raiz": 54,
+      "desde": 53,
+      "hasta": 55,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 314354,
+        "inicio": 110400
+      }
+    },
+    {
+      "archivo": "cuerdas-57.m4a",
+      "raiz": 57,
+      "desde": 56,
+      "hasta": 58,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 304929,
+        "inicio": 98400
+      }
+    },
+    {
+      "archivo": "cuerdas-60.m4a",
+      "raiz": 60,
+      "desde": 59,
+      "hasta": 61,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 298362,
+        "inicio": 122400
+      }
+    },
+    {
+      "archivo": "cuerdas-63.m4a",
+      "raiz": 63,
+      "desde": 62,
+      "hasta": 64,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 298074,
+        "inicio": 124800
+      }
+    },
+    {
+      "archivo": "cuerdas-66.m4a",
+      "raiz": 66,
+      "desde": 65,
+      "hasta": 67,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 299102,
+        "inicio": 103200
+      }
+    },
+    {
+      "archivo": "cuerdas-69.m4a",
+      "raiz": 69,
+      "desde": 68,
+      "hasta": 70,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 298298,
+        "inicio": 112800
+      }
+    },
+    {
+      "archivo": "cuerdas-72.m4a",
+      "raiz": 72,
+      "desde": 71,
+      "hasta": 73,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 318738,
+        "inicio": 103200
+      }
+    },
+    {
+      "archivo": "cuerdas-75.m4a",
+      "raiz": 75,
+      "desde": 74,
+      "hasta": 76,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 297610,
+        "inicio": 91200
+      }
+    },
+    {
+      "archivo": "cuerdas-78.m4a",
+      "raiz": 78,
+      "desde": 77,
+      "hasta": 79,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 318594,
+        "inicio": 110400
+      }
+    },
+    {
+      "archivo": "cuerdas-81.m4a",
+      "raiz": 81,
+      "desde": 80,
+      "hasta": 82,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 308006,
+        "inicio": 134400
+      }
+    },
+    {
+      "archivo": "cuerdas-84.m4a",
+      "raiz": 84,
+      "desde": 83,
+      "hasta": 85,
+      "vel_desde": 0,
+      "vel_hasta": 1,
+      "ganancia_db": 0,
+      "rr": 1,
+      "bucle": {
+        "fin": 311178,
+        "inicio": 132000
+      }
+    }
+  ]
+}

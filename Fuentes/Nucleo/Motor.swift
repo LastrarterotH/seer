@@ -1,0 +1,390 @@
+import Foundation
+import CoreGraphics
+import CoreImage
+import Metal
+import CoreVideo
+
+/// Arma un cuadro de salida en un instante con Core Image. El instante trae los dos tiempos: el contenido
+/// (cuadro, cursor, bloque activo) sigue el de la grabación y los efectos animados (transiciones de zoom y
+/// de cámara, pulsos de clic) el del video final, para que duren lo mismo a cualquier velocidad.
+/// Todo lo que no cambia en el tiempo (fondo, sombra, máscara, geometría, arte del cursor) se calcula una vez en `init`; `cuadro(en:)`
+/// construye el grafo lazy de transformaciones, recortes y mezclas, con una excepción: la sombra de la cámara se desenfoca
+/// la primera vez que se usa cada posición quieta, y ese cuadro la renderiza en el hilo que llama para guardarla (pocas a la
+/// vez, ver `SombrasCamara`). Las coordenadas del modelo
+/// tienen origen arriba-izquierda; Core Image tiene origen abajo-izquierda: el volteo vive solo aquí.
+final class Motor {
+    let lienzo: CGSize
+    /// Píxeles del lienzo, origen arriba-izquierda.
+    let areaContenido: CGRect
+    /// Traduce entre el tiempo de la grabación y el del video final.
+    let mapa: MapaTiempo
+
+    private let proyecto: Proyecto
+    private let eventos: Eventos
+    private let capaFija: CIImage            // fondo y sombra ya rasterizados una vez
+    private let mascaraEsquinas: CIImage
+    private let areaCI: CGRect
+    private let encuadre: Encuadre
+    private let pistaZoom: PistaMouse        // la que sigue `.sigueMouse`
+    private let puntosPantalla: CGSize
+    private let pistaCursor: PistaMouse
+    private let opacidadCursor: PistaOpacidad
+    private let bloquesCamara: [BloqueCamara]
+    private let camaraIniciosFinal: [Double], camaraFinesFinal: [Double]    // `mapa.aFinal` de cada bloque, una vez
+    private let clicsFinal: [Clic]           // los clics fuera de cortes, con t en el video final
+    private let cursores: [FormaCursor: (imagen: CIImage, punta: CGPoint)]
+    private let anillo: CIImage
+    private let ondaDisco: CIImage
+    private let escalaOnda: Double
+    private let sombrasCamara: SombrasCamara
+
+    /// Cuántas veces se desenfocó la sombra de la cámara, en vivo o para guardarla. Solo lo leen las pruebas.
+    var desenfoquesSombraCamara: Int { sombrasCamara.desenfoques }
+    /// Cuántas sombras de la cámara hay guardadas ahora. Solo lo leen las pruebas.
+    var sombrasCamaraGuardadas: Int { sombrasCamara.guardadas }
+
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    /// Un solo CIContext para todo el proceso (cada uno abre su propio estado de Metal).
+    static func contexto() -> CIContext { contextoCompartido }
+    /// El cuadro como imagen etiquetada sRGB, como los cuadros del reproductor (`etiquetarSRGB`): así el cuadro quieto y el
+    /// reproductor se ven igual en cualquier pantalla.
+    static func imagen(_ cuadro: CIImage, en rect: CGRect) -> CGImage? {
+        contexto().createCGImage(cuadro, from: rect, format: .RGBA8, colorSpace: sRGB)
+    }
+    /// Etiqueta como sRGB un cuadro que el motor pintó en sRGB, para la capa del reproductor de la vista previa. Sin etiqueta,
+    /// la capa muestra los números tal cual, sin convertirlos a los colores de la pantalla, y en una pantalla P3 el video se ve
+    /// más saturado que el cuadro quieto. No toca los píxeles ni la exportación, que lleva sus propias etiquetas.
+    static func etiquetarSRGB(_ b: CVPixelBuffer) {
+        CVBufferSetAttachment(b, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferCGColorSpaceKey, sRGB, .shouldPropagate)
+    }
+    private static let contextoCompartido: CIContext = {
+        let opciones: [CIContextOption: Any] = [.workingColorSpace: sRGB, .cacheIntermediates: false]
+        if let dispositivo = MTLCreateSystemDefaultDevice() { return CIContext(mtlDevice: dispositivo, options: opciones) }
+        return CIContext(options: opciones)
+    }()
+
+    /// `duracion` es la exportable; nil = `eventos.duracion`. `topeSombrasCamara` es cuántas sombras de la cámara
+    /// ya desenfocadas se guardan a la vez; 0 las arma en vivo en cada cuadro. `cacheFondo` en falso deja fuera su fondo de
+    /// la caché de `FondoMotor`.
+    init(proyecto: Proyecto, eventos: Eventos, carpeta: URL, duracion: Double? = nil, topeSombrasCamara: Int = 2,
+         cacheFondo: Bool = true) throws {
+        sombrasCamara = SombrasCamara(tope: topeSombrasCamara)
+        var proyecto = proyecto
+        proyecto.estilo = proyecto.estilo.acotado
+        self.proyecto = proyecto
+        self.eventos = eventos
+        mapa = MapaTiempo(contenido: proyecto.contenido, duracion: duracion ?? eventos.duracion)
+        clicsFinal = clicsEnFinal(eventos.clics, mapa: mapa)
+        let estilo = proyecto.estilo
+        lienzo = lienzoSalida(proyecto.salida, proporcion: estilo.proporcion, grabacion: eventos.tamanoPuntos)
+        let ancho = Double(lienzo.width), alto = Double(lienzo.height)
+        let escalaAlto = alto / 1080
+
+        // Área de contenido: aspecto de la pantalla dentro del lienzo menos el margen, centrada.
+        // En 16:9 el margen es `margen * alto` por los cuatro lados (como siempre); con "Como la grabación" es el lienzo
+        // escalado por (1 - 2·margen): el Tamaño es el mismo porcentaje del ancho y del alto.
+        let disponible: CGSize
+        if estilo.proporcion == .grabacion {
+            disponible = CGSize(width: ancho * (1 - 2 * estilo.margen), height: alto * (1 - 2 * estilo.margen))
+        } else {
+            let m = estilo.margen * alto
+            disponible = CGSize(width: ancho - 2 * m, height: alto - 2 * m)
+        }
+        let puntos = eventos.tamanoPuntos
+        let k = min(disponible.width / puntos.width, disponible.height / puntos.height)
+        var w = puntos.width * k, h = puntos.height * k
+        // El ancho del lienzo "como la grabación" se redondea al par: si falta menos de un píxel, la grabación llena el
+        // cuadro justo (sin una rendija de fondo en los bordes).
+        if abs(w - disponible.width) <= 1 { w = disponible.width }
+        if abs(h - disponible.height) <= 1 { h = disponible.height }
+        areaContenido = CGRect(x: (ancho - w) / 2, y: (alto - h) / 2, width: w, height: h)
+        areaCI = CGRect(x: areaContenido.minX, y: alto - areaContenido.maxY, width: w, height: h)
+        let radio = radioEsquinasEfectivo(estilo) * escalaAlto
+        let completo = CGRect(x: 0, y: 0, width: ancho, height: alto)
+
+        // Capa fija: fondo + sombra, rasterizada una sola vez.
+        let fondo = FondoMotor.imagen(estilo.fondo, desenfoque: estilo.desenfoque, lienzo: lienzo, carpeta: carpeta,
+                                       cache: cacheFondo)
+        let sombraForma = Motor.rectRedondeado(areaCI.offsetBy(dx: 0, dy: -10 * escalaAlto), radio: radio,
+                                               color: CIColor(red: 0, green: 0, blue: 0, alpha: sombraOpacidadEfectiva(estilo), colorSpace: Motor.sRGB)!)
+        let sombra = sombraForma
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: estilo.sombraRadio * escalaAlto])
+        let fija = sombra.composited(over: fondo).cropped(to: completo)
+        if let cg = Motor.contexto().createCGImage(fija, from: completo, format: .RGBA8, colorSpace: Motor.sRGB) {
+            capaFija = CIImage(cgImage: cg)
+        } else {
+            capaFija = fija
+        }
+        mascaraEsquinas = Motor.rectRedondeado(areaCI, radio: radio, color: CIColor.white)
+
+        // Pistas.
+        let mousePropio = estilo.cursor.volverAlInicio ? conVueltaAlInicio(eventos.muestras, mapa: mapa) : eventos.muestras
+        let suave = suavizar(mousePropio, frecuencia: frecuenciaCursor(suavizado: estilo.cursor.suavizado))
+        if estilo.cursor.volverAlInicio, let ultima = mousePropio.last {
+            pistaCursor = asentarAlFinal(suave, destino: CGPoint(x: ultima.x, y: ultima.y), mapa: mapa)
+        } else {
+            pistaCursor = suave
+        }
+        pistaZoom = pistaDeZoom(eventos)
+        puntosPantalla = puntos
+        opacidadCursor = PistaOpacidad(muestras: mousePropio, clics: eventos.clics, tamanoPuntos: puntos,
+                                       ocultarQuieto: estilo.cursor.ocultarQuieto)
+        encuadre = Encuadre(zooms: proyecto.zooms, pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
+        let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
+        bloquesCamara = ordenados
+        let mapaFinal = mapa
+        camaraIniciosFinal = ordenados.map { mapaFinal.aFinal($0.inicio) }
+        camaraFinesFinal = ordenados.map { mapaFinal.aFinal($0.fin) }
+
+        // Arte del cursor y del aro, una vez por forma. Cursor a escala 2x dibujado a 0,5 (nítido al zoom).
+        let escalaArte = eventos.escala * estilo.cursor.tamano * 2
+        var tabla: [FormaCursor: (imagen: CIImage, punta: CGPoint)] = [:]
+        for forma in [FormaCursor.flecha, .mano, .texto, .otra] {
+            let dibujo = CatalogoCursores.dibujo(familia: estilo.cursor.nombre, variante: estilo.cursor.variante, forma: forma,
+                                                 siemprePuntero: estilo.cursor.siemprePuntero)
+            let arte = ArteCursor.imagen(dibujo, escala: escalaArte)
+            tabla[forma] = (CIImage(cgImage: arte.imagen), arte.punta)
+        }
+        cursores = tabla
+        anillo = CIImage(cgImage: ArteCursor.anillo(escala: eventos.escala))
+        ondaDisco = CIImage(cgImage: ArteCursor.discoOnda(escala: eventos.escala))
+        escalaOnda = eventos.escala
+    }
+
+    /// La posición de la pista de zoom en t (segundos de la grabación), normalizada al área de contenido y sin limitar: lo
+    /// que mira un zoom `.sigueMouse`.
+    func posicionZoom(en t: Double) -> CGPoint {
+        let p = pistaZoom.posicion(en: t)
+        return CGPoint(x: p.x / puntosPantalla.width, y: p.y / puntosPantalla.height)
+    }
+
+    /// Dónde está la cámara en `instante` (la que dibuja `cuadro`); nil sin bloques de cámara o sin archivo de cámara.
+    func camara(en instante: Instante) -> Disposicion? {
+        guard eventos.camaraInicio != nil, !bloquesCamara.isEmpty else { return nil }
+        return disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
+                                 iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
+    }
+
+    // MARK: Piezas fijas
+
+    private static func rectRedondeado(_ rect: CGRect, radio: Double, color: CIColor) -> CIImage {
+        let f = CIFilter(name: "CIRoundedRectangleGenerator")!
+        f.setValue(CIVector(cgRect: rect), forKey: kCIInputExtentKey)
+        f.setValue(max(0, radio), forKey: kCIInputRadiusKey)
+        f.setValue(color, forKey: kCIInputColorKey)
+        return f.outputImage!
+    }
+
+    // MARK: Por cuadro
+
+    private static func conAlfa(_ img: CIImage, _ a: Double) -> CIImage {
+        a >= 0.999 ? img : img.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: a)])
+    }
+
+    func cuadro(en t: Double, pantalla: CIImage, camara: CIImage?) -> CIImage {
+        cuadro(en: mapa.instante(grabacion: t), pantalla: pantalla, camara: camara)
+    }
+
+    func cuadro(en instante: Instante, pantalla: CIImage, camara: CIImage?) -> CIImage {
+        let t = instante.grabacion
+        let completo = CGRect(origin: .zero, size: lienzo)
+        // Posiciones del mouse (en puntos) a píxeles de la imagen real: sirve aunque los cuadros
+        // decodificados no estén a tamaño nativo.
+        let e = pantalla.extent
+        let puntos = eventos.tamanoPuntos
+        let escX = e.width / puntos.width, escY = e.height / puntos.height
+        func enImagen(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: e.minX + p.x * escX, y: e.minY + e.height - p.y * escY)
+        }
+
+        // 1. Pulsos y cursor sobre la pantalla, en píxeles de origen.
+        var fuente = pantalla
+        let cursor = proyecto.estilo.cursor
+        if cursor.pulsoClic && !cursor.oculto {
+            for p in pulsos(en: instante.final, clics: clicsFinal) where p.opacidad > 0.001 {
+                let centro = enImagen(p.centro)
+                /// La imagen centrada en `centro` y escalada por `s`.
+                func centrada(_ img: CIImage, _ s: Double, alfa: Double) -> CIImage {
+                    let lado = img.extent.width
+                    return Motor.conAlfa(img, alfa)
+                        .transformed(by: CGAffineTransform(translationX: -lado / 2, y: -lado / 2)
+                            .concatenating(CGAffineTransform(scaleX: s, y: s))
+                            .concatenating(CGAffineTransform(translationX: centro.x, y: centro.y)))
+                }
+                if cursor.onda {
+                    // Decisión 12 de 4B: disco y aro crecen con los radios de `radiosOnda` y se apagan con 1 - x. El disco es
+                    // una imagen escalada; el aro se dibuja al radio que toca para que su grosor no cambie (decisión 7).
+                    let radios = ArteCursor.radiosOnda(progreso: p.progreso), alfa = 1 - p.progreso
+                    let aro = CIImage(cgImage: ArteCursor.aroOnda(radio: radios.aro, escala: escalaOnda))
+                    fuente = centrada(aro, 1, alfa: alfa)
+                        .composited(over: centrada(ondaDisco, radios.disco / ArteCursor.radioDiscoOnda, alfa: alfa).composited(over: fuente))
+                } else {
+                    fuente = centrada(anillo, p.radio / 32, alfa: p.opacidad).composited(over: fuente)
+                }
+            }
+        }
+        let opacidad = opacidadCursor.opacidad(en: t)
+        if opacidad > 0.001, !cursor.oculto, let c = cursores[pistaCursor.forma(en: t)] {
+            let pos = pistaCursor.posicion(en: t)
+            let punto = enImagen(pos)
+            let origen = CGPoint(x: punto.x - c.punta.x * 0.5,
+                                 y: punto.y - (c.imagen.extent.height - c.punta.y) * 0.5)
+            let img = Motor.conAlfa(c.imagen, opacidad)
+                .transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5).concatenating(CGAffineTransform(translationX: origen.x, y: origen.y)))
+            fuente = img.composited(over: fuente)
+        }
+
+        // 2. Recorte al encuadre y paso al área de contenido.
+        let r = encuadre.rect(en: instante)
+        let recorte = CGRect(x: e.minX + r.minX * e.width, y: e.minY + (1 - r.minY - r.height) * e.height,
+                             width: r.width * e.width, height: r.height * e.height)
+        let sx = areaCI.width / recorte.width, sy = areaCI.height / recorte.height
+        let contenido = fuente.cropped(to: recorte)
+            .transformed(by: CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
+                .concatenating(CGAffineTransform(scaleX: sx, y: sy))
+                .concatenating(CGAffineTransform(translationX: areaCI.minX, y: areaCI.minY)))
+
+        // 3. Esquinas redondeadas sobre la capa fija.
+        var escena = contenido.applyingFilter("CIBlendWithAlphaMask", parameters: [
+            kCIInputBackgroundImageKey: capaFija, kCIInputMaskImageKey: mascaraEsquinas])
+
+        // 4. Cámara.
+        if let camara = camara {
+            let d = disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
+                                     iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
+            if d.opacidad > 0.001 {
+                // Quieta si un instante después sigue en el mismo rect: fuera de las transiciones de posición.
+                let despues = Instante(grabacion: t, final: instante.final + 0.001)
+                let quieta = disposicionCamara(en: despues, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
+                                               iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal).rect == d.rect
+                escena = capaCamara(camara, d, quieta: quieta).composited(over: escena)
+            }
+        }
+        return escena.cropped(to: completo)
+    }
+
+    private func capaCamara(_ camara: CIImage, _ d: Disposicion, quieta: Bool) -> CIImage {
+        let estilo = proyecto.estilo.camara
+        let alto = lienzo.height
+        let rect = CGRect(x: d.rect.minX, y: alto - d.rect.maxY, width: d.rect.width, height: d.rect.height)
+        let e = camara.extent
+        // Recorte central: cuadrado para círculo y cuadrado, 16:9 para el rectángulo redondeado.
+        let aspecto = aspectoCamara(estilo.forma)
+        var cw = e.width, ch = e.height
+        if cw / ch > aspecto { cw = ch * aspecto } else { ch = cw / aspecto }
+        let recorte = CGRect(x: e.midX - cw / 2, y: e.midY - ch / 2, width: cw, height: ch)
+        var t = CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
+        if estilo.espejo { t = t.concatenating(CGAffineTransform(scaleX: -1, y: 1)).concatenating(CGAffineTransform(translationX: cw, y: 0)) }
+        t = t.concatenating(CGAffineTransform(scaleX: rect.width / cw, y: rect.height / ch))
+            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        let imagen = camara.cropped(to: recorte).transformed(by: t)
+
+        let borde = estilo.borde * alto / 1080
+        let c = estilo.colorBorde
+        let aro = CIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a, colorSpace: Motor.sRGB)!
+        let forma: (CGRect, CIColor) -> CIImage
+        if estilo.forma == .circulo {
+            forma = { r, c in Motor.circulo(r, color: c) }
+        } else {
+            let f = estilo.forma
+            forma = { r, c in Motor.rectRedondeado(r, radio: radioCamara(f, rect: rect) * r.height / rect.height, color: c) }
+        }
+        let exterior = forma(rect, aro)
+        let interior = forma(rect.insetBy(dx: borde, dy: borde), CIColor.white)
+        let capa = imagen.applyingFilter("CIBlendWithAlphaMask", parameters: [
+            kCIInputBackgroundImageKey: borde > 0 ? exterior : CIImage.empty(), kCIInputMaskImageKey: interior])
+        // Sombra: se desvanece junto con la cámara.
+        guard estilo.sombra > 0.001 else { return Motor.conAlfa(capa, d.opacidad) }
+        let sombra = sombraCamara(rect, forma: forma, alfa: estilo.sombra, quieta: quieta)
+        return Motor.conAlfa(capa.composited(over: sombra), d.opacidad)
+    }
+
+    /// La sombra de la cámara en `rect`: la misma forma en negro, desenfocada y corrida hacia abajo. Con la cámara quieta
+    /// se desenfoca una vez por rect y se guarda rasterizada; en una transición el rect cambia en cada cuadro y se arma en vivo.
+    private func sombraCamara(_ rect: CGRect, forma: (CGRect, CIColor) -> CIImage, alfa: Double, quieta: Bool) -> CIImage {
+        let guardar = quieta && sombrasCamara.tope > 0
+        if guardar, let guardada = sombrasCamara.buscar(rect) { return guardada }
+        sombrasCamara.contarDesenfoque()
+        let sigma = 0.16 * rect.height, corrida = -0.06 * rect.height
+        let negro = CIColor(red: 0, green: 0, blue: 0, alpha: alfa, colorSpace: Motor.sRGB)!
+        let enVivo = forma(rect.offsetBy(dx: 0, dy: corrida), negro)
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: sigma])
+            .cropped(to: rect.insetBy(dx: -4 * sigma, dy: -4 * sigma).offsetBy(dx: 0, dy: corrida))
+        guard guardar else { return enVivo }
+        // Solo lo que cae dentro del lienzo, en píxeles enteros para no correr la grilla. Va a un búfer con IOSurface y
+        // no a un CGImage: Core Image lo lee directo en la GPU, mientras que un CGImage se vuelve a subir en cada cuadro.
+        // Desenfocada es tan suave que con sigma grande basta guardarla a media resolución y estirarla al usarla:
+        // pesa un cuarto y cuesta casi nada mezclarla.
+        let zona = enVivo.extent.intersection(CGRect(origin: .zero, size: lienzo)).integral
+        guard !zona.isNull, !zona.isEmpty else { return enVivo }
+        let escala: CGFloat = sigma >= 16 ? 0.5 : 1
+        // Se rasteriza con 4 px de más alrededor: al estirarla, el borde de la zona (a veces el del lienzo) se mezcla con la
+        // sombra de verdad y no con un texel repetido ni con el transparente de afuera. Después se recorta a la zona.
+        let conMargen = zona.insetBy(dx: -4, dy: -4)
+        let ancho = Int((conMargen.width * escala).rounded(.up)), alto = Int((conMargen.height * escala).rounded(.up))
+        var creado: CVPixelBuffer?
+        let atributos: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+                                        kCVPixelBufferMetalCompatibilityKey as String: true]
+        guard CVPixelBufferCreate(nil, ancho, alto, kCVPixelFormatType_32BGRA, atributos as CFDictionary, &creado) == kCVReturnSuccess,
+              let bufer = creado
+        else { return enVivo }
+        let aBufer = CGAffineTransform(translationX: -conMargen.minX, y: -conMargen.minY).concatenating(CGAffineTransform(scaleX: escala, y: escala))
+        Motor.contexto().render(enVivo.transformed(by: aBufer), to: bufer,
+                                bounds: CGRect(x: 0, y: 0, width: ancho, height: alto), colorSpace: Motor.sRGB)
+        let imagen = CIImage(cvPixelBuffer: bufer, options: [.colorSpace: Motor.sRGB])
+            .transformed(by: aBufer.inverted())
+            .cropped(to: zona)
+        sombrasCamara.guardar(rect, imagen)
+        return imagen
+    }
+
+    /// Círculo de borde duro (suavizado de 1 px) inscrito en `rect`, lazy y barato.
+    private static func circulo(_ rect: CGRect, color: CIColor) -> CIImage {
+        let r = min(rect.width, rect.height) / 2
+        let f = CIFilter(name: "CIRadialGradient")!
+        f.setValue(CIVector(x: rect.midX, y: rect.midY), forKey: kCIInputCenterKey)
+        f.setValue(max(0, r - 0.5), forKey: "inputRadius0")
+        f.setValue(r + 0.5, forKey: "inputRadius1")
+        f.setValue(color, forKey: "inputColor0")
+        f.setValue(CIColor.clear, forKey: "inputColor1")
+        return f.outputImage!
+    }
+}
+
+/// Las sombras de la cámara ya desenfocadas, por rect. Guarda pocas porque cada una puede pesar lo que el lienzo.
+/// La llaman varios hilos a la vez: todo pasa bajo el candado.
+private final class SombrasCamara: @unchecked Sendable {
+    let tope: Int
+    private let candado = NSLock()
+    private var entradas: [(rect: CGRect, imagen: CIImage)] = []
+    private var cuenta = 0
+
+    init(tope: Int) { self.tope = max(0, tope) }
+
+    var desenfoques: Int { candado.withLock { cuenta } }
+    var guardadas: Int { candado.withLock { entradas.count } }
+    func contarDesenfoque() { candado.withLock { cuenta += 1 } }
+
+    /// La sombra guardada para `rect`, que pasa a ser la última usada.
+    func buscar(_ rect: CGRect) -> CIImage? {
+        candado.withLock {
+            guard let i = entradas.firstIndex(where: { $0.rect == rect }) else { return nil }
+            let entrada = entradas.remove(at: i)
+            entradas.append(entrada)
+            return entrada.imagen
+        }
+    }
+
+    /// Guarda la sombra de `rect` y suelta las menos usadas si pasan del tope. Si dos hilos la calcularon a la vez, queda una.
+    func guardar(_ rect: CGRect, _ imagen: CIImage) {
+        candado.withLock {
+            entradas.removeAll { $0.rect == rect }
+            entradas.append((rect, imagen))
+            if entradas.count > tope { entradas.removeFirst(entradas.count - tope) }
+        }
+    }
+}
