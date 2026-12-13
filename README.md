@@ -13,7 +13,27 @@ Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).
 
 **Se entrega tal cual, sin garantía.** Haz una grabación corta de prueba antes de usarla en algo importante.
 
-## Instalar y actualizar
+## Instalar
+
+### Descargarla (lo más simple)
+
+Necesitas un Mac con chip de Apple (M1 o posterior) y macOS 15.2 o posterior. Para revisarlo: menú Apple > Acerca de esta Mac.
+
+1. Descarga **[Seer.zip](https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip)**, la última versión (unos 12 MB).
+2. Abre el archivo descargado: se descomprime solo y aparece **Seer**.
+3. Arrastra **Seer** a la carpeta **Aplicaciones**.
+4. Ábrela con doble clic. La primera vez, macOS la bloquea con un aviso que dice que Apple no pudo verificarla. Aprieta **"Listo"** (no la mandes a la Papelera).
+5. Abre **Ajustes del Sistema > Privacidad y seguridad** y baja hasta la sección **Seguridad**. Ahí aparece un aviso sobre Seer: aprieta **"Abrir igualmente"** y confirma con tu contraseña o Touch ID.
+6. Si vuelve a aparecer el aviso, aprieta **"Abrir igualmente"** otra vez. Seer queda en la barra de menús, arriba a la derecha, con su ícono de ojo, y la primera vez muestra una bienvenida.
+7. Abre el panel desde el ícono. Para grabar, macOS te pide el permiso de **Grabación de pantalla**: actívalo y deja que Seer se reabra (el panel te ofrece hacerlo). El micrófono y la cámara los pide solo cuando los uses.
+
+Los pasos 4 a 6 se hacen una sola vez: después se abre con doble clic. macOS los pide porque Seer no está notarizada por Apple, algo que requiere una cuenta pagada de desarrollador.
+
+**Para actualizar:** cierra Seer (ícono del ojo > Salir), descarga el Seer.zip nuevo y reemplaza la app en Aplicaciones. Tus grabaciones y tus estilos se conservan. macOS puede volver a pedir "Abrir igualmente" (pasos 4 a 6).
+
+**Para enterarte de versiones nuevas:** en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.
+
+### Compilarla tú
 
 ```
 git clone https://github.com/LastrarterotH/seer.git
@@ -22,17 +42,13 @@ herramientas/certificado.sh   # opcional, una sola vez (ver abajo)
 ./build.sh                    # compila e instala en /Applications
 ```
 
-Necesita macOS 15.2 o posterior con Apple Silicon y las herramientas de línea de comandos de Apple (`xcode-select --install`). No necesita Xcode.
-
-**No está notarizada por Apple:** la compilas tú en tu Mac.
+Necesita lo mismo de arriba más las herramientas de línea de comandos de Apple (`xcode-select --install`). No necesita Xcode.
 
 **Sobre `herramientas/certificado.sh`.** No hace falta correrlo para que `./build.sh` funcione.
 Crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero de inicio de sesión (te pide la contraseña de macOS para confiar en él).
 `build.sh` firma con ese certificado si existe y, si no, con una firma ad hoc.
 Con el certificado, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones.
 Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo antes del primer `./build.sh`.
-
-**Para enterarte de versiones nuevas:** en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.
 
 **Para actualizar:** en la carpeta donde clonaste el código, corre `git pull` y `./build.sh`. Tus grabaciones y tus estilos se conservan.
 
@@ -125,4 +141,4 @@ El detalle de autoría, licencias y modificaciones está en [Recursos/Musica/CRE
 - Funcionar en Macs con Intel ni en macOS anteriores a 15.2.
 - Exportar a otro formato que no sea MP4 (H.264 o HEVC).
 - Ofrecer 4K en el editor (la terminal sí tiene `--4k`).
-- Distribuirse ya compilada: no está notarizada, así que la compilas tú.
+- Abrirse sin el paso de "Abrir igualmente" la primera vez: no está notarizada por Apple.

@@ -141,10 +141,10 @@
         <h1>Ve lo que haces. Muestra lo que sabes.</h1>
         <p class="bajada">Seer es una grabadora y editor de pantalla nativa para Mac, escrita en Swift. Graba la pantalla, el mouse, la voz y la cámara por separado, y después te deja editar el resultado y exportarlo a video. Vive en la barra de menús.</p>
         <div class="acciones">
-          <a class="boton principal" href="https://github.com/LastrarterotH/seer">Ver el código en GitHub</a>
-          <a class="boton" href="#instalar">Cómo instalarla</a>
+          <a class="boton principal" href="https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip">Descargar Seer 1.0</a>
+          <a class="boton" href="https://github.com/LastrarterotH/seer">Ver el código en GitHub</a>
         </div>
-        <p class="nota">macOS 15.2 o posterior. Apple Silicon. Dominio público.</p>
+        <p class="nota">Gratis. Mac con chip de Apple y macOS 15.2 o posterior. <a href="#instalar" style="white-space:nowrap">Cómo instalarla</a></p>
       </div>
       <figure class="captura">
         <img src="img/editor.png" width="1600" height="1000" alt="El editor de Seer: vista previa con fondo degradado, línea de tiempo con cortes, audio, zoom y cámara, y el panel de ajustes a la derecha.">
@@ -246,23 +246,35 @@
     <div class="ancho dos">
       <div>
         <p class="rotulo">Instalar</p>
-        <h2 class="grande">Compílala en tu Mac.</h2>
-        <p class="parrafo">No está notarizada por Apple y no se distribuye ya compilada: la compilas tú en tu Mac.</p>
-        <ul class="requisitos">
-          <li>macOS 15.2 o posterior, con Apple Silicon.</li>
-          <li>Las herramientas de línea de comandos de Apple: <code>xcode-select --install</code>. No necesita Xcode.</li>
-          <li><b>Certificado (opcional):</b> <code>herramientas/certificado.sh</code> crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero (te pide la contraseña de macOS). Con él, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones. Sin él, los pide de nuevo cada vez que reinstalas.</li>
-          <li><b>Versiones nuevas:</b> en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.</li>
-          <li><b>Actualizar:</b> en la carpeta donde clonaste el código, corre <code>git pull</code> y <code>./build.sh</code>. Tus grabaciones y tus estilos se conservan.</li>
-        </ul>
+        <h2 class="grande">Descárgala y ábrela.</h2>
+        <p class="parrafo">La primera vez toma un par de minutos. Después, doble clic.</p>
+        <p class="parrafo">Necesitas un Mac con chip de Apple (M1 o posterior) y macOS 15.2 o posterior. Para revisarlo: menú Apple &gt; Acerca de esta Mac.</p>
+        <p class="parrafo">Los pasos 4 a 6 se hacen una sola vez: después se abre con doble clic. macOS los pide porque Seer no está notarizada por Apple, algo que requiere una cuenta pagada de desarrollador.</p>
+        <p class="parrafo"><b>Para actualizar:</b> cierra Seer (ícono del ojo &gt; Salir), descarga el Seer.zip nuevo y reemplaza la app en Aplicaciones. Tus grabaciones y tus estilos se conservan. macOS puede volver a pedir "Abrir igualmente" (pasos 4 a 6).</p>
+        <p class="parrafo"><b>Para enterarte de versiones nuevas:</b> en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.</p>
+      </div>
+      <ol class="pasos">
+        <li class="paso"><p>Descarga <b><a href="https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip">Seer.zip</a></b>, la última versión (unos 12 MB).</p></li>
+        <li class="paso"><p>Abre el archivo descargado: se descomprime solo y aparece <b>Seer</b>.</p></li>
+        <li class="paso"><p>Arrastra <b>Seer</b> a la carpeta <b>Aplicaciones</b>.</p></li>
+        <li class="paso"><p>Ábrela con doble clic. La primera vez, macOS la bloquea con un aviso que dice que Apple no pudo verificarla. Aprieta <b>"Listo"</b> (no la mandes a la Papelera).</p></li>
+        <li class="paso"><p>Abre <b>Ajustes del Sistema &gt; Privacidad y seguridad</b> y baja hasta la sección <b>Seguridad</b>. Ahí aparece un aviso sobre Seer: aprieta <b>"Abrir igualmente"</b> y confirma con tu contraseña o Touch ID.</p></li>
+        <li class="paso"><p>Si vuelve a aparecer el aviso, aprieta <b>"Abrir igualmente"</b> otra vez. Seer queda en la barra de menús, arriba a la derecha, con su ícono de ojo, y la primera vez muestra una bienvenida.</p></li>
+        <li class="paso"><p>Abre el panel desde el ícono. Para grabar, macOS te pide el permiso de <b>Grabación de pantalla</b>: actívalo y deja que Seer se reabra (el panel te ofrece hacerlo). El micrófono y la cámara los pide solo cuando los uses.</p></li>
+      </ol>
+    </div>
+    <div class="ancho dos" style="margin-top:72px; padding-top:48px; border-top:1px solid var(--linea)">
+      <div>
+        <p class="rotulo">Compilarla tú</p>
+        <h3 style="font-size:24px;letter-spacing:-.025em;margin:0">Si prefieres compilarla.</h3>
+        <p class="parrafo" style="font-size:15.5px">Necesita lo mismo de arriba más las herramientas de línea de comandos de Apple: <code>xcode-select --install</code>. No necesita Xcode.</p>
+        <p class="parrafo" style="font-size:15.5px"><b>Sobre <code>herramientas/certificado.sh</code>.</b> No hace falta correrlo para que <code>./build.sh</code> funcione. Crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero de inicio de sesión (te pide la contraseña de macOS para confiar en él). <code>build.sh</code> firma con ese certificado si existe y, si no, con una firma ad hoc. Con el certificado, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones. Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo antes del primer <code>./build.sh</code>.</p>
+        <p class="parrafo" style="font-size:15.5px"><b>Para actualizar:</b> en la carpeta donde clonaste el código, corre <code>git pull</code> y <code>./build.sh</code>. Tus grabaciones y tus estilos se conservan.</p>
       </div>
       <pre class="terminal"><span class="p">$</span> git clone https://github.com/LastrarterotH/seer.git
 <span class="p">$</span> cd seer
 <span class="p">$</span> herramientas/certificado.sh  <span class="c"># opcional</span>
-<span class="p">$</span> ./build.sh   <span class="c"># compila e instala</span>
-<span class="c"># para actualizar, en la misma carpeta:</span>
-<span class="p">$</span> git pull
-<span class="p">$</span> ./build.sh</pre>
+<span class="p">$</span> ./build.sh   <span class="c"># compila e instala</span></pre>
     </div>
   </section>
 </main>
