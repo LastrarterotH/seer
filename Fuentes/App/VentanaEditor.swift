@@ -260,8 +260,10 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
             g.duracion = eventos.duracion
             g.tipo = g.tipo ?? tipoDesdeFuente(eventos.fuente)
             grabacion = g
-            carga.titulo = tituloEditor(g, ahora: Date())
-            carga.titulo.nombre = ubicacion.nombre
+            // Con el nombre que el paquete tiene hoy (pudo renombrarse): de él depende si el detalle lleva la fecha.
+            var conNombre = g
+            conNombre.carpeta = ubicacion.url
+            carga.titulo = tituloEditor(conNombre, ahora: Date())
             ventana?.title = "\(carga.titulo.nombre) \(carga.titulo.detalle)"
             let m = ModeloEditor(ubicacion: ubicacion, eventos: eventos, proyecto: proyecto, grabacion: g, fps: fps, app: app,
                                  guardar: escritorDeProyecto(ubicacion))
@@ -330,7 +332,13 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
         }
         let nombre = ruta.deletingPathExtension().lastPathComponent
         guard carga.titulo.nombre != nombre else { return }
-        carga.titulo.nombre = nombre
+        // El detalle se rehace: al dejar (o tomar) el nombre de la fecha, la fecha vuelve (o sale) del detalle.
+        if var g = grabacion {
+            g.carpeta = ruta
+            carga.titulo = tituloEditor(g, ahora: Date())
+        } else {
+            carga.titulo.nombre = nombre
+        }
         ventana?.title = "\(nombre) \(carga.titulo.detalle)"
     }
 

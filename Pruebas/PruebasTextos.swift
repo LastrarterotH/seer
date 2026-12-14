@@ -555,6 +555,19 @@ func pruebasTextos() {
         try igual(t.nombre, "e"); try igual(t.detalle, "· Hoy, 22:41 · Zona · 2:05")
         let sinTipo = tituloEditor(graba("e", tipo: nil), ahora: ahora, zona: zona)
         try igual(sinTipo.nombre, "e"); try igual(sinTipo.detalle, "· Hoy, 22:41 · 2:05")
+        // Con el nombre de la fecha que Seer le pone a cada grabación, la fecha ya está en el nombre y no se repite.
+        let deFecha = tituloEditor(graba("Grabación 2026-12-07 22-41.seer"), ahora: ahora, zona: zona)
+        try igual(deFecha.nombre, "Grabación 2026-12-07 22-41"); try igual(deFecha.detalle, "· Zona · 2:05")
+        try igual(tituloEditor(graba("Grabación 2026-12-07 22-41 2.seer"), ahora: ahora, zona: zona).detalle, "· Zona · 2:05")
+        try igual(tituloEditor(graba("Grabación 2026-12-07 22-41.seer", tipo: nil), ahora: ahora, zona: zona).detalle, "· 2:05")
+        // Descompuesta (la "ó" en dos caracteres, como puede venir del disco), igual es el nombre de la fecha.
+        let descompuesta = "Grabación 2026-12-07 22-41".decomposedStringWithCanonicalMapping + ".seer"
+        try igual(tituloEditor(graba(descompuesta), ahora: ahora, zona: zona).detalle, "· Zona · 2:05")
+        // Un nombre puesto por la persona lleva la fecha, aunque empiece igual o incluya una.
+        for propio in ["Clase de álgebra.seer", "Grabación de la clase.seer", "Grabación 2026-12-07 22-41 final b.seer"] {
+            try igual(tituloEditor(graba(propio), ahora: ahora, zona: zona).detalle, "· Hoy, 22:41 · Zona · 2:05")
+        }
+        try igual(Grabaciones.esNombreDeFecha(Grabaciones.nombreProyecto(fecha(7, 9, 5), zona: zona)), true)
         try igual(textoDuracionFinal(104), "de 1:44,00")            // 1.2: el reloj va en el video final
         try igual(textoGrabacion(125), "Grabación 2:05,00")
         let nueva = textoAperturaFallida(ErrorModelos.versionNueva(3))

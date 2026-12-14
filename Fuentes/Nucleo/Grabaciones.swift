@@ -127,6 +127,13 @@ enum Grabaciones {
         formato(zona).string(from: fecha)
     }
 
+    /// true si `nombre` es el que Seer le pone a una grabación nueva ("Grabación 2026-12-14 22-41", o con " 2", " 3"…
+    /// si ya estaba ocupado): la persona no lo cambió y la fecha ya está en él. Acepta la "ó" compuesta o descompuesta.
+    static func esNombreDeFecha(_ nombre: String) -> Bool {
+        nombre.precomposedStringWithCanonicalMapping
+            .range(of: #"^Grabación \d{4}-\d{2}-\d{2} \d{2}-\d{2}( \d+)?$"#, options: .regularExpression) != nil
+    }
+
     /// true si `url` es un directorio con extensión `seer` (sin distinguir mayúsculas).
     static func esProyecto(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == extensionProyecto

@@ -60,7 +60,7 @@ enum Muestras {
         }
 
         // #guardado, sin y con el micrófono mudo (la variante de la izquierda de la maqueta).
-        let nueva = grabacion("n", 0, 22, 41, 125, 1_800_000_000, .zona)
+        let nueva = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         modelo.miniaturas[nueva.carpeta.path] = miniDiapo()
         _ = conTarjeta(.lista(ResumenGrabacion(grabacion: nueva)), nueva)
         try panelEn("guardado")
@@ -429,7 +429,7 @@ enum Muestras {
                                limpiando: Double? = nil, emparejar: Bool = false, midiendo: Bool = false,
                                pestana: PestanaEstilo = .fondo, estilos: EstilosGuardados? = nil,
                                sinFondo: Bool = false, monitor: Bool = false) throws -> CGImage {
-        let g = grabacion("n", 0, 22, 41, 125, 1_800_000_000, .zona)
+        let g = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         // Con zooms: los clics y los cinco zooms de la maqueta (`RUTA` y `S.zoom`), con el cuarto en modo fijo.
         let clics = conZooms ? [(7.2, 118.0, 172.0), (9.8, 445, 246), (31.5, 1250, 127), (34, 1150, 244), (52, 1130, 566),
                                 (68.5, 1235, 813), (70.2, 700, 372), (86, 520, 724), (88.4, 1060, 724), (110.5, 388, 420),
@@ -586,7 +586,7 @@ enum Muestras {
                                      guardando: Bool = false, destinoEstilos: Bool = false,
                                      cruzEnLaPrimera: Bool = false,
                                      musica: (receta: MusicaProyecto?, estado: EstadoMusica)? = nil) throws -> CGImage {
-        let g = grabacion("n", 0, 22, 41, 125, 1_800_000_000, .zona)
+        let g = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         let eventos = Eventos(anchoPixeles: 2560, altoPixeles: 1440, escala: 2, duracion: 125, pantallaInicio: 0,
                               camaraInicio: sinCamara ? nil : 0,
                               fuente: "zona", muestras: [MuestraMouse(t: 0, x: 980, y: 300, forma: .flecha)], clics: [])

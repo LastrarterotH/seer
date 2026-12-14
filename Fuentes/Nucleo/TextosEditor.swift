@@ -307,9 +307,12 @@ func texto(_ a: AvisoEditor) -> String {
 // MARK: Ventana y transporte (tarea 7)
 
 /// La barra de título: (nombre del proyecto, "· Hoy, 22:41 · Zona · 2:05"); sin tipo, "· Hoy, 22:41 · 2:05".
+/// Con el nombre de la fecha que Seer pone a cada grabación ("Grabación 2026-12-14 22-41"), la fecha ya está en el nombre
+/// y el detalle no la repite: "· Zona · 2:05".
 func tituloEditor(_ g: Grabacion, ahora: Date, zona: TimeZone = .current) -> (nombre: String, detalle: String) {
-    let partes = [fechaCorta(g.fecha, ahora: ahora, zona: zona), g.tipo.map(nombreTipo), g.duracion.map(formatoDuracion)].compactMap { $0 }
-    return (g.nombre, "· " + partes.joined(separator: " · "))
+    let fecha = Grabaciones.esNombreDeFecha(g.nombre) ? nil : fechaCorta(g.fecha, ahora: ahora, zona: zona)
+    let partes = [fecha, g.tipo.map(nombreTipo), g.duracion.map(formatoDuracion)].compactMap { $0 }
+    return (g.nombre, partes.isEmpty ? "" : "· " + partes.joined(separator: " · "))
 }
 
 /// El nombre del título es un botón que lo vuelve campo: lo que dice VoiceOver de él, además del nombre.
