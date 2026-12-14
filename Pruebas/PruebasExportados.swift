@@ -101,11 +101,11 @@ func pruebasExportados() {
         var enviados: [URL] = []
         let e = try Exportador(carpeta: copia)
         e.papelera = { enviados.append($0) }
-        let nuevo = Exportados.destino(nombre: "Clase 1", en: d, previo: Exportados.previo(de: e.proyecto, paquete: copia))
-        _ = try e.exportar(a: nuevo, reemplaza: Exportados.previo(de: e.proyecto, paquete: copia))
+        let r = try e.exportar(como: VideoDelProyecto(nombre: "Clase 1", carpeta: d,
+                                                      previo: { Exportados.previo(de: e.proyecto, paquete: copia) }))
         try igual(enviados, [])
         try igual(try Data(contentsOf: v).count, 10)
-        try igual(nuevo.lastPathComponent, "Clase 1 2.mp4")
+        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
         // El original sigue reconociendo su video.
         let po = try Proyecto.cargar(original.appendingPathComponent("proyecto.json"), eventos: eventos)
         try esperar(Exportados.previo(de: po, paquete: original) != nil, "el original perdió su previo")
@@ -124,5 +124,63 @@ func pruebasExportados() {
         let eventos = try Eventos.cargar(b.appendingPathComponent("eventos.json"))
         let p = try Proyecto.cargar(b.appendingPathComponent("proyecto.json"), eventos: eventos)
         try igual(Exportados.previo(de: p, paquete: b)?.path, v.path)
+    }
+    prueba("colocar: con el previo en otra ruta, si dejar el nuevo falla el previo sigue en su sitio") {
+        let d = try carpetaNueva("exp-colocar-1")
+        let previo = d.appendingPathComponent("Clase 1.mp4")
+        try archivo(previo, bytes: 33)
+        var enviados: [URL] = []
+        let fantasma = d.appendingPathComponent(".no-existe.parcial.mp4")
+        var fallo = false
+        do {
+            _ = try Exportados.colocar(fantasma, como: VideoDelProyecto(nombre: "Clase 2", carpeta: d, previo: { previo }),
+                                       papelera: { enviados.append($0) })
+        } catch { fallo = true }
+        try esperar(fallo, "dejar un temporal que no existe debía fallar")
+        try igual(enviados, [])
+        try igual(try Data(contentsOf: previo).count, 33)
+    }
+    prueba("colocar: con el previo en otra ruta, primero deja el nuevo y después manda el previo a la papelera") {
+        let d = try carpetaNueva("exp-colocar-2")
+        let previo = d.appendingPathComponent("Clase 1.mp4")
+        try archivo(previo, bytes: 33)
+        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
+        try archivo(temporal, bytes: 44)
+        var vistoAlMandar: Bool?
+        let destino = d.appendingPathComponent("Clase 2.mp4")
+        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 2", carpeta: d, previo: { previo }), papelera: {
+            vistoAlMandar = fm.fileExists(atPath: destino.path)
+            try fm.removeItem(at: $0)
+        })
+        try igual(r.destino, destino)
+        try igual(vistoAlMandar, true)
+        try esperar(!r.previoSinBorrar, "no debía avisar")
+        try igual(try Data(contentsOf: destino).count, 44)
+    }
+    prueba("colocar: misma ruta y la papelera falla: el nuevo toma un nombre libre y el previo no se toca") {
+        let d = try carpetaNueva("exp-colocar-3")
+        let previo = d.appendingPathComponent("Clase 1.mp4")
+        try archivo(previo, bytes: 33)
+        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
+        try archivo(temporal, bytes: 44)
+        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 1", carpeta: d, previo: { previo }),
+                                       papelera: { _ in throw CocoaError(.fileWriteNoPermission) })
+        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
+        try esperar(r.previoSinBorrar, "debía avisar")
+        try igual(try Data(contentsOf: previo).count, 33)
+        try igual(try Data(contentsOf: r.destino).count, 44)
+    }
+    prueba("colocar: un archivo ajeno en el destino no se pisa y el nuevo toma un nombre libre") {
+        let d = try carpetaNueva("exp-colocar-4")
+        let ajeno = d.appendingPathComponent("Clase 1.mp4")
+        try archivo(ajeno, bytes: 7)
+        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
+        try archivo(temporal, bytes: 44)
+        var enviados: [URL] = []
+        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 1", carpeta: d, previo: { nil }),
+                                       papelera: { enviados.append($0) })
+        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
+        try igual(enviados, [])
+        try igual(try Data(contentsOf: ajeno).count, 7)
     }
 }

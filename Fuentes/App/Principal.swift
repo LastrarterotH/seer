@@ -322,27 +322,30 @@ enum Principal {
             if hevc { ajustes.codec = .hevc }
             if let f = fps { ajustes.fps = f }
             if cuatroK { ajustes.ancho = 3840; ajustes.alto = 2160 }
-            // Sin --salida, la misma regla que la app: carpeta de videos exportados, con el nombre del proyecto y sin pisar a otro.
-            let preferencias = Preferencias.cargar(de: .standard)
-            let carpetaVideos = Exportados.carpeta(elegida: preferencias.carpetaExportados,
-                                                   raiz: preferencias.carpeta.map { URL(fileURLWithPath: $0) } ?? Grabaciones.porDefecto)
-            var previo: URL?
-            let destino: URL
-            if let salida { destino = URL(fileURLWithPath: salida) }
-            else {
-                try FileManager.default.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
-                previo = Exportados.previo(de: exportador.proyecto, paquete: carpeta)
-                destino = Exportados.destino(nombre: carpeta.deletingPathExtension().lastPathComponent, en: carpetaVideos, previo: previo)
-            }
             var ultimo = 0
-            let r = try exportador.exportar(a: destino, reemplaza: previo, ajustes: ajustes) { p in
+            func avance(_ p: Double) {
                 let pct = Int(p * 100) / 5 * 5
                 if pct > ultimo { ultimo = pct; print("Exportando… \(pct) %") }
             }
+            let r: ResultadoExportacion
+            if let salida { r = try exportador.exportar(a: URL(fileURLWithPath: salida), ajustes: ajustes, progreso: avance) }
+            else {
+                // Sin --salida, la misma regla que la app: carpeta de videos exportados, con el nombre del proyecto y sin pisar a otro.
+                let preferencias = Preferencias.cargar(de: .standard)
+                let carpetaVideos = Exportados.carpeta(elegida: preferencias.carpetaExportados,
+                                                       raiz: preferencias.carpeta.map { URL(fileURLWithPath: $0) } ?? Grabaciones.porDefecto)
+                try FileManager.default.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
+                let video = VideoDelProyecto(paquete: UbicacionPaquete(carpeta), proyecto: exportador.proyecto, carpeta: carpetaVideos)
+                r = try exportador.exportar(como: video, ajustes: ajustes, progreso: avance)
+            }
             for aviso in r.avisos { print("Aviso: \(textoRegistro(aviso))") }
             if r.previoSinBorrar { print("Aviso: el video anterior no se pudo mandar a la Papelera.") }
-            if salida == nil { try Exportados.recordar(destino, en: carpeta) }
-            print(destino.path)
+            // El video ya está hecho: si no se puede recordar, es un aviso y no una falla de la exportación.
+            if salida == nil {
+                do { try Exportados.recordar(r.destino, en: carpeta) }
+                catch { print("Aviso: no pude anotar el video en el proyecto (\(error.localizedDescription)); la próxima exportación no lo reemplazará.") }
+            }
+            print(r.destino.path)
             print("Listo: \(decimal(r.duracionVideo)) s de video en \(decimal(r.segundosExportando)) s (\(decimal(r.velocidad)) veces más rápido que el video)")
             print("Leí \(r.cuadrosLeidos) cuadros de la pantalla")
         } catch { fallar("No pude exportar: \(error)") }

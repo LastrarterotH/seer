@@ -5,6 +5,7 @@ import CoreVideo
 import VideoToolbox
 
 struct ResultadoExportacion {
+    var destino: URL            // dónde quedó el video
     var duracionVideo, segundosExportando: Double
     var cuadros: Int
     var velocidad: Double       // duracionVideo / segundosExportando
@@ -484,14 +485,21 @@ final class Exportador {
         pantalla < grabacion - 0.5 / Double(max(fps, 1)) ? max(pantalla, 0) : grabacion
     }
 
-    /// Con `previo`, el video anterior del mismo proyecto va a la Papelera justo antes de dejar el nuevo en su lugar. Si
-    /// la Papelera falla, el nuevo igual queda y `previoSinBorrar` lo dice.
-    func exportar(a destino: URL, reemplaza previo: URL? = nil, ajustes: Salida? = nil, control: ControlExportacion? = nil,
+    /// A una ruta elegida a mano: si ya hay un archivo ahí, el nuevo lo reemplaza al terminar.
+    func exportar(a destino: URL, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
-        try autoreleasepool { try exportarInterno(a: destino, previo: previo, ajustes: ajustes, control: control, progreso: progreso) }
+        try autoreleasepool { try exportarInterno(a: destino, video: nil, ajustes: ajustes, control: control, progreso: progreso) }
     }
 
-    private func exportarInterno(a destino: URL, previo: URL?, ajustes: Salida?, control: ControlExportacion?, progreso: (Double) -> Void) throws -> ResultadoExportacion {
+    /// Al video que Seer nombra solo: nunca pisa un archivo ajeno y el anterior del mismo proyecto va a la Papelera
+    /// (`Exportados.colocar`). El destino real va en el resultado.
+    func exportar(como video: VideoDelProyecto, ajustes: Salida? = nil, control: ControlExportacion? = nil,
+                  progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
+        let destino = Exportados.destino(nombre: video.nombre, en: video.carpeta, previo: video.previo())
+        return try autoreleasepool { try exportarInterno(a: destino, video: video, ajustes: ajustes, control: control, progreso: progreso) }
+    }
+
+    private func exportarInterno(a destino: URL, video: VideoDelProyecto?, ajustes: Salida?, control: ControlExportacion?, progreso: (Double) -> Void) throws -> ResultadoExportacion {
         // El archivo sale con las medidas reales del cuadro (con "Como la grabación" el ancho sale de la grabación).
         let ajustes = salidaReal(ajustes ?? proyecto.salida, proporcion: proyecto.estilo.proporcion, grabacion: eventos.tamanoPuntos)
         let carpetaDestino = destino.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
@@ -769,12 +777,11 @@ final class Exportador {
             _ = fallar("")
             throw ErrorExportador.cancelada
         }
-        var previoSinBorrar = false
-        if let previo, FileManager.default.fileExists(atPath: previo.path) {
-            do { try papelera(previo) } catch { previoSinBorrar = true }
-        }
+        var final = destino, previoSinBorrar = false
         do {
-            if FileManager.default.fileExists(atPath: destino.path) {
+            if let video {
+                (final, previoSinBorrar) = try Exportados.colocar(salida, como: video, papelera: papelera)
+            } else if FileManager.default.fileExists(atPath: destino.path) {
                 _ = try FileManager.default.replaceItemAt(destino, withItemAt: salida)
             } else {
                 try FileManager.default.moveItem(at: salida, to: destino)
@@ -784,7 +791,7 @@ final class Exportador {
             throw ErrorExportador.escritura("No pude guardar \(destino.path): \(error.localizedDescription)")
         }
         let segundos = Date().timeIntervalSince(inicio)
-        return ResultadoExportacion(duracionVideo: duracionVideo, segundosExportando: segundos, cuadros: n,
+        return ResultadoExportacion(destino: final, duracionVideo: duracionVideo, segundosExportando: segundos, cuadros: n,
                                     velocidad: duracionVideo / max(segundos, 1e-9), avisos: avisos,
                                     cuadrosLeidos: pantalla.cuadrosLeidos, previoSinBorrar: previoSinBorrar)
     }

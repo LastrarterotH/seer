@@ -57,4 +57,44 @@ enum Exportados {
         p.ultimoVideoPaquete = identidad(de: paquete)
         try p.guardar(destino)
     }
+
+    /// Deja el video recién escrito (`temporal`, ya en `video.carpeta`) como el video del proyecto y devuelve dónde quedó
+    /// y si el anterior se quedó sin ir a la Papelera. El previo y el destino se calculan aquí de nuevo, y nunca se pisa
+    /// un archivo ajeno (mover no reemplaza).
+    /// - Con el anterior en otra ruta, primero se deja el nuevo y después el anterior va a la Papelera: si dejar el nuevo
+    ///   falla, el anterior sigue en su sitio.
+    /// - Con el anterior en la misma ruta, va antes a la Papelera; si la Papelera falla, el nuevo toma un nombre libre.
+    static func colocar(_ temporal: URL, como video: VideoDelProyecto, papelera: (URL) throws -> Void) throws -> (destino: URL, previoSinBorrar: Bool) {
+        let previo = video.previo()
+        var destino = destino(nombre: video.nombre, en: video.carpeta, previo: previo)
+        var previoSinBorrar = false
+        let mismaRuta = previo.map { mismoArchivo($0, destino) } ?? false
+        if mismaRuta, let previo {
+            do { try papelera(previo) } catch {
+                previoSinBorrar = true
+                destino = Exportados.destino(nombre: video.nombre, en: video.carpeta, previo: nil)
+            }
+        }
+        try FileManager.default.moveItem(at: temporal, to: destino)
+        if !mismaRuta, let previo, FileManager.default.fileExists(atPath: previo.path) {
+            do { try papelera(previo) } catch { previoSinBorrar = true }
+        }
+        return (destino, previoSinBorrar)
+    }
+}
+
+/// Un video que Seer nombra solo en la carpeta de videos exportados: `nombre.mp4` o el primer nombre libre, y reemplaza
+/// al video anterior del mismo proyecto. `previo` repite `Exportados.previo`: se consulta al empezar y otra vez justo
+/// antes de dejar el video, porque en los minutos que tarda la exportación otro archivo pudo ocupar esas rutas.
+struct VideoDelProyecto {
+    var nombre: String
+    var carpeta: URL
+    var previo: () -> URL?
+}
+
+extension VideoDelProyecto {
+    /// El de un paquete: con el nombre que tiene al empezar y su video anterior según `proyecto`.
+    init(paquete: UbicacionPaquete, proyecto: Proyecto, carpeta: URL) {
+        self.init(nombre: paquete.nombre, carpeta: carpeta, previo: { Exportados.previo(de: proyecto, paquete: paquete.url) })
+    }
 }

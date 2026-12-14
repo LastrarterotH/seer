@@ -76,20 +76,20 @@ final class Exportaciones {
                 _ = try Grabaciones.recuperarSiFalta(carpeta, estilo: estiloNuevas)
                 let exportador = try Exportador(carpeta: carpeta, proyecto: proyecto)
                 try fm.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
-                // El video anterior solo cuenta si sigue siendo el que Seer dejó (misma ruta, tamaño y fecha).
-                let previo = Exportados.previo(de: exportador.proyecto, paquete: ubicacion.url)
-                let destino = Exportados.destino(nombre: ubicacion.nombre, en: carpetaVideos, previo: previo)
-                let r = try exportador.exportar(a: destino, reemplaza: previo, ajustes: salida, control: control) { p in
+                // El video anterior solo cuenta si sigue siendo el que Seer dejó (misma ruta, tamaño y fecha); se revisa
+                // otra vez al final, igual que el destino.
+                let video = VideoDelProyecto(paquete: ubicacion, proyecto: exportador.proyecto, carpeta: carpetaVideos)
+                let r = try exportador.exportar(como: video, ajustes: salida, control: control) { p in
                     // Como mucho una actualización por punto porcentual.
                     let pct = Int(max(0, min(1, p)) * 100)
                     guard pct != ultimo else { return }
                     ultimo = pct
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.avance(id, Double(pct) / 100) } }
                 }
-                let bytes = (try? fm.attributesOfItem(atPath: destino.path)[.size] as? NSNumber)?.int64Value ?? 0
+                let bytes = (try? fm.attributesOfItem(atPath: r.destino.path)[.size] as? NSNumber)?.int64Value ?? 0
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        self?.termino(id, carpeta: carpeta, ubicacion: ubicacion, nombre: ubicacion.nombre, destino: destino,
+                        self?.termino(id, carpeta: carpeta, ubicacion: ubicacion, nombre: ubicacion.nombre, destino: r.destino,
                                       duracion: r.duracionVideo, bytes: bytes, faltas: faltas(de: r.avisos),
                                       previoSinBorrar: r.previoSinBorrar)
                     }
