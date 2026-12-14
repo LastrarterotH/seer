@@ -57,6 +57,14 @@
 
   .captura { margin: 0; }
   .captura img { border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.09), 0 24px 60px rgba(17,17,19,.13); }
+  .captura video { display: block; width: 100%; height: auto; border-radius: 12px; background: #000; box-shadow: 0 0 0 1px rgba(0,0,0,.09), 0 24px 60px rgba(17,17,19,.13); }
+  .trailer { padding: 0 0 84px; }
+  .video { position: relative; }
+  .reproducir { position: absolute; inset: 0; margin: auto; width: 88px; height: 88px; border: 0; border-radius: 50%; padding: 0; background: var(--rojo); cursor: pointer; display: grid; place-items: center; box-shadow: 0 12px 34px rgba(229,40,31,.35), 0 2px 6px rgba(0,0,0,.18); transition: transform .15s ease; }
+  .reproducir:hover { transform: scale(1.06); }
+  .reproducir:focus-visible { outline: 3px solid var(--foco); outline-offset: 4px; }
+  .reproducir svg { width: 30px; height: 30px; fill: #fff; margin-left: 5px; }
+  .video.sonando .reproducir { display: none; }
   .captura figcaption { font-size: 13px; color: var(--gris); margin: 14px 4px 0; text-align: center; }
 
   section { padding: 84px 0; border-top: 1px solid var(--linea); }
@@ -109,6 +117,9 @@
     .sello + .sello { border-left: 0; border-top: 1px solid var(--linea); }
     section { padding: 56px 0; }
     .sellos-envoltorio { padding-bottom: 56px; }
+    .trailer { padding-bottom: 56px; }
+    .reproducir { width: 64px; height: 64px; }
+    .reproducir svg { width: 22px; height: 22px; margin-left: 4px; }
     .menu a:not(:last-child) { display: none; }
   }
   @media (max-width: 520px) {
@@ -124,6 +135,7 @@
   <div class="ancho">
     <a class="logo" href="#inicio" aria-label="Seer, inicio">Seer<i aria-hidden="true"></i></a>
     <nav class="menu" aria-label="Secciones">
+      <a href="#trailer">Tráiler</a>
       <a href="#usarla">Usarla</a>
       <a href="#editor">El editor</a>
       <a href="#permisos">Permisos</a>
@@ -149,6 +161,24 @@
       <figure class="captura">
         <img src="img/editor.png" width="1600" height="1000" alt="El editor de Seer: vista previa con fondo degradado, línea de tiempo con cortes, audio, zoom y cámara, y el panel de ajustes a la derecha.">
         <figcaption>El editor, con una grabación de ejemplo.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="trailer" id="trailer">
+    <div class="ancho">
+      <figure class="captura">
+        <div class="video">
+          <video controls preload="none" playsinline poster="img/trailer.jpg" width="1920" height="1080"
+                 aria-label="Tráiler de Seer: 50 segundos, con música">
+            <source src="trailer.mp4" type="video/mp4">
+            <a href="trailer.mp4">Ver el tráiler de Seer (MP4)</a>
+          </video>
+          <button class="reproducir" type="button" aria-label="Reproducir el tráiler">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8v16.4c0 .8.9 1.3 1.6.9l13-8.2c.6-.4.6-1.3 0-1.7l-13-8.2C6.9 2.5 6 3 6 3.8Z"/></svg>
+          </button>
+        </div>
+        <figcaption>Seer en 50 segundos. Tiene música.</figcaption>
       </figure>
     </div>
   </div>
@@ -291,5 +321,16 @@
     <p><a href="https://github.com/LastrarterotH/seer">github.com/LastrarterotH/seer</a></p>
   </div>
 </footer>
+<script>
+  // El botón rojo del tráiler lo empieza; mientras suena se esconde y vuelve al terminar.
+  (function () {
+    var caja = document.querySelector('.video');
+    if (!caja) return;
+    var video = caja.querySelector('video'), boton = caja.querySelector('.reproducir');
+    boton.addEventListener('click', function () { video.play(); video.focus(); });
+    video.addEventListener('play', function () { caja.classList.add('sonando'); });
+    video.addEventListener('ended', function () { caja.classList.remove('sonando'); });
+  })();
+</script>
 </body>
 </html>

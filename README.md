@@ -6,6 +6,8 @@ Vive en la barra de menús. Su frase: "Ve lo que haces. Muestra lo que sabes."
 
 **Página del proyecto:** https://lastrarteroth.github.io/seer/
 
+[![Tráiler de Seer: 50 segundos, con música. Haz clic para verlo en la página del proyecto.](docs/img/trailer.jpg)](https://lastrarteroth.github.io/seer/#trailer)
+
 **Hecho con Claude.** El diseño, el código y las pruebas los hizo Claude (Anthropic) en Claude Code, a partir de pedidos en lenguaje corriente. No es un producto de Anthropic ni cuenta con su respaldo.
 
 **Autoría.** Seer se escribió desde cero, sin ingeniería inversa de ningún otro programa.

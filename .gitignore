@@ -1,5 +1,6 @@
 .build/
 *.mov
 *.mp4
+!docs/trailer.mp4
 .superpowers/
 docs/estilos/maquetas/fondos-mac/
