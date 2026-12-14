@@ -54,6 +54,8 @@ struct InicioDiario: Codable, Equatable {
     var anchoPixeles, altoPixeles: Int
     var escala: Double
     var fuente: String
+    /// La forma de las esquinas de la ventana grabada (ver `EsquinaVentana`); nil fuera del modo Ventana.
+    var esquinaVentana: EsquinaVentana? = nil
 }
 
 enum LineaDiario: Codable, Equatable {
@@ -181,5 +183,5 @@ func armarEventos(diario: String, duracion: Double) throws -> Eventos {
                    camaraInicio: pistas["camara"], appsInicio: pistas["apps"], microfonoInicio: pistas["microfono"],
                    microfonoSegmentos: segmentosDeMicrofono(pistas),
                    fuente: ini.fuente, desplazamientos: d, muestras: m, clics: c, empalmes: e.isEmpty ? nil : e,
-                   marcadores: marcas.isEmpty ? nil : marcas)
+                   marcadores: marcas.isEmpty ? nil : marcas, esquinaVentana: ini.esquinaVentana)
 }

@@ -67,6 +67,8 @@ struct Eventos: Codable, Equatable {
     var empalmes: [Double]? = nil
     /// Los marcadores puestos al grabar, en orden. Nil si no hubo.
     var marcadores: [Marcador]? = nil
+    /// La forma de las esquinas de la ventana grabada (modo Ventana). Nil en pantalla, zona o ventana sin esquinas.
+    var esquinaVentana: EsquinaVentana? = nil
 
     /// Tamaño de la pantalla en puntos (píxeles / escala). No se guarda en el JSON.
     var tamanoPuntos: CGSize {

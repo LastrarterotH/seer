@@ -63,6 +63,39 @@ func pruebasMotor() {
         try esperar(colorEn(c, x: 47, y: 18).b < 0.5)
         try cercaColor(colorEn(c, x: 60, y: 31), azul)
     }
+    // Modo Ventana: la ventana (azul, esquinas de 100 px) llega sobre negro, como en el video sin alfa.
+    let fotoAzul = fotoVentana(ancho: 1600, alto: 1000, radio: 100)
+    let ventanaSobreNegro = CIImage(cgImage: fotoVentana(ancho: 1600, alto: 1000, radio: 100,
+                                                         fondo: CGColor(red: 0, green: 0, blue: 0, alpha: 1)),
+                                    options: [.colorSpace: NSNull()])
+    var eventosVentana = eventos()
+    eventosVentana.esquinaVentana = medirEsquinaVentana(foto: fotoAzul)
+
+    prueba("modo Ventana: fuera de la curva de la ventana se ve el fondo, no negro") {
+        // El área empieza en (46,85; 17,28) y la esquina de la ventana mide 100 · 0,18 ≈ 18 px en el lienzo.
+        let antes = try motor(proyecto(), eventos()).cuadro(en: 1, pantalla: ventanaSobreNegro, camara: nil)
+        try esperar(colorEn(antes, x: 49, y: 19).r < 0.1, "sin la forma de la ventana la punta sale negra")
+        let c = try motor(proyecto(), eventosVentana).cuadro(en: 1, pantalla: ventanaSobreNegro, camara: nil)
+        for (x, y) in [(49, 19), (334, 19), (49, 196), (334, 196)] {
+            let px = colorEn(c, x: x, y: y)
+            try esperar(px.r > 0.5 && px.b < 0.2, "(\(x), \(y)) debería mostrar el fondo rojo y es \(px)")
+        }
+        // Adentro de la ventana nada cambia: el centro y el borde izquierdo a media altura, igual que sin la forma.
+        try cercaColor(colorEn(c, x: 192, y: 108), colorEn(antes, x: 192, y: 108), 0.01)
+        try cercaColor(colorEn(c, x: 47, y: 108), colorEn(antes, x: 47, y: 108), 0.01)
+        try esperar(colorEn(c, x: 192, y: 108).b > 0.9)
+    }
+
+    prueba("modo Ventana: con zoom en una esquina, la punta agrandada también muestra el fondo") {
+        let z = BloqueZoom(inicio: 0, fin: 10, nivel: 2, modo: .fijo(centro: CGPoint(x: 0.25, y: 0.25)))
+        let antes = try motor(proyecto(zooms: [z]), eventos()).cuadro(en: 5, pantalla: ventanaSobreNegro, camara: nil)
+        try esperar(colorEn(antes, x: 55, y: 25).r < 0.1, "sin la forma de la ventana la punta agrandada sale negra")
+        let c = try motor(proyecto(zooms: [z]), eventosVentana).cuadro(en: 5, pantalla: ventanaSobreNegro, camara: nil)
+        let px = colorEn(c, x: 55, y: 25)
+        try esperar(px.r > 0.4 && px.b < 0.2, "la punta agrandada debería mostrar el fondo y es \(px)")
+        try cercaColor(colorEn(c, x: 192, y: 108), colorEn(antes, x: 192, y: 108), 0.01)
+    }
+
     prueba("zoom fijo muestra la mitad izquierda") {
         let mitad = liso(verde, 800, 1000).composited(over: liso(azul, 1600, 1000))
         let z = BloqueZoom(inicio: 0, fin: 10, nivel: 2, modo: .fijo(centro: CGPoint(x: 0.25, y: 0.5)))

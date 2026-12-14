@@ -441,6 +441,8 @@ final class Captura {
         /// La pantalla grabada, si los íconos del escritorio van ocultos (pantalla o zona).
         var pantallaSinIconos: CGDirectDisplayID?
         var ventanasFinder: [UInt32] = []
+        /// Modo Ventana: la forma de sus esquinas redondeadas, medida en una foto al empezar.
+        var esquinaVentana: EsquinaVentana? = nil
     }
 
     func empezar() async throws {
@@ -478,9 +480,11 @@ final class Captura {
         catch { diario.cerrar(); throw Self.traducir(error) }
         escritorPantalla = escritor; salidaPantalla = salida; self.flujo = flujo
         let ancho0 = plan.ancho, alto0 = plan.alto, escala0 = plan.escala, fuente0 = plan.fuente
+        let esquina0 = plan.esquinaVentana
         escritor.alPrimerCuadro = { pts, w, h in
             diario.anotar(.inicio(InicioDiario(pantallaInicio: pts, anchoPixeles: w > 0 ? w : ancho0,
-                                               altoPixeles: h > 0 ? h : alto0, escala: escala0, fuente: fuente0)))
+                                               altoPixeles: h > 0 ? h : alto0, escala: escala0, fuente: fuente0,
+                                               esquinaVentana: esquina0)))
         }
 
         if opciones.camara != .ninguno { await prepararCamara() }
@@ -722,14 +726,27 @@ final class Captura {
             let id = ventana?.windowID
             let seguir: (() -> CGRect?)? = id.map { id in { Self.marcoVentana(id) } }
             let marco = id.flatMap { Self.marcoVentana($0) } ?? CGRect(origin: .zero, size: tam)
+            let esquina = await Self.medirEsquina(filtro: filtro, ancho: ancho, alto: alto)
             return Plan(filtro: filtro, ancho: ancho, alto: alto, escala: escala, recorte: nil,
-                        marcoInicial: marco, seguirMarco: seguir, fuente: texto)
+                        marcoInicial: marco, seguirMarco: seguir, fuente: texto, esquinaVentana: esquina)
         }
     }
 
     private func estaCaido() -> Bool { candadoCaida.lock(); defer { candadoCaida.unlock() }; return seCayo }
 
     private static func par(_ v: Double) -> Int { Int(v.rounded(.down)) & ~1 }
+
+    /// Una foto de la ventana con canal alfa, del mismo tamaño que los cuadros, para medir sus esquinas redondeadas
+    /// (ver `EsquinaVentana`). nil si no se pudo: la grabación sigue igual, con las esquinas como lleguen.
+    private static func medirEsquina(filtro: SCContentFilter, ancho: Int, alto: Int) async -> EsquinaVentana? {
+        let config = SCStreamConfiguration()
+        config.width = ancho
+        config.height = alto
+        config.showsCursor = false
+        guard let foto = try? await SCScreenshotManager.captureImage(contentFilter: filtro, configuration: config)
+        else { return nil }
+        return medirEsquinaVentana(foto: foto)
+    }
 
     /// Marco de una ventana en coordenadas globales de macOS, o nil si ya no existe. Se llama desde la cola del
     /// registro del mouse: solo usa CoreGraphics (seguro fuera del hilo principal). Las coordenadas de CG son

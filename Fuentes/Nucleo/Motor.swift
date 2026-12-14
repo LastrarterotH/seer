@@ -23,6 +23,8 @@ final class Motor {
     private let eventos: Eventos
     private let capaFija: CIImage            // fondo y sombra ya rasterizados una vez
     private let mascaraEsquinas: CIImage
+    /// Modo Ventana: la forma de las esquinas de la ventana, del tamaño de la grabación (ver `EsquinaVentana`).
+    private let mascaraVentana: CIImage?
     private let areaCI: CGRect
     private let encuadre: Encuadre
     private let pistaZoom: PistaMouse        // la que sigue `.sigueMouse`
@@ -103,7 +105,9 @@ final class Motor {
         if abs(h - disponible.height) <= 1 { h = disponible.height }
         areaContenido = CGRect(x: (ancho - w) / 2, y: (alto - h) / 2, width: w, height: h)
         areaCI = CGRect(x: areaContenido.minX, y: alto - areaContenido.maxY, width: w, height: h)
-        let radio = radioEsquinasEfectivo(estilo) * escalaAlto
+        // En modo Ventana el área se redondea al menos como la ventana, para que su sombra calce con ella.
+        let radioVentana = (eventos.esquinaVentana?.radio ?? 0) / eventos.escala * (w / puntos.width)
+        let radio = max(radioEsquinasEfectivo(estilo) * escalaAlto, radioVentana)
         let completo = CGRect(x: 0, y: 0, width: ancho, height: alto)
 
         // Capa fija: fondo + sombra, rasterizada una sola vez.
@@ -120,6 +124,7 @@ final class Motor {
             capaFija = fija
         }
         mascaraEsquinas = Motor.rectRedondeado(areaCI, radio: radio, color: CIColor.white)
+        mascaraVentana = eventos.esquinaVentana?.mascara(ancho: eventos.anchoPixeles, alto: eventos.altoPixeles)
 
         // Pistas.
         let mousePropio = estilo.cursor.volverAlInicio ? conVueltaAlInicio(eventos.muestras, mapa: mapa) : eventos.muestras
@@ -202,8 +207,20 @@ final class Motor {
             CGPoint(x: e.minX + p.x * escX, y: e.minY + e.height - p.y * escY)
         }
 
-        // 1. Pulsos y cursor sobre la pantalla, en píxeles de origen.
+        // 0. Modo Ventana: fuera de la curva de sus esquinas la grabación es negra (el video no tiene alfa). Esa parte
+        // pasa a transparente con el alfa que tenía la ventana; el color guardado ya viene multiplicado por ese alfa
+        // (sobre negro), así que se deja tal cual: al mezclar con la máscara y dividir por el alfa queda igual.
         var fuente = pantalla
+        if let m = mascaraVentana {
+            let ajuste = CGAffineTransform(scaleX: e.width / Double(eventos.anchoPixeles), y: e.height / Double(eventos.altoPixeles))
+                .concatenating(CGAffineTransform(translationX: e.minX, y: e.minY))
+            fuente = pantalla.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: e),
+                kCIInputMaskImageKey: m.transformed(by: ajuste)])
+                .unpremultiplyingAlpha().cropped(to: e)
+        }
+
+        // 1. Pulsos y cursor sobre la pantalla, en píxeles de origen.
         let cursor = proyecto.estilo.cursor
         if cursor.pulsoClic && !cursor.oculto {
             for p in pulsos(en: instante.final, clics: clicsFinal) where p.opacidad > 0.001 {
@@ -249,8 +266,10 @@ final class Motor {
                 .concatenating(CGAffineTransform(scaleX: sx, y: sy))
                 .concatenating(CGAffineTransform(translationX: areaCI.minX, y: areaCI.minY)))
 
-        // 3. Esquinas redondeadas sobre la capa fija.
-        var escena = contenido.applyingFilter("CIBlendWithAlphaMask", parameters: [
+        // 3. Esquinas redondeadas sobre la capa fija. En modo Ventana el contenido tiene partes transparentes: va
+        // primero sobre la capa fija para que ahí se vea el fondo.
+        var escena = (mascaraVentana == nil ? contenido : contenido.composited(over: capaFija))
+            .applyingFilter("CIBlendWithAlphaMask", parameters: [
             kCIInputBackgroundImageKey: capaFija, kCIInputMaskImageKey: mascaraEsquinas])
 
         // 4. Cámara.
