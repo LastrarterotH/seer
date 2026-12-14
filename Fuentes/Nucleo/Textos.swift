@@ -188,12 +188,13 @@ enum TextoGuardar {
 
 func textoCancelarCuenta(atajo: String) -> String { "Esc o \(atajo) para cancelar" }
 
-enum NoDisponible: Equatable { case grabando, exportandoEsta, otraExportacion }
+enum NoDisponible: Equatable { case grabando, exportandoEsta, otraExportacion, guardandose }
 
 func texto(_ n: NoDisponible) -> String {
     switch n {
     case .grabando: return "Disponible cuando pares de grabar"
     case .exportandoEsta: return "Disponible cuando termine de exportarse"
+    case .guardandose: return "Disponible cuando termine de guardarse"
     case .otraExportacion: return "Disponible cuando termine la exportación"
     }
 }

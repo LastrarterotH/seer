@@ -10,8 +10,7 @@ extension ModeloApp {
 
     /// Por qué no se puede mandar esa grabación a la Papelera; nil si se puede.
     func motivoSinPapelera(_ carpeta: URL) -> NoDisponible? {
-        if grabando { return .grabando }
-        return exportacion?.carpeta.path == carpeta.path ? .exportandoEsta : nil
+        Seer.motivoSinPapelera(carpeta, grabando: grabando, exportando: exportacion?.carpeta, guardandose: guardandose)
     }
 }
 
@@ -57,8 +56,9 @@ final class Exportaciones {
     /// hoja de esa ventana (el editor); sin ella, va solo y con la app al frente (el panel de la barra y Grabaciones).
     /// Cancelar no llama a `alElegir`: no se exporta nada ni aparece una tarjeta.
     func pedirDestino(_ carpeta: URL, sobre ventana: NSWindow?, alElegir: @escaping (URL) -> Void) {
-        // Con otra exportación en curso o grabando no se exportaría: no tiene sentido preguntar.
-        guard modelo.exportacion == nil, !modelo.grabando else { return }
+        // Con otra exportación en curso, grabando o con el paquete moviéndose no se exportaría: no tiene sentido preguntar.
+        guard Seer.motivoSinExportar(carpeta, grabando: modelo.grabando, exportando: modelo.exportacion != nil,
+                                     guardandose: modelo.guardandose) == nil else { return }
         let porDefecto = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
         let propuesta = Exportados.carpetaPropuesta(ultima: modelo.preferencias.carpetaUltimaExportacion, porDefecto: porDefecto) {
             var esCarpeta: ObjCBool = false
@@ -96,7 +96,8 @@ final class Exportaciones {
     /// esa carpeta escribe lo pendiente. Sin `proyecto` exporta lo guardado; con `proyecto`, la copia del momento (el
     /// editor la pasa tal como el usuario la ve), y `salida`, si viene, manda sobre la suya.
     func exportar(_ carpeta: URL, a destino: URL, proyecto: Proyecto? = nil, salida: Salida? = nil) {
-        guard modelo.exportacion == nil, !modelo.grabando else { return }
+        guard Seer.motivoSinExportar(carpeta, grabando: modelo.grabando, exportando: modelo.exportacion != nil,
+                                     guardandose: modelo.guardandose) == nil else { return }
         guardarPendiente(carpeta)
         modelo.videosExportados[carpeta.path] = nil      // el "Mostrar en el Finder" es del video anterior
         // El próximo panel de Exportar abre donde la persona eligió ahora.

@@ -29,6 +29,27 @@ func tipoDesdeFuente(_ fuente: String?) -> TipoFuente? {
     return TipoFuente(rawValue: fuente)
 }
 
+/// true si `url` está dentro de una Papelera: la de la cuenta (`~/.Trash`) o la de un disco (`.Trashes/<uid>`).
+func estaEnLaPapelera(_ url: URL) -> Bool {
+    let partes = url.standardizedFileURL.pathComponents
+    if partes.contains(".Trash") || partes.contains(".Trashes") { return true }
+    var relacion = FileManager.URLRelationship.other
+    guard (try? FileManager.default.getRelationship(&relacion, of: .trashDirectory, in: .userDomainMask, toItemAt: url)) != nil
+    else { return false }
+    return relacion == .contains
+}
+
+/// true si `url` es uno de los paquetes que se están moviendo a donde se eligió al terminar de grabar (decisión 5),
+/// aunque su ruta se escriba distinto. Mientras tanto no se lista, no se abre, no se exporta ni va a la Papelera.
+func estaGuardandose(_ url: URL, entre guardandose: [URL]) -> Bool {
+    guardandose.contains { $0.standardizedFileURL.path == url.standardizedFileURL.path || mismoArchivo($0, url) }
+}
+
+/// La lista sin los paquetes que se están moviendo.
+func sinLasQueSeGuardan(_ lista: [Grabacion], guardandose: [URL]) -> [Grabacion] {
+    guardandose.isEmpty ? lista : lista.filter { !estaGuardandose($0.carpeta, entre: guardandose) }
+}
+
 /// Meses abreviados sin punto, compartidos por `describir` y `fechaCorta`.
 let mesesCortos = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
@@ -209,7 +230,8 @@ enum Grabaciones {
     /// dos lados (por ejemplo, uno que volvió a la carpeta de Seer) aparece una sola vez.
     static func listar(en raiz: URL, fuera: [URL], maximo: Int = 10) -> [Grabacion] {
         // Lo barato primero (fecha); bytes y duración solo de las que se muestran.
-        let candidatas = sinRepetir(subcarpetas(raiz) + fuera.filter(esProyecto))
+        // Un bookmark sigue al paquete a la Papelera: ahí ya no es un proyecto de la lista.
+        let candidatas = sinRepetir(subcarpetas(raiz) + fuera.filter { esProyecto($0) && !estaEnLaPapelera($0) })
             .filter { existe($0, "pantalla.mov") && !enUso($0) }
             .map { ($0, fechaDe($0)) }
             .sorted { $0.1 > $1.1 }

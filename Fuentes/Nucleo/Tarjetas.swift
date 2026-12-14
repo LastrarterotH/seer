@@ -24,6 +24,8 @@ enum TipoTarjeta: Equatable {
     case videoListo(destino: URL, duracion: Double, bytes: Int64, faltas: [Falta])
     case errorAlExportar(incompleta: Bool, detalle: String)
     case exportacionVacia(detalle: String)
+    /// El paquete se está moviendo a donde se eligió al terminar de grabar (en otro disco puede tardar).
+    case guardando(nombre: String)
 }
 
 enum AccionTarjeta: Equatable {
@@ -127,6 +129,9 @@ func contenido(_ t: TipoTarjeta, ahora: Date, zona: TimeZone = .current) -> Cont
     case .exportacionVacia(let detalle):
         return ContenidoTarjeta(titulo: "No se pudo exportar", cuerpo: "Todo el contenido está cortado.",
                                 acciones: [.detalles], invertida: true, detalle: detalle)
+    case .guardando(let nombre):
+        // Sin acciones: hasta que termine, el paquete no se exporta ni se abre. La reemplaza "Grabación lista".
+        return ContenidoTarjeta(titulo: "Guardando la grabación…", cuerpo: nombre, acciones: [])
     }
 }
 
@@ -184,6 +189,20 @@ func motivoSinAccion(_ a: AccionTarjeta, en tipo: TipoTarjeta, grabando: Bool, e
     default:
         return nil
     }
+}
+
+/// Por qué no se puede mandar ese paquete a la Papelera; nil si se puede.
+func motivoSinPapelera(_ carpeta: URL, grabando: Bool, exportando: URL?, guardandose: [URL]) -> NoDisponible? {
+    if grabando { return .grabando }
+    if estaGuardandose(carpeta, entre: guardandose) { return .guardandose }
+    return exportando?.path == carpeta.path ? .exportandoEsta : nil
+}
+
+/// Por qué no se puede exportar ese paquete; nil si se puede.
+func motivoSinExportar(_ carpeta: URL, grabando: Bool, exportando: Bool, guardandose: [URL]) -> NoDisponible? {
+    if grabando { return .grabando }
+    if estaGuardandose(carpeta, entre: guardandose) { return .guardandose }
+    return exportando ? .otraExportacion : nil
 }
 
 struct Tarjeta: Equatable, Identifiable {

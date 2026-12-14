@@ -21,6 +21,8 @@ final class Editores {
 
     /// Abre el editor de la carpeta, o lo trae al frente si ya está abierto. Quien llama cierra el panel antes.
     func abrir(_ carpeta: URL) {
+        // Un paquete que se está moviendo a otro disco se borra al terminar la copia: su editor se abre después.
+        guard !estaGuardandose(carpeta, entre: modelo.guardandose) else { NSSound.beep(); return }
         NSApp.setActivationPolicy(.regular)
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         if let v = ventana(de: carpeta) { v.alFrente(); return }

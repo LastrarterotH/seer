@@ -600,4 +600,49 @@ func pruebasGrabaciones() {
         try Data("{roto".utf8).write(to: archivo)
         try igual(ProyectosFuera(archivo: archivo).alcanzables(), [])
     }
+
+    prueba("lista: un proyecto de afuera que está en la Papelera no aparece") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let raiz = base.appendingPathComponent("Seer")
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        // El bookmark sigue al paquete a la Papelera: la del usuario (.Trash) y la de cada disco (.Trashes/<uid>).
+        let enTrash = base.appendingPathComponent(".Trash/Clase.seer")
+        let enTrashes = base.appendingPathComponent("Disco/.Trashes/501/Otra.seer")
+        let afuera = base.appendingPathComponent("Clases/Viva.seer")
+        for p in [enTrash, enTrashes, afuera] { try paquete(p) }
+        try igual(Grabaciones.listar(en: raiz, fuera: [enTrash, enTrashes, afuera]).map(\.nombre), ["Viva"])
+        try esperar(estaEnLaPapelera(enTrash) && estaEnLaPapelera(enTrashes))
+        try esperar(!estaEnLaPapelera(afuera))
+        // La Papelera de la cuenta, sin crear nada en ella.
+        let papelera = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask)[0]
+        try esperar(estaEnLaPapelera(papelera.appendingPathComponent("Grabación.seer")))
+    }
+
+    prueba("guardar: mientras se mueve, el paquete no se lista, no se exporta ni va a la Papelera") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let raiz = base.appendingPathComponent("Seer")
+        let a = raiz.appendingPathComponent("A.seer")
+        let b = raiz.appendingPathComponent("B.seer")
+        try paquete(a); try paquete(b)
+        // Se reconoce aunque la ruta se escriba distinto.
+        let otraEscritura = URL(fileURLWithPath: raiz.path + "/./A.seer")
+        try esperar(estaGuardandose(otraEscritura, entre: [a]))
+        try esperar(!estaGuardandose(b, entre: [a]))
+        let lista = Grabaciones.listar(en: raiz, fuera: [])
+        try igual(sinLasQueSeGuardan(lista, guardandose: [otraEscritura]).map(\.nombre), ["B"])
+        try igual(sinLasQueSeGuardan(lista, guardandose: []).count, 2)
+        try igual(motivoSinPapelera(a, grabando: false, exportando: nil, guardandose: [a]), .guardandose)
+        try igual(motivoSinPapelera(b, grabando: false, exportando: nil, guardandose: [a]), nil)
+        try igual(motivoSinPapelera(b, grabando: false, exportando: b, guardandose: []), .exportandoEsta)
+        try igual(motivoSinPapelera(b, grabando: true, exportando: nil, guardandose: []), .grabando)
+        try igual(motivoSinExportar(a, grabando: false, exportando: false, guardandose: [a]), .guardandose)
+        try igual(motivoSinExportar(b, grabando: false, exportando: false, guardandose: [a]), nil)
+        try igual(motivoSinExportar(b, grabando: false, exportando: true, guardandose: []), .otraExportacion)
+        try igual(texto(NoDisponible.guardandose), "Disponible cuando termine de guardarse")
+        // La tarjeta de mientras tanto: sin acciones (no se puede cerrar ni exportar) y en tú.
+        let c = contenido(.guardando(nombre: "Clase 1"), ahora: Date())
+        try igual(c.titulo, "Guardando la grabación…")
+        try igual(c.cuerpo, "Clase 1")
+        try igual(c.acciones, [])
+    }
 }

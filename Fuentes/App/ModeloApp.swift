@@ -161,6 +161,10 @@ final class ModeloApp {
 
     /// La exportación en curso; nil sin exportación.
     var exportacion: Exportacion? = nil
+    /// Los paquetes que se están moviendo a donde se eligió al terminar de grabar (decisión 5). En otro disco la copia
+    /// puede tardar minutos y al final se borra el original: mientras tanto no se listan, no se abren, no se exportan ni
+    /// van a la Papelera.
+    var guardandose: [URL] = []
     /// Ruta de la carpeta → último video que salió de ella en esta sesión; lo pone `termino`. La barra de título del editor
     /// ofrece "Mostrar en el Finder" con él hasta la siguiente exportación de esa carpeta.
     var videosExportados: [String: URL] = [:]
@@ -287,9 +291,11 @@ final class ModeloApp {
     /// la carpeta de Seer que se pueden ubicar ahora (decisión 5): un disco desconectado solo esconde los suyos.
     func refrescarGrabaciones() {
         let raiz = Grabaciones.raiz
+        let guardandose = self.guardandose
         colaLista.async { [weak self] in
             let fuera = ProyectosFuera.compartidos.alcanzables()
-            let lista = Grabaciones.listar(en: raiz, fuera: fuera, maximo: Grabaciones.maximoListadas)
+            let lista = sinLasQueSeGuardan(Grabaciones.listar(en: raiz, fuera: fuera, maximo: Grabaciones.maximoListadas),
+                                           guardandose: guardandose)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.grabaciones = lista } }
         }
     }

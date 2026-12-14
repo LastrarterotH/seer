@@ -834,12 +834,23 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             guard respuesta == .OK, let url = panel.url else { alTerminar(g, false); return }
             let destino = Grabaciones.conExtension(url)
             let raices = [Grabaciones.raiz, Grabaciones.porDefecto]
+            // Mientras se mueve (en otro disco, minutos), el original no se lista, abre, exporta ni va a la Papelera:
+            // al terminar la copia se borra. La tarjeta "Guardando…" dice qué pasa y la reemplaza "Grabación lista".
+            modelo.guardandose.append(paquete)
+            modelo.refrescarGrabaciones()
+            let idTarjeta = modelo.tarjetas.mostrar(.guardando(nombre: destino.deletingPathExtension().lastPathComponent),
+                                                    carpeta: nil, panelAbierto: true)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let r = Grabaciones.mover(paquete, a: destino)
                 // Fuera de la carpeta de Seer queda anotado antes de releer la lista, para que ya aparezca en ella.
                 if case .success(let nueva) = r { ProyectosFuera.compartidos.anotar(nueva, raices: raices) }
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self?.terminarDeGuardar(g, en: destino, r, alTerminar: alTerminar) }
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.modelo.guardandose.removeAll { $0.path == paquete.path }
+                        self.modelo.tarjetas.quitar(id: idTarjeta)
+                        self.terminarDeGuardar(g, en: destino, r, alTerminar: alTerminar)
+                    }
                 }
             }
         }

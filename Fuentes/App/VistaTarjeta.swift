@@ -94,7 +94,7 @@ struct VistaTarjeta: View {
     private var glifo: Glifo {
         switch tarjeta.tipo {
         case .lista, .videoListo: return .check
-        case .rescatada: return .salva
+        case .rescatada, .guardando: return .salva
         case .exportando: return .exporta
         case .cortada, .detenidaPorDisco, .noGuardada, .errorAlEmpezar, .errorAlExportar, .exportacionVacia: return .alerta
         }
@@ -111,7 +111,7 @@ struct VistaTarjeta: View {
     /// Se quitan con su acción o con la ×; la de exportando con Cancelar y la de "no empezó" con el siguiente intento.
     private var conCerrar: Bool {
         switch tarjeta.tipo {
-        case .exportando, .errorAlEmpezar: return false
+        case .exportando, .errorAlEmpezar, .guardando: return false
         default: return true
         }
     }
