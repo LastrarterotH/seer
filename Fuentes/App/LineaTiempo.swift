@@ -197,6 +197,8 @@ final class LineaTiempo: NSView {
     private var puntaAncho: CGFloat = 0
     private var barraActiva: Int?
     private var arrastrandoRegla = false
+    /// Los elementos de accesibilidad de las banderitas, vivos hasta la próxima consulta (ver `accessibilityChildren`).
+    private var elementosMarcadores: [NSAccessibilityElement] = []
     private var escalaDeMuestra: CGFloat = 2
 
     init(modelo: ModeloEditor, barras: [BarraLinea]) {
@@ -563,9 +565,11 @@ final class LineaTiempo: NSView {
     }
 
     /// Cada banderita es un elemento propio para VoiceOver: se lee "Marcador 2, 1:05".
+    /// Se guardan en `elementosMarcadores`: sin una referencia fuerte se liberan apenas se entregan y VoiceOver
+    /// recibe elementos muertos (kAXErrorInvalidUIElement).
     override func accessibilityChildren() -> [Any]? {
         let base = super.accessibilityChildren() ?? []
-        let extra: [NSAccessibilityElement] = modelo.marcadores.compactMap { m in
+        elementosMarcadores = modelo.marcadores.compactMap { m in
             let x = CGFloat(modelo.vista.x(m.t))
             guard x >= 0, x <= CGFloat(ancho) else { return nil }
             let e = NSAccessibilityElement()
@@ -576,7 +580,7 @@ final class LineaTiempo: NSView {
             e.setAccessibilityFrame(window?.convertToScreen(marco) ?? marco)
             return e
         }
-        return base + extra
+        return base + elementosMarcadores
     }
 
     private func marcadorBajo(_ p: CGPoint) -> Marcador? {
