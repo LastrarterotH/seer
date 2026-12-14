@@ -96,7 +96,7 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
 - **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos.
-- **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo. Si el tamaño elegido agranda la grabación, Seer avisa que el texto se verá borroso. Al exportar, Seer te pregunta el nombre y la carpeta cada vez, y macOS pregunta antes de reemplazar un archivo que ya existe: Seer nunca reemplaza ni manda a la Papelera un video anterior por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
+- **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo. Si el tamaño elegido agranda la grabación, Seer avisa que el texto se verá borroso. Al exportar, Seer te pregunta el nombre y la carpeta cada vez. macOS pregunta antes de reemplazar un archivo que ya existe, y Seer nunca lo hace por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
 
 ## Desde la terminal
 
