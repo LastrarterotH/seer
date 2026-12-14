@@ -295,6 +295,14 @@ final class ModeloApp {
         Seer.paqueteMovido(de: vieja, a: nueva, tarjetas: &tarjetas, videosExportados: &videosExportados)
         if exportacion?.carpeta.path == vieja.path { exportacion?.carpeta = nueva }
         refrescarGrabaciones()
+        ModeloApp.anotarSiEstaFuera(nueva)
+    }
+
+    /// Un paquete abierto o movido fuera de la carpeta de Seer queda anotado (en segundo plano) para que la Papelera de
+    /// fondos no se lleve su imagen de fondo con el editor cerrado.
+    nonisolated static func anotarSiEstaFuera(_ paquete: URL) {
+        let raices = [Grabaciones.raiz, Grabaciones.porDefecto]
+        DispatchQueue.global(qos: .utility).async { ProyectosFuera.compartidos.anotar(paquete, raices: raices) }
     }
 
     /// Espacio libre del volumen de la carpeta (o de la carpeta personal si aún no existe). Lee disco.

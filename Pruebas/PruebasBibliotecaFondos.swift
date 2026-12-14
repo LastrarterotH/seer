@@ -292,6 +292,76 @@ func pruebasBibliotecaFondos() {
         try igual(mandadas, 0)
     }
 
+    prueba("papelera de fondos: un .seer fuera de la raíz protege su fondo") {
+        let e = try escenarioPapelera()
+        defer { try? FileManager.default.removeItem(at: e.base) }
+        let raiz = e.base.appendingPathComponent("Grabaciones")
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        // El proyecto vive en otra carpeta (otro disco, el Escritorio…) y su editor está cerrado.
+        let otraCarpeta = e.base.appendingPathComponent("Escritorio/Clases")
+        let paquete = otraCarpeta.appendingPathComponent("Clase.seer")
+        try FileManager.default.createDirectory(at: paquete, withIntermediateDirectories: true)
+        var p = Proyecto.inicial(eventos: Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 10, pantallaInicio: 0, muestras: [], clics: []))
+        p.estilo.fondo = .imagen(ruta: e.copias[0].path)
+        try p.guardar(paquete.appendingPathComponent("proyecto.json"))
+        let fuera = ProyectosFuera(archivo: e.base.appendingPathComponent("proyectos-fuera.json"))
+        fuera.anotar(paquete, raices: [raiz])
+        fuera.anotar(paquete, raices: [raiz])                               // una sola vez
+        let dentro = raiz.appendingPathComponent("Dentro.seer")
+        try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true)
+        fuera.anotar(dentro, raices: [raiz])                                // el escaneo de la raíz ya lo ve
+        try igual(fuera.paquetes()?.count, 1)
+        // Se movió a otra carpeta después de cerrarlo: el bookmark lo sigue.
+        let movido = e.base.appendingPathComponent("Clase movida.seer")
+        try FileManager.default.moveItem(at: paquete, to: movido)
+        let nombres = Set(e.copias.map { $0.lastPathComponent })
+        let usadas = copiasUsadasEnGrabaciones(nombres, raices: [raiz], fuera: fuera.paquetes())
+        try igual(usadas, ["aaaaaaaaaaaaaaaa.png"])
+        var mandadas: [URL] = []
+        let papelera = PapeleraFondos(carpetaFondos: e.fondos, usosEnMemoria: { [] }, enLaLista: { [] },
+                                      mandar: { mandadas.append($0) })
+        _ = papelera.revisar(papelera.candidatas(e.copias.map(reciente)), usadasEnGrabaciones: usadas)
+        try esperar(!mandadas.map(\.lastPathComponent).contains("aaaaaaaaaaaaaaaa.png"), "el fondo del proyecto de afuera no debía irse")
+        try igual(mandadas.count, 3)
+    }
+
+    prueba("papelera de fondos: un bookmark que no se resuelve no manda nada") {
+        let e = try escenarioPapelera()
+        defer { try? FileManager.default.removeItem(at: e.base) }
+        let raiz = e.base.appendingPathComponent("Grabaciones")
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        // Un bookmark que no se puede resolver ni ubicar en un disco (como uno de un disco desconectado).
+        let archivo = e.base.appendingPathComponent("proyectos-fuera.json")
+        try JSONEncoder().encode([Data("no es un bookmark".utf8)]).write(to: archivo)
+        let fuera = ProyectosFuera(archivo: archivo)
+        try esperar(fuera.paquetes() == nil, "debía ser nil")
+        let nombres = Set(e.copias.map { $0.lastPathComponent })
+        let usadas = copiasUsadasEnGrabaciones(nombres, raices: [raiz], fuera: fuera.paquetes())
+        try esperar(usadas == nil, "debía ser nil")
+        var mandadas = 0
+        let papelera = PapeleraFondos(carpetaFondos: e.fondos, usosEnMemoria: { [] }, enLaLista: { [] }, mandar: { _ in mandadas += 1 })
+        try igual(papelera.revisar(papelera.candidatas(e.copias.map(reciente)), usadasEnGrabaciones: usadas), [])
+        try igual(mandadas, 0)
+        // Un archivo de anotaciones que no se lee tampoco deja mandar nada.
+        try Data("{roto".utf8).write(to: archivo)
+        try esperar(ProyectosFuera(archivo: archivo).paquetes() == nil, "un archivo ilegible debía dar nil")
+    }
+
+    prueba("papelera de fondos: un proyecto de afuera que se borró se olvida") {
+        let e = try escenarioPapelera()
+        defer { try? FileManager.default.removeItem(at: e.base) }
+        let raiz = e.base.appendingPathComponent("Grabaciones")
+        let paquete = e.base.appendingPathComponent("Afuera/Viejo.seer")
+        try FileManager.default.createDirectory(at: paquete, withIntermediateDirectories: true)
+        let fuera = ProyectosFuera(archivo: e.base.appendingPathComponent("proyectos-fuera.json"))
+        fuera.anotar(paquete, raices: [raiz])
+        try igual(fuera.paquetes()?.count, 1)
+        try FileManager.default.removeItem(at: paquete)
+        // El disco está conectado y el paquete no: no frena la Papelera para siempre.
+        try igual(fuera.paquetes(), [])
+        try igual(ProyectosFuera(archivo: e.base.appendingPathComponent("proyectos-fuera.json")).paquetes(), [])
+    }
+
     prueba("papelera de fondos: nunca fuera de Fondos") {
         let e = try escenarioPapelera()
         defer { try? FileManager.default.removeItem(at: e.base) }

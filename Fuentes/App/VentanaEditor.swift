@@ -36,6 +36,7 @@ final class Editores {
         ventanas.append(v)
         v.alFrente()
         v.cargar(espejo: modelo.preferencias.camaraEspejo)
+        ModeloApp.anotarSiEstaFuera(carpeta)
     }
 
     /// El editor del paquete, aunque hoy esté en otra ruta o se escriba distinto.

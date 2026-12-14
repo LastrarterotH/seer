@@ -157,7 +157,8 @@ enum Principal {
             }
             let nombres = Set(candidatas.map(\.lastPathComponent))
             colaDePapeleraDeFondos.async {
-                let usadas = copiasUsadasEnGrabaciones(nombres, raices: raices)
+                // También los .seer abiertos fuera de la carpeta de Seer; si alguno no se ubica, no se manda nada.
+                let usadas = copiasUsadasEnGrabaciones(nombres, raices: raices, fuera: ProyectosFuera.compartidos.paquetes())
                 DispatchQueue.main.async {
                     // Sin capturar `papelera` (no es Sendable): se toma de la estática, ya en el hilo principal.
                     let mandadas = MainActor.assumeIsolated { papeleraDeFondosViva?.revisar(candidatas, usadasEnGrabaciones: usadas) } ?? []

@@ -1,25 +1,28 @@
 import Foundation
 
 /// De `nombres` (nombres de archivo de copias en `Fondos`), los que aparecen en el texto de algún `proyecto.json`
-/// de las subcarpetas inmediatas de `raices` (ocultas incluidas: ante la duda, la copia se queda).
-/// Una subcarpeta sin `proyecto.json` se salta.
-/// Devuelve nil si una raíz no existe (por ejemplo, un disco desmontado) o si algo existe y no se puede leer:
-/// esa vez no se manda nada a la Papelera.
-func copiasUsadasEnGrabaciones(_ nombres: Set<String>, raices: [URL]) -> Set<String>? {
+/// de las subcarpetas inmediatas de `raices` (ocultas incluidas: ante la duda, la copia se queda) o de los paquetes
+/// de `fuera` (los abiertos fuera de las raíces, `ProyectosFuera.paquetes()`). Una carpeta sin `proyecto.json` se salta.
+/// Devuelve nil si una raíz no existe (por ejemplo, un disco desmontado), si `fuera` es nil (algún paquete de afuera no
+/// se pudo ubicar) o si algo existe y no se puede leer: esa vez no se manda nada a la Papelera.
+func copiasUsadasEnGrabaciones(_ nombres: Set<String>, raices: [URL], fuera: [URL]? = []) -> Set<String>? {
+    guard let fuera else { return nil }
     let gestor = FileManager.default
     var usadas = Set<String>()
+    var carpetas = fuera
     for raiz in raices {
         guard gestor.fileExists(atPath: raiz.path) else { return nil }
         guard let subcarpetas = try? gestor.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil, options: []) else {
             return nil
         }
-        for carpeta in subcarpetas {
-            let proyecto = carpeta.appendingPathComponent("proyecto.json")
-            guard gestor.fileExists(atPath: proyecto.path) else { continue }
-            guard let datos = try? Data(contentsOf: proyecto) else { return nil }
-            for nombre in nombres where !usadas.contains(nombre) {
-                if datos.range(of: Data(nombre.utf8)) != nil { usadas.insert(nombre) }
-            }
+        carpetas += subcarpetas
+    }
+    for carpeta in carpetas {
+        let proyecto = carpeta.appendingPathComponent("proyecto.json")
+        guard gestor.fileExists(atPath: proyecto.path) else { continue }
+        guard let datos = try? Data(contentsOf: proyecto) else { return nil }
+        for nombre in nombres where !usadas.contains(nombre) {
+            if datos.range(of: Data(nombre.utf8)) != nil { usadas.insert(nombre) }
         }
     }
     return usadas
