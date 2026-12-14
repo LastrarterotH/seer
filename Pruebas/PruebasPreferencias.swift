@@ -215,6 +215,54 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d), q)
     }
 
+    prueba("preferencias: cambiar en Ajustes una carpeta olvida la última elegida en su panel") {
+        var p = Preferencias()
+        p.carpetaUltimoProyecto = "/u/Clases"
+        p.carpetaUltimaExportacion = "/u/Videos"
+        p.cambiarCarpetaGrabaciones(a: "/u/Seer nueva")
+        try igual(p.carpeta, "/u/Seer nueva")
+        try igual(p.carpetaUltimoProyecto, nil)
+        try igual(p.carpetaUltimaExportacion, "/u/Videos")      // la de exportar no se toca
+        p.cambiarCarpetaExportados(a: "/u/Exportados")
+        try igual(p.carpetaExportados, "/u/Exportados")
+        try igual(p.carpetaUltimaExportacion, nil)
+        // Con la última olvidada, el próximo panel propone la de Ajustes aunque la última siga existiendo.
+        let siempre: (URL) -> Bool = { _ in true }
+        try igual(Exportados.carpetaPropuesta(ultima: p.carpetaUltimoProyecto, porDefecto: URL(fileURLWithPath: "/u/Seer nueva"),
+                                              existe: siempre).path, "/u/Seer nueva")
+        try igual(Exportados.carpetaPropuesta(ultima: p.carpetaUltimaExportacion, porDefecto: URL(fileURLWithPath: "/u/Exportados"),
+                                              existe: siempre).path, "/u/Exportados")
+    }
+
+    prueba("preferencias: guardar o exportar en la carpeta por defecto no la anota como última") {
+        let c = try carpetaNueva("ultima-carpeta")
+        defer { try? FileManager.default.removeItem(at: c) }
+        let raiz = c.appendingPathComponent("Seer", isDirectory: true)
+        let otra = c.appendingPathComponent("Clases", isDirectory: true)
+        let videos = raiz.appendingPathComponent(Exportados.nombreCarpeta, isDirectory: true)
+        for u in [raiz, otra, videos] { try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true) }
+        // Un enlace a la carpeta de Seer es la misma carpeta.
+        let enlace = c.appendingPathComponent("enlace")
+        try FileManager.default.createSymbolicLink(at: enlace, withDestinationURL: raiz)
+        var p = Preferencias()
+        p.anotarCarpetaProyecto(otra, raiz: raiz)
+        try igual(p.carpetaUltimoProyecto, otra.path)
+        // La raíz, escrita de cualquier forma: nil, para que un cambio de carpeta en Ajustes se siga.
+        for misma in [raiz, URL(fileURLWithPath: raiz.path + "/"), raiz.appendingPathComponent("x/.."), enlace] {
+            p.carpetaUltimoProyecto = otra.path
+            p.anotarCarpetaProyecto(misma, raiz: raiz)
+            try igual(p.carpetaUltimoProyecto, nil)
+        }
+        // Lo mismo al exportar con la carpeta por defecto ("Videos exportados" o la de Ajustes).
+        p.anotarCarpetaExportacion(otra, porDefecto: videos)
+        try igual(p.carpetaUltimaExportacion, otra.path)
+        p.anotarCarpetaExportacion(videos, porDefecto: videos)
+        try igual(p.carpetaUltimaExportacion, nil)
+        // Una carpeta que no existe (un disco desconectado) se compara por su ruta.
+        p.anotarCarpetaProyecto(URL(fileURLWithPath: "/Volumes/No existe/Clases"), raiz: raiz)
+        try igual(p.carpetaUltimoProyecto, "/Volumes/No existe/Clases")
+    }
+
     prueba("Atajo.desde arma códigos y texto") {
         try igual(Atajo.desde(tecla: 15, caracter: "r", comando: true, opcion: true, control: false, mayusculas: false),
                   Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R"))

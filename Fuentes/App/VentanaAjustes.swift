@@ -195,7 +195,8 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         let actual = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
         elegirUnaCarpeta(inicial: actual.deletingLastPathComponent()) { [weak self] url in
             guard let self else { return }
-            self.modelo.preferencias.carpetaExportados = url.path
+            // La última carpeta del panel de Exportar se olvida: el próximo abre en esta.
+            self.modelo.preferencias.cambiarCarpetaExportados(a: url.path)
             self.estado.leer()
         }
     }
@@ -215,9 +216,10 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         if let w = ventana { p.beginSheetModal(for: w, completionHandler: alElegir) } else { p.begin(completionHandler: alElegir) }
     }
 
-    /// Las grabaciones anteriores se quedan donde están; la ventana Grabaciones pasa a mostrar la carpeta nueva.
+    /// Las grabaciones anteriores se quedan donde están; la ventana Grabaciones pasa a mostrar la carpeta nueva y el
+    /// próximo panel del final de la grabación abre en ella (la última carpeta elegida ahí se olvida).
     private func usarCarpeta(_ url: URL) {
-        modelo.preferencias.carpeta = url.path
+        modelo.preferencias.cambiarCarpetaGrabaciones(a: url.path)
         Grabaciones.elegida = url
         modelo.refrescar()
         modelo.refrescarGrabaciones()

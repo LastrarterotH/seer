@@ -116,8 +116,10 @@ final class Exportaciones {
                                      guardandose: modelo.guardandose) == nil else { return }
         guardarPendiente(carpeta)
         modelo.videosExportados[carpeta.path] = nil      // el "Mostrar en el Finder" es del video anterior
-        // El próximo panel de Exportar abre donde la persona eligió ahora.
-        modelo.preferencias.carpetaUltimaExportacion = destino.deletingLastPathComponent().path
+        // El próximo panel de Exportar abre donde la persona eligió ahora; si es la carpeta por defecto, sigue a Ajustes.
+        modelo.preferencias.anotarCarpetaExportacion(destino.deletingLastPathComponent(),
+                                                     porDefecto: Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados,
+                                                                                    raiz: Grabaciones.raiz))
         let ubicacion = UbicacionPaquete(carpeta)
         let nombre = ubicacion.nombre
         let control = ControlExportacion()

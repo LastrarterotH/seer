@@ -827,8 +827,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             NSApp.activate(ignoringOtherApps: true)
             let respuesta = panel.runModal()
             if delegado.quedaDondeEsta {
-                // Confirmó el mismo nombre en la misma carpeta: ya está ahí. Vale como carpeta elegida.
-                modelo.preferencias.carpetaUltimoProyecto = paquete.deletingLastPathComponent().path
+                // Confirmó el mismo nombre en la misma carpeta: ya está ahí. Vale como carpeta elegida (la de Seer queda nil).
+                modelo.preferencias.anotarCarpetaProyecto(paquete.deletingLastPathComponent(), raiz: Grabaciones.raiz)
                 alTerminar(g, false)
                 return
             }
@@ -861,7 +861,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                                    alTerminar: (Grabacion, Bool) -> Void) {
         switch r {
         case .success(let nueva):
-            modelo.preferencias.carpetaUltimoProyecto = nueva.deletingLastPathComponent().path
+            modelo.preferencias.anotarCarpetaProyecto(nueva.deletingLastPathComponent(), raiz: Grabaciones.raiz)
             modelo.paqueteMovido(de: g.carpeta, a: nueva)
             var final = g
             final.carpeta = nueva

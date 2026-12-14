@@ -109,3 +109,38 @@ struct Preferencias: Codable, Equatable {
         if let datos = try? JSONEncoder().encode(self) { d.set(datos, forKey: Preferencias.clave) }
     }
 }
+
+// Las carpetas de Ajustes mandan sobre la última elegida en un panel: si no, después de la primera vez el panel abriría
+// siempre en la última y cambiar la carpeta en Ajustes no se notaría.
+extension Preferencias {
+    /// Ajustes cambia la carpeta de grabaciones: el próximo panel del final de la grabación abre en ella.
+    mutating func cambiarCarpetaGrabaciones(a ruta: String) {
+        carpeta = ruta
+        carpetaUltimoProyecto = nil
+    }
+
+    /// Ajustes cambia la carpeta de los videos exportados: el próximo panel de Exportar abre en ella.
+    mutating func cambiarCarpetaExportados(a ruta: String) {
+        carpetaExportados = ruta
+        carpetaUltimaExportacion = nil
+    }
+
+    /// La carpeta elegida en el panel del final de la grabación. Si es la de Seer (`raiz`) queda nil: así el panel sigue
+    /// a la carpeta de grabaciones aunque después cambie.
+    mutating func anotarCarpetaProyecto(_ elegida: URL, raiz: URL) {
+        carpetaUltimoProyecto = mismaCarpeta(elegida, raiz) ? nil : elegida.path
+    }
+
+    /// La carpeta elegida en el panel de Exportar. Si es la de Ajustes o "Videos exportados" (`porDefecto`) queda nil,
+    /// por la misma razón.
+    mutating func anotarCarpetaExportacion(_ elegida: URL, porDefecto: URL) {
+        carpetaUltimaExportacion = mismaCarpeta(elegida, porDefecto) ? nil : elegida.path
+    }
+}
+
+/// Dos carpetas son la misma si su ruta normalizada coincide (sin "/" final, "." ni ".."), si coincide con los enlaces
+/// resueltos o si son el mismo archivo en disco (otra forma de escribirla).
+func mismaCarpeta(_ a: URL, _ b: URL) -> Bool {
+    func resuelta(_ u: URL) -> String { u.standardizedFileURL.resolvingSymlinksInPath().path }
+    return a.standardizedFileURL.path == b.standardizedFileURL.path || resuelta(a) == resuelta(b) || mismoArchivo(a, b)
+}
