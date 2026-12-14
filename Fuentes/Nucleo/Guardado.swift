@@ -168,6 +168,7 @@ final class EstadoEdicion {
         q.ultimoVideo = proyecto.ultimoVideo                    // el video exportado tampoco es de un paso
         q.ultimoVideoBytes = proyecto.ultimoVideoBytes
         q.ultimoVideoFecha = proyecto.ultimoVideoFecha
+        q.ultimoVideoPaquete = proyecto.ultimoVideoPaquete
         q.audio.gananciasVoz = proyecto.audio.gananciasVoz      // lo medido no es de ningún paso (decisión 17)
         // La versión de la música tampoco es de un paso (decisión 26), pero es de un estilo: solo se conserva si el paso
         // trae la receta del mismo estilo.
@@ -188,10 +189,11 @@ final class EstadoEdicion {
 
     /// El último video exportado y su huella: sin paso de deshacer, como la salida; guardado diferido. Un gesto abierto
     /// también lo recibe en su copia.
-    func fijarUltimoVideo(_ ruta: String?, bytes: Int64? = nil, fecha: Double? = nil) {
-        guard proyecto.ultimoVideo != ruta || proyecto.ultimoVideoBytes != bytes || proyecto.ultimoVideoFecha != fecha else { return }
-        proyecto.ultimoVideo = ruta; proyecto.ultimoVideoBytes = bytes; proyecto.ultimoVideoFecha = fecha
-        antes?.ultimoVideo = ruta; antes?.ultimoVideoBytes = bytes; antes?.ultimoVideoFecha = fecha
+    func fijarUltimoVideo(_ ruta: String?, bytes: Int64? = nil, fecha: Double? = nil, paquete: String? = nil) {
+        guard proyecto.ultimoVideo != ruta || proyecto.ultimoVideoBytes != bytes || proyecto.ultimoVideoFecha != fecha
+                || proyecto.ultimoVideoPaquete != paquete else { return }
+        proyecto.ultimoVideo = ruta; proyecto.ultimoVideoBytes = bytes; proyecto.ultimoVideoFecha = fecha; proyecto.ultimoVideoPaquete = paquete
+        antes?.ultimoVideo = ruta; antes?.ultimoVideoBytes = bytes; antes?.ultimoVideoFecha = fecha; antes?.ultimoVideoPaquete = paquete
         guardado.pedir(proyecto)
     }
 

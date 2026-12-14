@@ -348,6 +348,9 @@ struct Proyecto: Codable, Equatable {
     var ultimoVideo: String? = nil
     var ultimoVideoBytes: Int64? = nil
     var ultimoVideoFecha: Double? = nil
+    /// La identidad del paquete que exportó ese video (`Exportados.identidad`): una copia del paquete trae el mismo video
+    /// anotado pero otra identidad, y no puede mandar a la Papelera el video del original.
+    var ultimoVideoPaquete: String? = nil
 
     /// Lee v1 (y la migra) o v2; rechaza una versión mayor con `ErrorModelos.versionNueva`. Normaliza el contenido.
     static func cargar(_ url: URL, eventos: Eventos) throws -> Proyecto {

@@ -328,7 +328,7 @@ enum Principal {
             if let salida { destino = URL(fileURLWithPath: salida) }
             else {
                 try FileManager.default.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
-                previo = Exportados.previo(de: exportador.proyecto)
+                previo = Exportados.previo(de: exportador.proyecto, paquete: carpeta)
                 destino = Exportados.destino(nombre: carpeta.deletingPathExtension().lastPathComponent, en: carpetaVideos, previo: previo)
             }
             var ultimo = 0

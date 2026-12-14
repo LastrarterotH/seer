@@ -77,7 +77,7 @@ final class Exportaciones {
                 let exportador = try Exportador(carpeta: carpeta, proyecto: proyecto)
                 try fm.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
                 // El video anterior solo cuenta si sigue siendo el que Seer dejó (misma ruta, tamaño y fecha).
-                let previo = Exportados.previo(de: exportador.proyecto)
+                let previo = Exportados.previo(de: exportador.proyecto, paquete: ubicacion.url)
                 let destino = Exportados.destino(nombre: ubicacion.nombre, en: carpetaVideos, previo: previo)
                 let r = try exportador.exportar(a: destino, reemplaza: previo, ajustes: salida, control: control) { p in
                     // Como mucho una actualización por punto porcentual.

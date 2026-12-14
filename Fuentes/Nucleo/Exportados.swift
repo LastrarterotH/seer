@@ -26,10 +26,21 @@ enum Exportados {
         return (bytes, fecha)
     }
 
-    /// El video anterior del proyecto, solo si sigue siendo el que Seer exportó: existe en esa ruta y su tamaño y su
-    /// fecha son los guardados. Cualquier otro archivo en esa ruta es de otra persona u otro programa y no se toca.
-    static func previo(de p: Proyecto) -> URL? {
-        guard let ruta = p.ultimoVideo, let bytes = p.ultimoVideoBytes, let fecha = p.ultimoVideoFecha,
+    /// Quién es un paquete, aunque se renombre o se mueva dentro del mismo volumen: el UUID del volumen y el inodo.
+    /// Una copia o un duplicado tiene otro inodo. nil si no se puede leer.
+    static func identidad(de paquete: URL) -> String? {
+        var s = stat()
+        guard stat(paquete.path, &s) == 0 else { return nil }
+        let volumen = try? URL(fileURLWithPath: paquete.path).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        guard let volumen else { return nil }
+        return "\(volumen):\(s.st_ino)"
+    }
+
+    /// El video anterior del proyecto, solo si sigue siendo el que este paquete exportó: existe en esa ruta, su tamaño y
+    /// su fecha son los guardados y la identidad guardada es la de `paquete`. Cualquier otro archivo (de otra persona,
+    /// otro programa o el video del original de una copia de este paquete) no se toca.
+    static func previo(de p: Proyecto, paquete: URL) -> URL? {
+        guard let ruta = p.ultimoVideo, let dueno = p.ultimoVideoPaquete, dueno == identidad(de: paquete), let bytes = p.ultimoVideoBytes, let fecha = p.ultimoVideoFecha,
               let h = huella(de: URL(fileURLWithPath: ruta)) else { return nil }
         return h.bytes == bytes && abs(h.fecha - fecha) < 0.01 ? URL(fileURLWithPath: ruta) : nil
     }
@@ -43,6 +54,7 @@ enum Exportados {
         p.ultimoVideo = video.path
         p.ultimoVideoBytes = h?.bytes
         p.ultimoVideoFecha = h?.fecha
+        p.ultimoVideoPaquete = identidad(de: paquete)
         try p.guardar(destino)
     }
 }
