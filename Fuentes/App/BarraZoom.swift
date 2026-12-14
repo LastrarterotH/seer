@@ -138,12 +138,29 @@ final class BarraZoom: BarraLinea {
         let i: Int
         switch golpe(x: p.x, y: p.y, c) {
         case .bloque(let k), .borde(let k, _): i = k
-        default: return nil
+        default:
+            guard let t = tiempoBajoPuntero(x: Double(p.x), vista: c.vista, duracion: c.duracion, fps: c.fps) else { return nil }
+            m.seleccion = nil
+            m.rango = nil
+            return menuDelVacio(en: t, m)
         }
         guard m.proyecto.zooms.indices.contains(i) else { return nil }
         m.seleccion = .zoom(i)                                      // el menú es de un zoom: que se vea cuál
         m.rango = nil
         return menuDelZoom(i, m)
+    }
+
+    /// Clic derecho donde no hay zoom: "Agregar zoom aquí" lleva el cabezal a ese cuadro y suma el bloque, igual que la Z.
+    /// Apagado si ahí no cabe (seis cuadros antes del zoom siguiente o del final).
+    private func menuDelVacio(en t: Double, _ m: ModeloEditor) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let cabe = m.proyecto.cabeZoom(en: t, duracion: m.eventos.duracion, fps: m.fps)
+        menu.addItem(ItemAccion("Agregar zoom aquí", activo: cabe) {
+            m.cabezal = t
+            m.ejecutar(.agregarZoom)
+        })
+        return menu
     }
 
     /// "Sigue al mouse" y "Fijo" (con marca en el actual), separador y "Quitar zoom". Fijo deja el zoom donde estaba el mouse

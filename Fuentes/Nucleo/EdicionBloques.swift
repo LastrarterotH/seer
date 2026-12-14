@@ -30,6 +30,12 @@ extension Proyecto {
         return i
     }
 
+    /// Si `agregarZoom(en:)` sumaría un bloque en t, sin cambiar nada: activa "Agregar zoom aquí" en el menú de la barra.
+    func cabeZoom(en t: Double, duracion: Double, fps: Int) -> Bool {
+        var copia = self
+        return copia.agregarZoom(en: t, duracion: duracion, fps: fps) != nil
+    }
+
     mutating func quitarZoom(_ i: Int) {
         guard zooms.indices.contains(i) else { return }
         zooms.remove(at: i)

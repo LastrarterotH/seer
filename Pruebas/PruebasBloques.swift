@@ -64,6 +64,13 @@ func pruebasBloques() {
         try igual(w.zooms[1].nivel, 3.0)
     }
 
+    prueba("zoom: el menú sabe si cabe uno sin agregarlo") {
+        let p = proyectoBloques()
+        for t in [20.0, 28.5, 12, 124] { try esperar(p.cabeZoom(en: t, duracion: duracion, fps: fps), "t \(t)") }
+        for t in [6.0, 29.95] { try esperar(!p.cabeZoom(en: t, duracion: duracion, fps: fps), "t \(t)") }
+        try igual(p, proyectoBloques())
+    }
+
     prueba("zoom: mover y estirar sin pisar") {
         var p = proyectoBloques()
         p.moverZoom(1, aInicio: 10, duracion: duracion)
