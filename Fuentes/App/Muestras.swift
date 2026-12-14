@@ -443,7 +443,7 @@ enum Muestras {
         eventos.microfonoInicio = 0
         eventos.appsInicio = 0
         var proyecto = Proyecto.inicial(eventos: eventos)
-        if monitor {                               // como el caso de Luis: "Como la grabación" al 100 % y exportando a 1440p
+        if monitor {                               // un monitor externo sin Retina: "Como la grabación" al 100 % y exportando a 1440p
             proyecto.salida.ancho = 2560
             proyecto.salida.alto = 1440
             proyecto.estilo.proporcion = .grabacion
