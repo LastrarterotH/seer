@@ -62,7 +62,7 @@ Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo ante
 4. Empieza con el botón del panel o con el atajo global (`⌘⇧2` por defecto; en Ajustes puedes elegir `⌥⌘R` o `⌃⌘R`). Hay una cuenta regresiva.
 5. Para detener, usa el mismo atajo o el panel. Para pausar y reanudar mientras grabas, usa `⌥⌘P` (se puede cambiar en Ajustes) o el botón Pausar del panel: lo que pasa en la pausa no queda en el video. Para dejar un marcador en un momento importante, usa `⌥⌘M` (también se cambia en Ajustes); en pausa no hace nada.
    Al grabar la pantalla o una zona, los íconos del escritorio no salen en el video, pero en tu pantalla siguen ahí. Puedes cambiarlo en Ajustes con "Ocultar los íconos del escritorio" (en el modo ventana no aplica).
-6. Al detener, la grabación se abre sola en el editor. Las anteriores están en la ventana Grabaciones.
+6. Al detener, Seer te pide el nombre y la carpeta del proyecto (si cancelas, queda en la carpeta de Seer con el nombre de la fecha) y la grabación se abre en el editor. Las anteriores están en la ventana Grabaciones, también las que guardaste en otras carpetas.
 7. Elige un estilo, ajusta lo que quieras y usa "Exportar".
 
 ## Permisos
@@ -78,7 +78,7 @@ Los permisos están en Ajustes del Sistema > Privacidad y seguridad, y el panel 
 
 ## Dónde quedan las grabaciones
 
-En `~/Movies/Seer` (Películas/Seer), un proyecto `.seer` por grabación. Puedes cambiar la carpeta en Ajustes.
+Al terminar de grabar, Seer te pregunta el nombre y la carpeta del proyecto. Si cancelas, queda en `~/Movies/Seer` (Películas/Seer) con el nombre de la fecha, y esa es también la carpeta que puedes cambiar en Ajustes. Si prefieres que no pregunte, apaga "Preguntar nombre y carpeta al terminar de grabar" en Ajustes. Hay un proyecto `.seer` por grabación.
 Haz doble clic en un `.seer` para abrirlo en el editor. Cada proyecto guarda `pantalla.mov`, `camara.mov` (si grabaste cámara), `eventos.json` (mouse y clics) y `proyecto.json` (tu edición).
 Como la pantalla, el cursor y la cámara se guardan por separado, puedes cambiar el estilo después sin volver a grabar.
 
@@ -88,15 +88,15 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 
 ## El editor
 
-- **Contenido:** cortar, dividir, quitar tramos y cambiar la velocidad en la línea de tiempo.
+- **Contenido:** cortar, dividir, quitar tramos y cambiar la velocidad, de ×0,5 a ×16, para un pedazo o para un rango marcado. La línea de tiempo muestra el video final: lo cortado desaparece y deja una marca; con un clic la seleccionas y con el clic derecho eliges "Recuperar corte". Las teclas de la fila de abajo también se pueden tocar.
 - **Fondo:** colores, degradados, una biblioteca de fondos o una imagen tuya. El video sale en 16:9 o con la forma de tu pantalla, y la grabación ocupa del 50 al 100 % del cuadro: al 100 %, sin fondo a la vista.
 - **Cursor:** tamaño, forma, efecto de clic, suavizado, ocultarlo o volverlo al punto de partida al final.
 - **Cámara:** su lugar y su forma sobre la pantalla.
-- **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics.
+- **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics. Con el clic derecho en la fila de zoom, "Agregar zoom aquí".
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
 - **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos.
-- **Exportar:** video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo. El video no queda dentro del proyecto: va a la carpeta "Videos exportados" (dentro de la carpeta de Seer, o la que elijas en Ajustes) con el nombre del proyecto, y el Finder se abre con él seleccionado. Si exportas de nuevo el mismo proyecto, el video anterior va a la Papelera y queda el nuevo; si otro proyecto ya usa ese nombre, el video queda como "Nombre 2.mp4".
+- **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo. Si el tamaño elegido agranda la grabación, Seer avisa que el texto se verá borroso. Al exportar, Seer te pregunta el nombre y la carpeta cada vez, y macOS pregunta antes de reemplazar un archivo que ya existe: Seer nunca reemplaza ni manda a la Papelera un video anterior por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
 
 ## Desde la terminal
 
@@ -114,7 +114,7 @@ Seer --preparar <carpeta>     # escribe un proyecto.json inicial
 Seer --recuperar <carpeta>    # reconstruye eventos y proyecto de una grabación cortada
 ```
 
-Sin `--salida`, `--exportar` sigue la misma regla que la app (carpeta "Videos exportados", nombre del proyecto, reemplazo del video anterior), no abre el Finder e imprime la ruta del video.
+Sin `--salida`, `--exportar` sigue la misma regla que la app (carpeta "Videos exportados", nombre del proyecto), pero toma el primer nombre libre y nunca reemplaza un video anterior; no abre el Finder e imprime la ruta del video.
 
 El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
 `--grabar` agrega la extensión `.seer` si falta. Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --grabar …`, así macOS le da el permiso de pantalla a la app.
@@ -122,7 +122,7 @@ El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
 ## Desarrollo
 
 ```
-./probar.sh        # 944 pruebas del núcleo
+./probar.sh        # 1011 pruebas del núcleo
 ./build.sh         # compila, firma e instala en /Applications
 ./build.sh --local # compila en .build/ sin instalar
 ```
@@ -146,5 +146,4 @@ El detalle de autoría, licencias y modificaciones está en [Recursos/Musica/CRE
 
 - Funcionar en Macs con Intel ni en macOS anteriores a 15.2.
 - Exportar a otro formato que no sea MP4 (H.264 o HEVC).
-- Ofrecer 4K en el editor (la terminal sí tiene `--4k`).
 - Abrirse sin el paso de "Abrir igualmente" la primera vez: no está notarizada por Apple.
