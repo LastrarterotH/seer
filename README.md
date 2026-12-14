@@ -75,8 +75,8 @@ Los permisos están en Ajustes del Sistema > Privacidad y seguridad, y el panel 
 
 ## Dónde quedan las grabaciones
 
-En `~/Movies/Seer` (Películas/Seer), una carpeta por grabación. Puedes cambiar la carpeta en Ajustes.
-Cada una guarda `pantalla.mov`, `camara.mov` (si grabaste cámara), `eventos.json` (mouse y clics) y `proyecto.json` (tu edición).
+En `~/Movies/Seer` (Películas/Seer), un proyecto `.seer` por grabación. Puedes cambiar la carpeta en Ajustes.
+Haz doble clic en un `.seer` para abrirlo en el editor. Cada proyecto guarda `pantalla.mov`, `camara.mov` (si grabaste cámara), `eventos.json` (mouse y clics) y `proyecto.json` (tu edición).
 Como la pantalla, el cursor y la cámara se guardan por separado, puedes cambiar el estilo después sin volver a grabar.
 
 Tus estilos guardados y las imágenes propias que uses de fondo viven en `~/Library/Application Support/Seer`.

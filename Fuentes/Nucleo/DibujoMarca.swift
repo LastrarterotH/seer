@@ -76,6 +76,68 @@ enum DibujoMarca {
         return ctx.makeImage()
     }
 
+    /// Ícono del documento `.seer`: hoja vertical blanca con la esquina superior derecha doblada, filete de tinta y el
+    /// ojo de la marca (tinta, pupila roja). Transparente por fuera; más angosta que el ícono de la app.
+    static func iconoDocumento(lado: Int) -> CGImage? {
+        guard lado > 0, let ctx = contexto(ancho: lado, alto: lado, escala: CGFloat(lado) / 1024) else { return nil }
+        let izq: CGFloat = 200, der: CGFloat = 824, arriba: CGFloat = 100, abajo: CGFloat = 924, doblez: CGFloat = 170
+
+        let hoja = CGMutablePath()
+        hoja.move(to: CGPoint(x: izq, y: arriba))
+        hoja.addLine(to: CGPoint(x: der - doblez, y: arriba))
+        hoja.addLine(to: CGPoint(x: der, y: arriba + doblez))
+        hoja.addLine(to: CGPoint(x: der, y: abajo))
+        hoja.addLine(to: CGPoint(x: izq, y: abajo))
+        hoja.closeSubpath()
+
+        ctx.saveGState()
+        ctx.addPath(hoja)
+        ctx.clip()
+        let degradado = CGGradient(colorsSpace: espacio, colors: [
+            CGColor(colorSpace: espacio, components: [1, 1, 1, 1])!,
+            CGColor(colorSpace: espacio, components: [0xF4 / 255.0, 0xF4 / 255.0, 0xF6 / 255.0, 1])!,
+        ] as CFArray, locations: [0, 1])!
+        ctx.drawLinearGradient(degradado, start: CGPoint(x: 0, y: arriba), end: CGPoint(x: 0, y: abajo), options: [])
+        ctx.restoreGState()
+
+        // Esquina doblada: el triángulo que cae sobre la hoja, un poco más gris.
+        let cola = CGMutablePath()
+        cola.move(to: CGPoint(x: der - doblez, y: arriba))
+        cola.addLine(to: CGPoint(x: der - doblez, y: arriba + doblez))
+        cola.addLine(to: CGPoint(x: der, y: arriba + doblez))
+        cola.closeSubpath()
+        ctx.addPath(cola)
+        ctx.setFillColor(CGColor(colorSpace: espacio, components: [0xDD / 255.0, 0xDD / 255.0, 0xE2 / 255.0, 1])!)
+        ctx.fillPath()
+
+        ctx.setStrokeColor(tinta)
+        ctx.setLineWidth(14)
+        ctx.setLineJoin(.round)
+        ctx.addPath(hoja)
+        ctx.strokePath()
+        ctx.addPath(cola)
+        ctx.strokePath()
+
+        // Ojo de la marca (el de iconoApp, a 0,7) centrado en la parte baja de la hoja.
+        ctx.saveGState()
+        ctx.translateBy(x: 512, y: 590)
+        ctx.scaleBy(x: 0.7, y: 0.7)
+        ctx.translateBy(x: -512, y: -512)
+        let ojo = CGMutablePath()
+        ojo.move(to: CGPoint(x: 222, y: 512))
+        ojo.addQuadCurve(to: CGPoint(x: 802, y: 512), control: CGPoint(x: 512, y: 212))
+        ojo.addQuadCurve(to: CGPoint(x: 222, y: 512), control: CGPoint(x: 512, y: 812))
+        ojo.closeSubpath()
+        ctx.addPath(ojo)
+        ctx.setStrokeColor(tinta)
+        ctx.setLineWidth(44)
+        ctx.strokePath()
+        ctx.setFillColor(rojo)
+        ctx.fillEllipse(in: CGRect(x: 512 - 88, y: 512 - 88, width: 176, height: 176))
+        ctx.restoreGState()
+        return ctx.makeImage()
+    }
+
     /// Ojo de la barra de menús (#marca-barra): caja de 24 × 16 pt por `escala`, negro opaco sobre transparente.
     static func ojoBarra(escala: Int) -> CGImage? {
         guard escala > 0, let ctx = contexto(ancho: 24 * escala, alto: 16 * escala, escala: CGFloat(escala)) else { return nil }

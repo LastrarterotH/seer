@@ -97,7 +97,7 @@ enum Principal {
             sesion.guardarEditores = { for c in editores.carpetasAbiertas { editores.guardarAhora(c) } }
             modelo.alCambiarGrabando = { editores.alCambiarGrabando($0) }
             armarPapeleraDeFondos(editores: editores)
-            let delegado = DelegadoApp(sesion)
+            let delegado = DelegadoApp(sesion, editores: editores)
             modeloVivo = modelo
             panelVivo = panel
             iconoVivo = icono

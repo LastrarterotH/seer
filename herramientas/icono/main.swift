@@ -1,14 +1,17 @@
-// Escribe el iconset de la app (PNG) en la carpeta que se le pasa. build.sh lo convierte con iconutil.
+// Escribe el iconset de la app, o del documento .seer con --documento (PNG) en la carpeta que se le pasa. build.sh lo convierte con iconutil.
 // Se compila junto con Fuentes/Nucleo/DibujoMarca.swift y sin -parse-as-library.
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("uso: icono <carpeta .iconset>\n".utf8))
+let argumentos = Array(CommandLine.arguments.dropFirst())
+let documento = argumentos.contains("--documento")
+let rutas = argumentos.filter { $0 != "--documento" }
+guard rutas.count == 1 else {
+    FileHandle.standardError.write(Data("uso: icono <carpeta .iconset> [--documento]\n".utf8))
     exit(2)
 }
-let carpeta = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let carpeta = URL(fileURLWithPath: rutas[0], isDirectory: true)
 try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
 
 let tamanos: [(String, Int)] = [
@@ -19,7 +22,7 @@ let tamanos: [(String, Int)] = [
     ("icon_512x512", 512), ("icon_512x512@2x", 1024),
 ]
 for (nombre, lado) in tamanos {
-    guard let imagen = DibujoMarca.iconoApp(lado: lado),
+    guard let imagen = documento ? DibujoMarca.iconoDocumento(lado: lado) : DibujoMarca.iconoApp(lado: lado),
           let destino = CGImageDestinationCreateWithURL(carpeta.appendingPathComponent("\(nombre).png") as CFURL,
                                                         UTType.png.identifier as CFString, 1, nil)
     else { FileHandle.standardError.write(Data("no pude dibujar \(nombre)\n".utf8)); exit(1) }

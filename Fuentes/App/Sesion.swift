@@ -37,6 +37,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
 
     // Grabación en curso.
     private var carpeta: URL?
+    /// La carpeta que se graba ahora (nil si no se graba); la usa el delegado para no abrirla desde el Finder.
+    var carpetaGrabando: URL? { carpeta }
     private var fechaCarpeta = Date()
     private var bloqueo: BloqueoGrabacion?
     private var captura: Captura?
@@ -732,7 +734,25 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
 /// Delegado mínimo: cierra la grabación en curso antes de salir.
 final class DelegadoApp: NSObject, NSApplicationDelegate {
     let sesion: Sesion
-    init(_ s: Sesion) { sesion = s }
+    let editores: Editores
+    init(_ s: Sesion, editores: Editores) { sesion = s; self.editores = editores }
+
+    /// Doble clic en un `.seer` o arrastrarlo al ícono de Seer.
+    func application(_ app: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            for url in urls {
+                switch decidirApertura(url, grabando: sesion.carpetaGrabando, abiertas: editores.carpetasAbiertas) {
+                case .abrir:
+                    editores.abrir(url)
+                case .traerAlFrente(let abierta):
+                    editores.abrir(abierta)     // su ventana ya existe: viene al frente y activa la app
+                case .grabandose, .noEsProyecto:
+                    NSSound.beep()
+                }
+            }
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated { sesion.alSalir() }
     }

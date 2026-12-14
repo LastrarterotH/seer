@@ -32,6 +32,8 @@ swiftc -swift-version 5 -sdk "$sdk" -target arm64-apple-macosx15.2 \
 rm -rf .build/Seer.iconset
 ./.build/icono .build/Seer.iconset
 iconutil -c icns .build/Seer.iconset -o "$app/Contents/Resources/Seer.icns"
+./.build/icono .build/ProyectoSeer.iconset --documento
+iconutil -c icns .build/ProyectoSeer.iconset -o "$app/Contents/Resources/ProyectoSeer.icns"
 
 ditto Recursos/Musica "$app/Contents/Resources/Musica"
 
@@ -46,8 +48,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIconFile</key><string>Seer</string>
     <key>CFBundleIdentifier</key><string>local.grabadora-pantalla</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>CFBundleDevelopmentRegion</key><string>es</string>
     <key>LSMinimumSystemVersion</key><string>15.2</string>
     <key>LSUIElement</key><true/>
@@ -55,6 +57,25 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSCameraUsageDescription</key><string>Seer usa la cámara para grabarte junto a la pantalla.</string>
     <key>NSMicrophoneUsageDescription</key><string>Seer usa el micrófono para grabar tu voz.</string>
+    <key>UTExportedTypeDeclarations</key>
+    <array><dict>
+        <key>UTTypeIdentifier</key><string>local.grabadora-pantalla.proyecto</string>
+        <key>UTTypeDescription</key><string>Proyecto de Seer</string>
+        <key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
+        <key>UTTypeIconFile</key><string>ProyectoSeer</string>
+        <key>UTTypeTagSpecification</key><dict>
+            <key>public.filename-extension</key><array><string>seer</string></array>
+        </dict>
+    </dict></array>
+    <key>CFBundleDocumentTypes</key>
+    <array><dict>
+        <key>CFBundleTypeName</key><string>Proyecto de Seer</string>
+        <key>CFBundleTypeRole</key><string>Editor</string>
+        <key>LSHandlerRank</key><string>Owner</string>
+        <key>LSItemContentTypes</key><array><string>local.grabadora-pantalla.proyecto</string></array>
+        <key>LSTypeIsPackage</key><true/>
+        <key>CFBundleTypeIconFile</key><string>ProyectoSeer</string>
+    </dict></array>
 </dict>
 </plist>
 PLIST

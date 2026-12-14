@@ -16,7 +16,7 @@ private func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (r: Double, g: Double,
 func pruebasMarca() {
     prueba("la marca tiene nombre, versión y bundle id estable") {
         try igual(Marca.nombre, "Seer")
-        try igual(Marca.version, "1.0")
+        try igual(Marca.version, "1.1")
         try igual(Marca.bundleID, "local.grabadora-pantalla")
     }
 
@@ -48,5 +48,25 @@ func pruebasMarca() {
         let c = pixel(img, 24, 16)
         try esperar(c.a > 250 && c.r < 5 && c.g < 5 && c.b < 5, "centro no es negro opaco: \(c)")
         try cerca(pixel(img, 2, 2).a, 0, 1)
+    }
+
+    prueba("iconoDocumento: hoja vertical blanca, dibujo negro y detalle rojo") {
+        guard let img = DibujoMarca.iconoDocumento(lado: 256) else { throw Falla(description: "sin imagen") }
+        try igual(img.width, 256); try igual(img.height, 256)
+        try cerca(pixel(img, 2, 2).a, 0, 1)
+        try cerca(pixel(img, 20, 128).a, 0, 1)
+        var blancos = 0, tinta = 0, rojos = 0
+        for y in 0..<256 {
+            for x in 0..<256 {
+                let c = pixel(img, x, y)
+                guard c.a > 250 else { continue }
+                if c.r > 225 && c.g > 225 && c.b > 225 { blancos += 1 }
+                else if c.r < 70 && c.g < 70 && c.b < 70 { tinta += 1 }
+                else if c.r > 190 && c.g < 90 && c.b < 90 { rojos += 1 }
+            }
+        }
+        try esperar(blancos > 256 * 256 * 3 / 10, "poco blanco: \(blancos)")
+        try esperar(tinta > 256 * 256 * 2 / 100, "poca tinta: \(tinta)")
+        try esperar(rojos > 256 * 256 / 200, "poco rojo: \(rojos)")
     }
 }

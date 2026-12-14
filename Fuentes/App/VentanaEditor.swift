@@ -23,7 +23,7 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         NSApp.setActivationPolicy(.regular)
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
-        if let v = ventanas[carpeta.path] { v.alFrente(); return }
+        if let v = ventanas.values.first(where: { mismoArchivo($0.carpeta, carpeta) }) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
                               exportar: { [weak self] in self?.exportar(carpeta, $0) },
                               alCerrar: { [weak self] in
