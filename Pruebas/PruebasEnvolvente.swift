@@ -108,6 +108,61 @@ func pruebasEnvolvente() {
         let conTramo = Envolvente(tramos: [tramo(4, 6, 0)], ganancias: gs, mapa: .identidad(duracion: 10))
         try cercaGanancia(conTramo, 5, 0)
     }
+    prueba("Envolvente: el empalme baja a 0 y vuelve en 0,02 s") {
+        let e = Envolvente(tramos: [], ganancias: [], mapa: .identidad(duracion: 4), empalmes: [2])
+        try cerca(e.ganancia(en: 2.0), 0, 1e-6); try cerca(e.ganancia(en: 1.99), 0.5, 0.01); try cerca(e.ganancia(en: 2.01), 0.5, 0.01)
+        try cerca(e.ganancia(en: 1.97), 1, 1e-6); try cerca(e.ganancia(en: 2.03), 1, 1e-6)
+        try esperar(!e.neutra)
+        try esperar(!e.superaUno)
+    }
+    prueba("Envolvente: un empalme dentro de un pedazo cortado no lleva fundido") {
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1.5), Pedazo(inicio: 1.5, fin: 2.5, cortado: true),
+                                          Pedazo(inicio: 2.5, fin: 4)], duracion: 4)
+        let e = Envolvente(tramos: [], ganancias: [], mapa: mapa, empalmes: [2])
+        for i in 0...Int((mapa.duracionFinal / 0.005).rounded()) {
+            try igual(e.ganancia(en: Double(i) * 0.005), 1)
+        }
+        try esperar(e.neutra, "sin fundido que aplicar, el audio pasa tal cual")
+    }
+    prueba("Envolvente: en un pedazo acelerado el fundido dura 0,02 s del video final") {
+        // ×4 de 1 a 3: el empalme 2 de la grabación cae en 1,25 s del video final.
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1), Pedazo(inicio: 1, fin: 3, velocidad: 4),
+                                          Pedazo(inicio: 3, fin: 4)], duracion: 4)
+        let e = Envolvente(tramos: [], ganancias: [], mapa: mapa, empalmes: [2])
+        try cerca(e.ganancia(en: 1.25), 0, 1e-6); try cerca(e.ganancia(en: 1.24), 0.5, 0.01); try cerca(e.ganancia(en: 1.26), 0.5, 0.01)
+        try cerca(e.ganancia(en: 1.23), 1, 1e-6); try cerca(e.ganancia(en: 1.27), 1, 1e-6)
+    }
+    prueba("Envolvente: un empalme en el 0 del video final no lleva fundido") {
+        let e = Envolvente(tramos: [], ganancias: [], mapa: .identidad(duracion: 4), empalmes: [0])
+        try esperar(e.neutra); try igual(e.ganancia(en: 0), 1); try igual(e.ganancia(en: 0.01), 1)
+        // Con el comienzo cortado, el empalme del borde cae en el 0 del video final: antes no suena nada.
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1, cortado: true), Pedazo(inicio: 1, fin: 4)], duracion: 4)
+        let f = Envolvente(tramos: [], ganancias: [], mapa: mapa, empalmes: [1])
+        try esperar(f.neutra); try igual(f.ganancia(en: 0), 1)
+    }
+    prueba("Envolvente: el fundido del empalme multiplica los tramos y las ganancias") {
+        let e = Envolvente(tramos: [tramo(1, 3, 0.5)], ganancias: [ganancia(0, 4, 2)], mapa: .identidad(duracion: 4),
+                           empalmes: [2])
+        try cerca(e.ganancia(en: 1.5), 1, 1e-9)
+        try cerca(e.ganancia(en: 1.99), 0.5, 0.01)
+        try cerca(e.ganancia(en: 2), 0, 1e-9)
+    }
+    prueba("sin empalmes, las envolventes son las de antes, bit a bit") {
+        var audio = AudioProyecto()
+        audio.voz = [tramo(0.5, 1.5, 0.4), tramo(3, 4.5, 1.8)]
+        audio.apps = [tramo(1, 2.2, 0)]
+        audio.emparejarVolumen = true
+        audio.gananciasVoz = [ganancia(0, 2, 1.3), ganancia(2, 6, 0.7)]
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1.2), Pedazo(inicio: 1.2, fin: 2, cortado: true),
+                                          Pedazo(inicio: 2, fin: 4, velocidad: 2), Pedazo(inicio: 4, fin: 6)], duracion: 6)
+        let e = ComposicionEditada.envolventes(de: audio, mapa: mapa, empalmes: [])
+        let ts = (0...Int(mapa.duracionFinal * 1000)).map { Double($0) / 1000 }
+        try igual(ts.count, 4201)
+        // Las huellas son las que daba el código antes de los empalmes (7bbb4bd).
+        try igual(huellaBits(ts.map { e.voz.ganancia(en: $0) }), 18106114297753365780)
+        try igual(huellaBits(ts.map { e.apps.ganancia(en: $0) }), 1246076408246429809)
+        try esperar(e.voz.empalmes.isEmpty && e.apps.empalmes.isEmpty)
+    }
     prueba("envolvente: neutra y supera uno") {
         let m = MapaTiempo.identidad(duracion: 10)
         let vacia = Envolvente(tramos: [], ganancias: [], mapa: m)

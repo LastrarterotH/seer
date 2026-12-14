@@ -38,8 +38,9 @@ func zoomsAutomaticos(clics: [Clic], duracion: Double) -> [BloqueZoom] {
     return bloques
 }
 
-/// La pista del mouse que sigue el zoom; el Motor y el editor la arman con esto y no por su cuenta.
-func pistaDeZoom(_ e: Eventos) -> PistaMouse { suavizar(e.muestras, frecuencia: 1.0) }
+/// La pista del mouse que sigue el zoom; el Motor y el editor la arman con esto y no por su cuenta. Corta en seco en los
+/// empalmes de las pausas: el zoom no viaja entre dos lugares sin relación.
+func pistaDeZoom(_ e: Eventos) -> PistaMouse { suavizar(e.muestras, frecuencia: 1.0, empalmes: e.empalmes ?? []) }
 
 /// Decisión 6: la posición de la pista a mitad del bloque, normalizada al área y limitada a [0, 1]. Sin muestras o sin
 /// área, el centro.

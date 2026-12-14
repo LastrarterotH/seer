@@ -30,6 +30,55 @@ func pruebasPistas() {
         try esperar((0...480).allSatisfy { p.posicion(en: Double($0) / 240).x <= 100.0001 })
         try esperar(p.posicion(en: 1.0).x > 99.9)
     }
+    prueba("suavizar salta en el empalme sin deslizarse") {
+        // x = 0 de 0 a 2 s y x = 1000 de 2 a 4 s, cada 1/120 (y de 0 a 600)
+        let s = muestrasConEmpalme()
+        let p = suavizar(s, frecuencia: 1.0, empalmes: [2])
+        try cerca(p.posicion(en: 2.0).x, 1000, 0.5); try cerca(p.posicion(en: 2.05).x, 1000, 0.5)
+        try cerca(p.posicion(en: 2.0).y, 600, 0.5); try cerca(p.posicion(en: 2.05).y, 600, 0.5)
+        let sin = suavizar(s, frecuencia: 1.0)
+        try esperar(sin.posicion(en: 2.05).x < 900)      // sin empalme sí se desliza
+        try igual(p.posicion(en: 1.9), sin.posicion(en: 1.9))   // antes del empalme, lo mismo de siempre
+    }
+    prueba("suavizar: un empalme en 0 o antes de la primera muestra no cambia nada") {
+        let s = muestrasConEmpalme()
+        try igual(suavizar(s, frecuencia: 1.0, empalmes: [0]).muestras, suavizar(s, frecuencia: 1.0).muestras)
+        let tarde = Array(s.dropFirst(12))   // la primera muestra en 0,1 s
+        try igual(suavizar(tarde, frecuencia: 1.0, empalmes: [0, 0.05, 0.1]).muestras, suavizar(tarde, frecuencia: 1.0).muestras)
+    }
+    prueba("suavizar: el corte seco va en tiempo de grabación, aunque el empalme caiga en un pedazo cortado o acelerado") {
+        let s = muestrasConEmpalme()
+        let con = suavizar(s, frecuencia: 1.0, empalmes: [2]), sin = suavizar(s, frecuencia: 1.0)
+        // Cortado de 1,5 a 2,5: el primer instante tras el corte (1,5 s del video final) es 2,5 s de la grabación.
+        let cortado = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1.5), Pedazo(inicio: 1.5, fin: 2.5, cortado: true),
+                                             Pedazo(inicio: 2.5, fin: 4)], duracion: 4)
+        let tras = cortado.aGrabacion(1.5)
+        try cerca(con.posicion(en: tras).x, 1000, 0.5)
+        try esperar(sin.posicion(en: tras).x < 900, "sin empalme, tras el corte el cursor viene deslizándose")
+        // ×4 de 1 a 3: el empalme cae en 1,25 s del video final; un cuadro después (a 60 cps) ya está del otro lado.
+        let acelerado = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 1), Pedazo(inicio: 1, fin: 3, velocidad: 4),
+                                               Pedazo(inicio: 3, fin: 4)], duracion: 4)
+        let t = acelerado.aGrabacion(1.25 + 1.0 / 60)
+        try cerca(con.posicion(en: t).x, 1000, 0.5)
+        try esperar(sin.posicion(en: t).x < 900)
+    }
+    prueba("sin empalmes, el suavizado del cursor y del zoom da la pista de antes, bit a bit") {
+        // Un mouse que va en diagonal, se queda quieto y vuelve a moverse, cada 1/120 s durante 6 s.
+        var s: [MuestraMouse] = []
+        for i in 0...720 {
+            let t = Double(i) / 120
+            if t <= 1 { s.append(m(t, 100 + 600 * t, 200 + 300 * t)) }
+            else if t < 5 { s.append(m(t, 700, 500)) }
+            else { s.append(m(t, 700 + 600 * (t - 5) + 5, 500 - 200 * (t - 5))) }
+        }
+        func plano(_ p: PistaMouse) -> [Double] { p.muestras.flatMap { [$0.t, $0.x, $0.y] } }
+        var ev = Eventos(anchoPixeles: 3200, altoPixeles: 2000, escala: 2, duracion: 6, pantallaInicio: 1000, muestras: s, clics: [])
+        ev.empalmes = []
+        let cursor = suavizar(s, frecuencia: 5, empalmes: []), zoom = pistaDeZoom(ev)
+        // Las huellas son las que daba el código antes de los empalmes (7bbb4bd).
+        try igual(cursor.muestras.count, 1441); try igual(huellaBits(plano(cursor)), 14795126944100142144)
+        try igual(zoom.muestras.count, 1441); try igual(huellaBits(plano(zoom)), 13235639761196653571)
+    }
     prueba("frecuencia según suavizado") {
         try cerca(frecuenciaCursor(suavizado: 0), 14, 1e-9)
         try cerca(frecuenciaCursor(suavizado: 1), 3, 1e-9)

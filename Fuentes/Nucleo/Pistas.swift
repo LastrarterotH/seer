@@ -35,13 +35,18 @@ struct PistaMouse {
 
 /// Resorte críticamente amortiguado que persigue la pista cruda. Cada paso usa la solución
 /// exacta (forma cerrada) con el objetivo fijo durante el paso, así nunca se pasa del objetivo.
-func suavizar(_ muestras: [MuestraMouse], frecuencia: Double, paso: Double = 1.0 / 240) -> PistaMouse {
+/// `empalmes` (segundos de la grabación, los de `Eventos.empalmes`) son cortes secos: en el primer paso con t >= un empalme
+/// la posición toma la de la pista cruda en ese instante y la velocidad vuelve a 0, en los dos ejes; así el cursor no se
+/// desliza entre los dos lados de una pausa. Los que no pasan de la primera muestra no cambian nada.
+func suavizar(_ muestras: [MuestraMouse], frecuencia: Double, paso: Double = 1.0 / 240, empalmes: [Double] = []) -> PistaMouse {
     guard let primera = muestras.first, let ultima = muestras.last else { return PistaMouse(muestras: []) }
     let cruda = PistaMouse(muestras: muestras)
     let w = 2 * Double.pi * frecuencia
     let decaimiento = exp(-w * paso)
     var x = primera.x, y = primera.y, vx = 0.0, vy = 0.0
     let pasos = max(0, Int(((ultima.t - primera.t) / paso).rounded(.down)))
+    let cortes = empalmes.filter { $0 > primera.t }.sorted()
+    var siguienteCorte = 0
     var salida: [MuestraMouse] = []
     salida.reserveCapacity(pasos + 1)
     func avanzar(_ pos: inout Double, _ vel: inout Double, objetivo: Double) {
@@ -52,8 +57,12 @@ func suavizar(_ muestras: [MuestraMouse], frecuencia: Double, paso: Double = 1.0
     }
     for i in 0...pasos {
         let t = primera.t + Double(i) * paso
-        salida.append(MuestraMouse(t: t, x: x, y: y, forma: cruda.forma(en: t)))
         let objetivo = cruda.posicion(en: t)
+        if siguienteCorte < cortes.count, t >= cortes[siguienteCorte] {
+            x = objetivo.x; y = objetivo.y; vx = 0; vy = 0
+            while siguienteCorte < cortes.count, cortes[siguienteCorte] <= t { siguienteCorte += 1 }
+        }
+        salida.append(MuestraMouse(t: t, x: x, y: y, forma: cruda.forma(en: t)))
         avanzar(&x, &vx, objetivo: objetivo.x)
         avanzar(&y, &vy, objetivo: objetivo.y)
     }

@@ -87,6 +87,19 @@ func pruebasMotor() {
         try esperar(!parecido(colorEn(completa, x: 194, y: 116), azul))
         try esperar(!parecido(colorEn(mitad, x: 194, y: 116), azul), "el cursor no cayó en el centro con la imagen a la mitad")
     }
+    prueba("motor: el cursor salta en el empalme sin deslizarse") {
+        let cur = EstiloCursor(nombre: "mac", tamano: 10, suavizado: 0.3, ocultarQuieto: false, pulsoClic: true)
+        let quieto = try motor(proyecto(cursor: cur), eventos(muestras: [MuestraMouse(t: 0, x: 1200, y: 500, forma: .flecha)]))
+        var e = eventos(muestras: muestrasConEmpalme(desde: CGPoint(x: 400, y: 500), hasta: CGPoint(x: 1200, y: 500)))
+        let sinEmpalme = try motor(proyecto(cursor: cur), e)
+        e.empalmes = [2]
+        let conEmpalme = try motor(proyecto(cursor: cur), e)
+        let referencia = quieto.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil)
+        try esperar(diferenciaMaxima(conEmpalme.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil), referencia) <= 1,
+                    "con el empalme el cursor no está ya del otro lado")
+        try esperar(diferenciaMaxima(sinEmpalme.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil), referencia) > 1,
+                    "sin el empalme el cursor ya llegó: la prueba no mide nada")
+    }
     prueba("motor: cursor ilustrado") {
         let e = eventos(muestras: [MuestraMouse(t: 0, x: 800, y: 500, forma: .flecha)])
         func cuadro(_ nombre: String, _ variante: String = "") throws -> CIImage {

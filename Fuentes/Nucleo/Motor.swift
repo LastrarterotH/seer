@@ -123,7 +123,8 @@ final class Motor {
 
         // Pistas.
         let mousePropio = estilo.cursor.volverAlInicio ? conVueltaAlInicio(eventos.muestras, mapa: mapa) : eventos.muestras
-        let suave = suavizar(mousePropio, frecuencia: frecuenciaCursor(suavizado: estilo.cursor.suavizado))
+        let suave = suavizar(mousePropio, frecuencia: frecuenciaCursor(suavizado: estilo.cursor.suavizado),
+                             empalmes: eventos.empalmes ?? [])
         if estilo.cursor.volverAlInicio, let ultima = mousePropio.last {
             pistaCursor = asentarAlFinal(suave, destino: CGPoint(x: ultima.x, y: ultima.y), mapa: mapa)
         } else {

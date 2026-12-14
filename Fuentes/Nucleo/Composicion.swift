@@ -226,9 +226,11 @@ struct MezclaCompartida {
     let memoriaMusica: MemoriaBajadaMusica?
     /// La curva de la música (decisión 24: encenderla, apagarla, su volumen y su receta cambian en vivo); nil sin música.
     let musica: FuenteEnvolvente?
+    /// Los empalmes de la grabación, los de su composición: cada envolvente nueva los lleva.
+    let empalmes: [Double]
 
     func actualizar(_ audio: AudioProyecto, mapa: MapaTiempo) {
-        let e = ComposicionEditada.envolventes(de: audio, mapa: mapa)
+        let e = ComposicionEditada.envolventes(de: audio, mapa: mapa, empalmes: empalmes)
         voz.fijar(e.voz)
         apps.fijar(e.apps)
         let f = factoresLimpiarVoz(encendido: audio.limpiarVoz, cuanto: audio.limpiarVozCuanto)
@@ -264,6 +266,8 @@ final class ComposicionEditada {
     let mezclaAudio: AVMutableAudioMix?
     /// Una por pista de composición de audio, en el orden de la mezcla.
     let pistasDeMezcla: [PistaDeMezcla]
+    /// Los empalmes de la grabación (`eventos.empalmes`, [] sin pausas): las envolventes de Voz y Apps los llevan.
+    let empalmes: [Double]
     let pistaPantalla: CMPersistentTrackID?    // solo con video
     let pistaCamara: CMPersistentTrackID?
     let piezasDeAudio: [Pieza]                  // las que suenan en el video final (con alguna parte en la mezcla)
@@ -348,10 +352,13 @@ final class ComposicionEditada {
             entro = musica
         }
         let memoria = entro.map { MemoriaBajadaMusica(pista: $0) }
+        let empalmes = eventos.empalmes ?? []
         self.composicion = composicion
         self.pistasDeMezcla = deMezcla
+        self.empalmes = empalmes
         var sinTapMusica = false
-        self.mezclaAudio = Self.mezcla(de: composicion, pistas: deMezcla, audio: proyecto.audio, mapa: mapa, memoria: memoria,
+        self.mezclaAudio = Self.mezcla(de: composicion, pistas: deMezcla, audio: proyecto.audio, mapa: mapa,
+                                       empalmes: empalmes, memoria: memoria,
                                        crearTapMusica: crearTapMusica, sinTapMusica: &sinTapMusica)
         if sinTapMusica { avisos.append(.tecnico(textoExportadoSinMusica("no se pudo mezclar la música"))) }
         self.pistaMusica = entro
@@ -370,31 +377,34 @@ final class ComposicionEditada {
     /// pruebas, que la usan como ayuda para armar mezclas con otros ajustes.
     func mezcla(para audio: AudioProyecto, mapa: MapaTiempo) -> AVMutableAudioMix? {
         var sinTapMusica = false
-        return Self.mezcla(de: composicion, pistas: pistasDeMezcla, audio: audio, mapa: mapa, memoria: memoriaMusica,
-                           crearTapMusica: crearTapMusica, sinTapMusica: &sinTapMusica)
+        return Self.mezcla(de: composicion, pistas: pistasDeMezcla, audio: audio, mapa: mapa, empalmes: empalmes,
+                           memoria: memoriaMusica, crearTapMusica: crearTapMusica, sinTapMusica: &sinTapMusica)
     }
 
     /// Como `mezcla(para:mapa:)`, pero los taps leen su envolvente de una fuente por carril que `MezclaCompartida.actualizar`
     /// cambia sin reemplazar la mezcla. La vista previa la usa para que un arrastre de volumen suene (AVPlayer rearma el
     /// audio con cada `audioMix` nuevo). nil sin pistas.
     func mezclaCompartida(para audio: AudioProyecto, mapa: MapaTiempo) -> MezclaCompartida? {
-        let e = Self.envolventes(de: audio, mapa: mapa)
+        let e = Self.envolventes(de: audio, mapa: mapa, empalmes: empalmes)
         let voz = FuenteEnvolvente(e.voz), apps = FuenteEnvolvente(e.apps)
         let f = factoresLimpiarVoz(encendido: audio.limpiarVoz, cuanto: audio.limpiarVozCuanto)
         let par = ParFactores(original: f.original, limpia: f.limpia)
         let musica = memoriaMusica.map { FuenteEnvolvente($0.envolvente(audio, mapa: mapa)) }
         var sinTapMusica = false
-        guard let mezcla = Self.mezcla(de: composicion, pistas: pistasDeMezcla, audio: audio, mapa: mapa,
+        guard let mezcla = Self.mezcla(de: composicion, pistas: pistasDeMezcla, audio: audio, mapa: mapa, empalmes: empalmes,
                                        memoria: memoriaMusica, crearTapMusica: crearTapMusica, sinTapMusica: &sinTapMusica,
                                        fuentes: (voz, apps, par, musica)) else { return nil }
         return MezclaCompartida(mezcla: mezcla, voz: voz, apps: apps, par: par, pistaMusica: pistaMusica,
-                                memoriaMusica: memoriaMusica, musica: musica)
+                                memoriaMusica: memoriaMusica, musica: musica, empalmes: empalmes)
     }
 
-    /// Las envolventes de los dos carriles (voz: `audio.voz` y, si `emparejarVolumen`, `gananciasVoz`; apps: `audio.apps`).
-    static func envolventes(de audio: AudioProyecto, mapa: MapaTiempo) -> (voz: Envolvente, apps: Envolvente) {
-        (Envolvente(tramos: audio.voz, ganancias: audio.emparejarVolumen ? audio.gananciasVoz : [], mapa: mapa),
-         Envolvente(tramos: audio.apps, ganancias: [], mapa: mapa))
+    /// Las envolventes de los dos carriles (voz: `audio.voz` y, si `emparejarVolumen`, `gananciasVoz`; apps: `audio.apps`),
+    /// las dos con el fundido de los `empalmes` (segundos de la grabación): la pausa cortó el micrófono y el audio de las apps.
+    static func envolventes(de audio: AudioProyecto, mapa: MapaTiempo,
+                            empalmes: [Double] = []) -> (voz: Envolvente, apps: Envolvente) {
+        (Envolvente(tramos: audio.voz, ganancias: audio.emparejarVolumen ? audio.gananciasVoz : [], mapa: mapa,
+                    empalmes: empalmes),
+         Envolvente(tramos: audio.apps, ganancias: [], mapa: mapa, empalmes: empalmes))
     }
 
     /// Las pistas de la voz limpia de `archivo` (el original): las mismas inserciones y `pistaPorVelocidad` que el original,
@@ -458,12 +468,12 @@ final class ComposicionEditada {
     /// (`crearTapMusica` da nil), la pista va con `setVolume` 0 y `sinTapMusica` queda en true: sin su curva, la música
     /// sonaría a volumen pleno encima de la voz, aun apagada.
     private static func mezcla(de composicion: AVMutableComposition, pistas: [PistaDeMezcla], audio: AudioProyecto,
-                               mapa: MapaTiempo, memoria: MemoriaBajadaMusica?, crearTapMusica: CrearTapMusica,
-                               sinTapMusica: inout Bool,
+                               mapa: MapaTiempo, empalmes: [Double], memoria: MemoriaBajadaMusica?,
+                               crearTapMusica: CrearTapMusica, sinTapMusica: inout Bool,
                                fuentes: (voz: FuenteEnvolvente, apps: FuenteEnvolvente, par: ParFactores,
                                          musica: FuenteEnvolvente?)? = nil) -> AVMutableAudioMix? {
         guard !pistas.isEmpty else { return nil }
-        let (voz, apps) = envolventes(de: audio, mapa: mapa)
+        let (voz, apps) = envolventes(de: audio, mapa: mapa, empalmes: empalmes)
         let curvaMusica = fuentes == nil && pistas.contains(where: \.esMusica)
             ? memoria?.envolvente(audio, mapa: mapa) ?? MemoriaBajadaMusica.muda : nil
         let conLimpia = Set(pistas.filter(\.limpia).map(\.archivo))

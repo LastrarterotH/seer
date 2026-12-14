@@ -28,6 +28,22 @@ func cerca(_ obtenido: Double, _ esperado: Double, _ tolerancia: Double, linea: 
     }
 }
 
+/// Una huella de los bits de cada valor (FNV-1a sobre palabras de 64 bits): dos listas con la misma huella son iguales bit
+/// a bit. Sirve para comparar con lo que daba una versión anterior del código.
+func huellaBits(_ valores: [Double]) -> UInt64 {
+    var h: UInt64 = 0xcbf29ce484222325
+    for v in valores { h = (h ^ v.bitPattern) &* 0x100000001b3 }
+    return h
+}
+
+/// El mouse en `desde` de 0 a 2 s y en `hasta` de 2 a 4 s, cada 1/120 s: los dos lados de una pausa reanudada en 2 s.
+func muestrasConEmpalme(desde a: CGPoint = .zero, hasta b: CGPoint = CGPoint(x: 1000, y: 600)) -> [MuestraMouse] {
+    (0...480).map { i in
+        let t = Double(i) / 120
+        return MuestraMouse(t: t, x: t < 2 ? a.x : b.x, y: t < 2 ? a.y : b.y, forma: .flecha)
+    }
+}
+
 func cercaRect(_ a: CGRect, _ b: CGRect, _ tol: Double = 1e-4, linea: Int = #line) throws {
     let ok = abs(a.minX - b.minX) <= tol && abs(a.minY - b.minY) <= tol
         && abs(a.width - b.width) <= tol && abs(a.height - b.height) <= tol

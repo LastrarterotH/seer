@@ -17,6 +17,15 @@ private func fijo(_ i: Double, _ f: Double, _ x: Double, _ y: Double) -> BloqueZ
 }
 
 func pruebasZoom() {
+    prueba("pistaDeZoom usa los empalmes de los eventos") {
+        var ev = Eventos(anchoPixeles: 1600, altoPixeles: 1000, escala: 1, duracion: 4, pantallaInicio: 0,
+                         muestras: muestrasConEmpalme(), clics: [])
+        try esperar(pistaDeZoom(ev).posicion(en: 2.05).x < 900)      // sin empalmes, el zoom viaja
+        ev.empalmes = [2]
+        let p = pistaDeZoom(ev)
+        try cerca(p.posicion(en: 2.0).x, 1000, 0.5); try cerca(p.posicion(en: 2.05).x, 1000, 0.5)
+        try cerca(p.posicion(en: 2.05).y, 600, 0.5)
+    }
     prueba("zoom automático: sin clics no hay zoom") { try igual(zoomsAutomaticos(clics: [], duracion: 60), []) }
     prueba("zoom automático: un clic") { try igual(bloques([10]), [b(9.4, 12.0)]) }
     prueba("zoom automático: clics seguidos se agrupan") { try igual(bloques([10, 12, 14.5]), [b(9.4, 16.5)]) }

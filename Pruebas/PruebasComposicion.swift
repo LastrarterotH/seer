@@ -488,6 +488,36 @@ func pruebasComposicion() {
         let maximo = pico(fuerte, desde: 1.2, hasta: 1.8)
         try esperar(maximo <= 0.9, "máximo \(maximo)")
     }
+    /// Una composición de 2 s con micrófono de tono y un empalme en 1 s.
+    func conEmpalme(_ nombre: String) throws -> ComposicionEditada {
+        let c = try carpetaComposicion(nombre, duracion: 2, micDesde: 0)
+        var e = try Eventos.cargar(c.appendingPathComponent("eventos.json"))
+        e.empalmes = [1.0]
+        try e.guardar(c.appendingPathComponent("eventos.json"))
+        return try componer(c, contenido: [ped(0, 2)], conVideo: false)
+    }
+    prueba("la mezcla lleva el fundido del empalme") {
+        let comp = try conEmpalme("empalme")
+        try igual(comp.empalmes, [1.0])
+        let m = try leerMezcla(comp)
+        try esperar(pico(m, desde: 0.999, hasta: 1.001) < 0.05, "en el empalme \(pico(m, desde: 0.999, hasta: 1.001))")
+        try esperar(pico(m, desde: 0.5, hasta: 0.6) > 0.3, "lejos del empalme \(pico(m, desde: 0.5, hasta: 0.6))")
+    }
+    prueba("la mezcla compartida lleva el fundido del empalme y actualizar lo conserva") {
+        let comp = try conEmpalme("empalme-compartida")
+        let mapa = MapaTiempo.identidad(duracion: 2)
+        guard let mc = comp.mezclaCompartida(para: AudioProyecto(), mapa: mapa) else { throw Falla(description: "sin mezcla compartida") }
+        try igual(mc.empalmes, [1.0])
+        try cerca(mc.voz.actual.ganancia(en: 1), 0, 1e-9); try cerca(mc.apps.actual.ganancia(en: 1), 0, 1e-9)
+        var audio = AudioProyecto()
+        audio.voz = [TramoAudio(inicio: 0, fin: 0.3, volumen: 0.5)]
+        mc.actualizar(audio, mapa: mapa)
+        try cerca(mc.voz.actual.ganancia(en: 1), 0, 1e-9); try cerca(mc.apps.actual.ganancia(en: 1), 0, 1e-9)
+        try cerca(mc.voz.actual.ganancia(en: 0.1), 0.5, 1e-9)
+        let m = try leerMezcla(comp, mezcla: mc.mezcla)
+        try esperar(pico(m, desde: 0.999, hasta: 1.001) < 0.05, "en el empalme \(pico(m, desde: 0.999, hasta: 1.001))")
+        try esperar(pico(m, desde: 0.5, hasta: 0.6) > 0.3, "lejos del empalme \(pico(m, desde: 0.5, hasta: 0.6))")
+    }
     prueba("composición: la mezcla compartida toma el cambio a mitad de la lectura") {
         let c = try carpetaComposicion("compartida-lectura", duracion: 8, micDesde: 0, canales: 1)
         let comp = try componer(c, contenido: [ped(0, 8)], conVideo: false)

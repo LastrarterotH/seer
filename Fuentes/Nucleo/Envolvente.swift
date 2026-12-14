@@ -13,6 +13,8 @@ struct Envolvente: Equatable {
     static let rampa = 0.12
     /// El paso de una ganancia de Emparejar a la siguiente, centrado en el borde.
     static let rampaGanancia = 0.5
+    /// Lo que tarda el audio en bajar a 0 antes de un empalme y en volver después: una V lineal, en segundos del video final.
+    static let fundidoEmpalme = 0.02
 
     /// Ordenados por inicio, con los bordes pasados al video final (`MapaTiempo.aFinal`). Los que quedan de largo
     /// menor que 1e-6 (dentro de un corte) no entran.
@@ -23,6 +25,9 @@ struct Envolvente: Equatable {
     /// Una curva por puntos (la ganancia de la música, `curvaMusica`), en segundos del video final: lineal entre puntos y
     /// constante fuera de ellos. nil en las envolventes de Voz y Apps.
     let curva: [PuntoCurva]?
+    /// Los empalmes de las pausas (`Eventos.empalmes`) pasados al video final, ordenados. Los que caen en un pedazo cortado
+    /// no se oyen y no entran, ni los que caen en el 0 del video final: antes de ellos no suena nada con qué chocar.
+    let empalmes: [Double]
 
     /// Solo la curva: sin tramos ni ganancias.
     init(curva: [PuntoCurva]) {
@@ -30,9 +35,12 @@ struct Envolvente: Equatable {
         ganancias = []
         superaUno = false
         self.curva = curva
+        empalmes = []
     }
 
-    init(tramos: [TramoAudio], ganancias: [GananciaVoz], mapa: MapaTiempo) {
+    /// `empalmes`, en segundos de la grabación: en cada uno el audio pasa por 0 con una V de `fundidoEmpalme` a cada lado,
+    /// así el pegado de una pausa no suena a chasquido.
+    init(tramos: [TramoAudio], ganancias: [GananciaVoz], mapa: MapaTiempo, empalmes: [Double] = []) {
         func enFinal(_ inicio: Double, _ fin: Double, _ valor: Double) -> TramoFinal? {
             let a = mapa.aFinal(inicio), b = mapa.aFinal(fin)
             return b - a >= 1e-6 ? TramoFinal(inicio: a, fin: b, valor: valor) : nil
@@ -41,14 +49,17 @@ struct Envolvente: Equatable {
         self.ganancias = ganancias.compactMap { enFinal($0.inicio, $0.fin, $0.ganancia) }.sorted { $0.inicio < $1.inicio }
         superaUno = self.tramos.contains { $0.valor > 1 } || self.ganancias.contains { $0.valor > 1 }
         curva = nil
+        self.empalmes = empalmes.filter { !mapa.estaCortado($0) }.map { mapa.aFinal($0) }.filter { $0 > 0 }.sorted()
     }
 
-    /// Sin tramos ni ganancias: el audio pasa tal cual.
-    var neutra: Bool { tramos.isEmpty && ganancias.isEmpty && curva == nil }
+    /// Sin tramos, ganancias ni empalmes: el audio pasa tal cual.
+    var neutra: Bool { tramos.isEmpty && ganancias.isEmpty && curva == nil && empalmes.isEmpty }
 
-    /// El factor en `tf` (segundos del video final): la curva de los tramos por la de las ganancias (y por la de puntos, si la hay).
+    /// El factor en `tf` (segundos del video final): la curva de los tramos por la de las ganancias, por la V de los
+    /// empalmes si los hay (y por la de puntos, si la hay).
     func ganancia(en tf: Double) -> Double {
-        let base = curvaTramos(tf) * curvaGanancias(tf)
+        var base = curvaTramos(tf) * curvaGanancias(tf)
+        if !empalmes.isEmpty { base *= curvaEmpalmes(tf) }
         guard let curva else { return base }
         return base * Self.valor(de: curva, en: tf)
     }
@@ -75,6 +86,20 @@ struct Envolvente: Equatable {
             if lista[medio].inicio <= tf { bajo = medio + 1 } else { alto = medio }
         }
         return bajo > 0 ? bajo - 1 : nil
+    }
+
+    /// La V de los empalmes: 0 en cada uno y lineal hasta 1 a `fundidoEmpalme` de él; manda el más cercano, así dos empalmes
+    /// juntos no se pisan. Sin reservar memoria: corre por muestra en el hilo de audio.
+    private func curvaEmpalmes(_ tf: Double) -> Double {
+        var bajo = 0, alto = empalmes.count   // el primero con empalme >= tf
+        while bajo < alto {
+            let medio = (bajo + alto) / 2
+            if empalmes[medio] < tf { bajo = medio + 1 } else { alto = medio }
+        }
+        var distancia = Double.infinity
+        if bajo < empalmes.count { distancia = empalmes[bajo] - tf }
+        if bajo > 0 { distancia = min(distancia, tf - empalmes[bajo - 1]) }
+        return min(1, distancia / Self.fundidoEmpalme)
     }
 
     /// Dentro de un tramo, su valor. Entre dos tramos a menos de dos rampas, una recta de uno al otro (sin volver a 1);
