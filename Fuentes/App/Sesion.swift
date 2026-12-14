@@ -756,11 +756,10 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                 if abreEditor, let final { modelo.acciones.abrirEditor(final.carpeta) }
             }
             // Decisión 5: solo cuando se abre el editor (la grabación terminó bien y la app no está saliendo). El panel
-            // va en su propio turno: la exportación sigue y una salida pendiente se contesta sin esperarlo.
+            // se abre en un turno posterior del bucle (`preguntarDondeGuardar`): la exportación sigue y una salida
+            // pendiente se contesta sin esperarlo.
             if abreEditor, modelo.preferencias.preguntarAlGuardar, let grabacion {
-                DispatchQueue.main.async { [self] in
-                    MainActor.assumeIsolated { preguntarDondeGuardar(grabacion, alTerminar: terminar) }
-                }
+                preguntarDondeGuardar(grabacion, alTerminar: terminar)
             } else {
                 terminar(grabacion, false)
             }
@@ -805,8 +804,10 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     /// mueve el paquete; en otro disco eso copia un video quizás grande, así que va fuera del hilo principal y el editor
     /// se abre al terminar. Si no se puede, el paquete queda donde se grabó y la tarjeta lo dice. Cancelar lo deja donde
     /// se grabó, como antes. `alTerminar` recibe la grabación con su ubicación final y si no se pudo guardar donde se pidió.
+    /// El panel se abre en un turno del bucle (`enUnTurnoDelBucle`), no dentro del `Task` que paró: mientras está abierto
+    /// sigue corriendo la cola principal (el avance de la exportación, el guardado, el cierre del panel en el delegado).
     private func preguntarDondeGuardar(_ g: Grabacion, alTerminar: @escaping (Grabacion, Bool) -> Void) {
-        cerrarPanelAntes { [self] in
+        cerrarPanelAntes { [self] in enUnTurnoDelBucle { [self] in
             let paquete = g.carpeta
             let porDefecto = Grabaciones.raiz
             let propuesta = Exportados.carpetaPropuesta(ultima: modelo.preferencias.carpetaUltimoProyecto, porDefecto: porDefecto) {
@@ -853,7 +854,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                     }
                 }
             }
-        }
+        } }
     }
 
     private func terminarDeGuardar(_ g: Grabacion, en destino: URL, _ r: Result<URL, ErrorMover>,
@@ -960,10 +961,9 @@ private final class DelegadoGuardarProyecto: NSObject, NSOpenSavePanelDelegate {
         guard okFlag, let panel = sender as? NSSavePanel, let carpeta = panel.directoryURL else { return filename }
         guard mismoArchivo(Grabaciones.conExtension(carpeta.appendingPathComponent(filename)), paquete) else { return filename }
         quedaDondeEsta = true
-        // Sin nombre el panel no guarda y sigue abierto; se cierra en el turno siguiente, ya fuera de este aviso.
-        DispatchQueue.main.async { [weak panel] in
-            MainActor.assumeIsolated { if let panel, panel.isVisible { panel.cancel(nil) } }
-        }
+        // Sin nombre el panel no guarda y sigue abierto; se cierra en el turno siguiente del bucle, ya fuera de este aviso.
+        // Con `.modalPanel`: el panel todavía está en su bucle modal.
+        enUnTurnoDelBucle([.modalPanel, .default]) { [weak panel] in if let panel, panel.isVisible { panel.cancel(nil) } }
         return nil
     }
 }

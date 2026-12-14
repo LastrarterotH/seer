@@ -14,6 +14,19 @@ extension ModeloApp {
     }
 }
 
+/// Corre `trabajo` en el hilo principal desde un turno del bucle (`RunLoop`), nunca desde un bloque de la cola principal.
+/// Un `runModal()` dentro de un bloque de `DispatchQueue.main` o de un `Task` del hilo principal (que va por esa misma
+/// cola) la deja tomada mientras el panel está abierto: la cola es serial y no vuelve a vaciarse hasta que el bloque
+/// termina. Así se congelan el avance de una exportación, el guardado diferido y los `Task` del hilo principal, y un
+/// `DispatchQueue.main.async` programado desde el panel no corre hasta cerrarlo. Abierto desde el bucle, el modal sí
+/// deja correr la cola: `.modalPanel` es uno de los modos comunes, donde el bucle la atiende. `modos`: `.default` para
+/// abrir un panel (espera a que termine un menú o un arrastre); con `.modalPanel`, también con un panel abierto.
+@MainActor
+func enUnTurnoDelBucle(_ modos: [RunLoop.Mode] = [.default], _ trabajo: @escaping @MainActor () -> Void) {
+    RunLoop.main.perform(inModes: modos) { MainActor.assumeIsolated { trabajo() } }
+    CFRunLoopWakeUp(CFRunLoopGetMain())
+}
+
 /// Exportar y mandar a la Papelera. El avance y el resultado van a las tarjetas del panel y a
 /// `modelo.exportacion`; solo la Papelera abre un cuadro. Todo en el hilo principal.
 @MainActor
@@ -80,9 +93,12 @@ final class Exportaciones {
             panel.beginSheetModal(for: ventana, completionHandler: elegido)
         } else {
             // Sin ventana propia (la app puede estar en segundo plano, solo con el ícono de la barra): al frente, o el
-            // panel quedaría detrás de la app que se esté usando.
-            NSApp.activate(ignoringOtherApps: true)
-            elegido(panel.runModal())
+            // panel quedaría detrás de la app que se esté usando. En su propio turno del bucle: quien llama puede venir
+            // de la cola principal (el final de la animación del panel de la barra) y el modal la dejaría tomada.
+            enUnTurnoDelBucle {
+                NSApp.activate(ignoringOtherApps: true)
+                elegido(panel.runModal())
+            }
         }
     }
 
