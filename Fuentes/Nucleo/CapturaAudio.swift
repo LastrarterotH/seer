@@ -25,7 +25,14 @@ struct RegistroPista {
     private var primerPTS: Double?
     private var fin: Double?
 
-    mutating func buffer(pts: Double, duracion: Double, hz: Double, canales: Int) {
+    /// Con `reloj`, un buffer que toca una pausa no se anota (ni su formato) y los demás van en tiempo corrido: el
+    /// registro de la grabación no dice nada de lo que pasó en la pausa.
+    mutating func buffer(pts: Double, duracion: Double, hz: Double, canales: Int, reloj: RelojPausa? = nil) {
+        var pts = pts
+        if let reloj {
+            guard let c = reloj.corrido(pts, duracion: duracion) else { return }
+            pts = c
+        }
         let formato = "\(Int(hz.rounded())) Hz, \(canales) \(canales == 1 ? "canal" : "canales")"
         if !formatos.contains(formato) { formatos.append(formato) }
         let primero = primerPTS ?? pts
@@ -48,7 +55,7 @@ struct RegistroPista {
 
 /// Escribe audio AAC en un .mov. Recibe buffers desde la cola de audio y `terminar` se llama desde otra,
 /// así que todo el estado se protege con `candado`. El archivo se crea con el primer buffer: sin buffers no hay archivo.
-/// Con `reloj`, un buffer que toca una pausa no se guarda y los de después van con su tiempo corrido.
+/// Con `reloj`, las muestras de una pausa no se guardan y las de después van con su tiempo corrido.
 final class EscritorDeAudio {
     private let url: URL
     private let bitrate: Int
@@ -87,8 +94,17 @@ final class EscritorDeAudio {
     /// Devuelve el motivo solo la primera vez que el escritor pasa a fallado.
     private func agregarConCandado(_ original: CMSampleBuffer) -> String? {
         guard !terminado, fallo == nil, CMSampleBufferIsValid(original), CMSampleBufferDataIsReady(original),
-              CMSampleBufferGetNumSamples(original) > 0 else { return nil }
-        guard CMSampleBufferGetPresentationTimeStamp(original).isValid, let b = corrido(original) else { return nil }
+              CMSampleBufferGetNumSamples(original) > 0, CMSampleBufferGetPresentationTimeStamp(original).isValid
+        else { return nil }
+        for b in corridos(original) {
+            guard fallo == nil else { break }
+            if let motivo = escribir(b) { return motivo }
+        }
+        return nil
+    }
+
+    /// Escribe un buffer ya corrido, con el candado tomado. Devuelve el motivo solo la primera vez que el escritor falla.
+    private func escribir(_ b: CMSampleBuffer) -> String? {
         let pts = CMSampleBufferGetPresentationTimeStamp(b)
         if escritor == nil, let motivo = abrir(con: b, pts: pts, conTasaDeBits: true) { return marcarFallo(motivo) }
         guard let e = escritor, let i = entrada else { return nil }
@@ -102,13 +118,34 @@ final class EscritorDeAudio {
         return nil
     }
 
-    /// El buffer con su tiempo corrido, o nil si toca una pausa (o si no se pudo copiar).
-    private func corrido(_ b: CMSampleBuffer) -> CMSampleBuffer? {
-        guard let reloj else { return b }
-        let t = CMSampleBufferGetPresentationTimeStamp(b).seconds
+    /// Lo que se escribe de `b`, con su tiempo corrido: el buffer entero si no toca ninguna pausa, nada si cae dentro de
+    /// una y, si cruza un borde, solo sus muestras de fuera, recortadas. AVAssetWriter pega el AAC sin respetar los
+    /// huecos de PTS: descartar entero el buffer del borde adelantaría todo lo de después del empalme.
+    private func corridos(_ b: CMSampleBuffer) -> [CMSampleBuffer] {
+        guard let reloj else { return [b] }
+        let pts = CMSampleBufferGetPresentationTimeStamp(b)
+        let t = pts.seconds
         let d = CMSampleBufferGetDuration(b)
-        guard let c = reloj.corrido(t, duracion: d.isValid ? d.seconds : 0) else { return nil }
-        return c == t ? b : conTiempoCorrido(b, desfase: t - c)
+        let duracion = d.isValid ? d.seconds : 0
+        if let c = reloj.corrido(t, duracion: duracion) {
+            if c == t { return [b] }
+            return conTiempoCorrido(b, desfase: t - c).map { [$0] } ?? []
+        }
+        guard let formato = CMSampleBufferGetFormatDescription(b),
+              let hz = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee.mSampleRate, hz > 0 else { return [] }
+        let n = CMSampleBufferGetNumSamples(b)
+        let escala = pts.timescale > 0 ? pts.timescale : 1_000_000_000
+        // Cada tramo de fuera pasa por la regla de `corrido`; sus muestras son las que caen enteras en él (la milésima
+        // de muestra de margen absorbe el redondeo de los tiempos).
+        return reloj.fuera(t, duracion: duracion).compactMap { tramo in
+            guard let c = reloj.corrido(tramo.inicio, duracion: tramo.fin - tramo.inicio) else { return nil }
+            let desde = max(0, Int(((tramo.inicio - t) * hz - 1e-3).rounded(.up)))
+            let hasta = min(n, Int(((tramo.fin - t) * hz + 1e-3).rounded(.down)))
+            guard hasta > desde else { return nil }
+            let inicio = CMTimeAdd(pts, CMTime(seconds: Double(desde) / hz, preferredTimescale: escala))
+            return recortarAudio(b, desde: desde, hasta: hasta,
+                                 pts: CMTimeSubtract(inicio, CMTime(seconds: tramo.inicio - c, preferredTimescale: escala)))
+        }
     }
 
     /// Crea el archivo con el formato del buffer. Devuelve el motivo si no se pudo. `primerPTS` y `alPrimerBuffer` solo la primera vez.

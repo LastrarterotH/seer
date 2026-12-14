@@ -16,6 +16,27 @@ func aTiempoRelativo(_ c: [Clic], inicio: Double) -> [Clic] {
     }
 }
 
+/// Los marcos del área grabada con el reloj de pausa. Uno de fuera de las pausas pasa con su tiempo corrido. De los de
+/// una pausa no se escribe ninguno mientras dura: se guarda en memoria solo el último y, cuando la pausa ya se cerró,
+/// sale una vez en su empalme (el área sigue valiendo después). Si se para en pausa, nunca sale.
+struct MarcosEnPausa {
+    /// El último marco de cada pausa todavía sin escribir, por empalme.
+    private var pendientes: [Double: CGRect] = [:]
+
+    /// `marcos` en orden de tiempo. Los de las pausas recién cerradas van primero: en un empate de tiempo vale el último.
+    mutating func pasar(_ marcos: [MarcoEnTiempo], reloj: RelojPausa) -> [MarcoEnTiempo] {
+        var fuera: [MarcoEnTiempo] = []
+        for m in marcos {
+            if let c = reloj.corrido(m.t) { fuera.append(MarcoEnTiempo(t: c, marco: m.marco)) }
+            else { pendientes[reloj.limitado(m.t)] = m.marco }
+        }
+        let cerradas = Set(reloj.empalmes)
+        let listos = pendientes.filter { cerradas.contains($0.key) }.sorted { $0.key < $1.key }
+        for (e, _) in listos { pendientes[e] = nil }
+        return listos.map { MarcoEnTiempo(t: $0.key, marco: $0.value) } + fuera
+    }
+}
+
 /// Registra posición (120 Hz), forma del cursor, clics y desplazamientos, en coordenadas globales de macOS
 /// (sin convertir) y con tiempos del reloj del sistema (`CACurrentMediaTime`), el mismo de los cuadros de
 /// ScreenCaptureKit y de la cámara. Cada 0,5 s vuelca lo nuevo al diario; la conversión al área grabada
@@ -27,8 +48,8 @@ func aTiempoRelativo(_ c: [Clic], inicio: Double) -> [Clic] {
 /// monitores globales de eventos entregan en el hilo principal. Los arreglos pendientes y `forma` solo se
 /// tocan con `candado` tomado; el diario tiene su propio candado.
 ///
-/// Con `reloj`, lo que cae en una pausa no llega al diario y lo de después va con su tiempo corrido. Los marcos del
-/// área no se descartan (siguen valiendo después de la pausa): uno de la pausa queda en su empalme.
+/// Con `reloj`, lo que cae en una pausa no llega al diario y lo de después va con su tiempo corrido. De los marcos
+/// del área de una pausa solo se escribe el último, en su empalme y cuando ya se reanudó (ver `MarcosEnPausa`).
 final class RegistroMouse {
     private let marcoInicial: CGRect
     private let seguirMarco: (() -> CGRect?)?
@@ -46,6 +67,7 @@ final class RegistroMouse {
     private var monitores: [Any] = []
     private let cola = DispatchQueue(label: "grabadora.mouse", qos: .utility)
     private var lecturas = 0                        // solo en `cola`
+    private var marcosEnPausa = MarcosEnPausa()     // solo en `cola`
 
     private struct Huella: Equatable { var hx, hy, ancho, alto: Double }
     private let huellaFlecha, huellaMano, huellaTexto: Huella
@@ -149,7 +171,7 @@ final class RegistroMouse {
         guard let diario else { return }
         if let reloj {
             m = reloj.correr(m, tiempo: \.t); c = reloj.correr(c, tiempo: \.t); d = reloj.correr(d, tiempo: \.t)
-            f = f.map { var x = $0; x.t = reloj.limitado(x.t); return x }
+            f = marcosEnPausa.pasar(f, reloj: reloj)
         }
         if !f.isEmpty { diario.anotar(.marcos(f)) }
         if !m.isEmpty { diario.anotar(.muestras(m)) }

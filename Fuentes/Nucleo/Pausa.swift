@@ -53,6 +53,26 @@ final class RelojPausa: @unchecked Sendable {
         return Self.corridoSinPausa(dentro?.inicio ?? t, p)
     }
 
+    /// Los tramos de `[t, t + duracion]` que quedan fuera de las pausas, en orden y en el reloj del sistema. Lo que la
+    /// regla de `corrido` deja pasar entero es un solo tramo; un buffer que cruza un borde de pausa da sus partes de
+    /// fuera (dos si la pausa es más corta que el buffer).
+    func fuera(_ t: Double, duracion: Double) -> [(inicio: Double, fin: Double)] {
+        let p = copia()
+        let fin = t + duracion
+        if Self.corrido(t, duracion: duracion, p) != nil { return [(t, fin)] }
+        var tramos: [(inicio: Double, fin: Double)] = []
+        var desde = t
+        for x in p {
+            let b = x.fin ?? .infinity
+            guard b > desde, x.inicio < fin else { continue }
+            if x.inicio > desde { tramos.append((desde, x.inicio)) }
+            desde = b
+            if desde >= fin { break }
+        }
+        if desde < fin { tramos.append((desde, fin)) }
+        return tramos
+    }
+
     /// Descarta los elementos cuyo tiempo cae en una pausa y corre el tiempo de los demás.
     func correr<T>(_ items: [T], tiempo: WritableKeyPath<T, Double>) -> [T] {
         let p = copia()
@@ -129,4 +149,46 @@ func conTiempoCorrido(_ buffer: CMSampleBuffer, desfase: Double) -> CMSampleBuff
     guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: buffer, sampleTimingEntryCount: cuenta,
                                                 sampleTimingArray: &tiempos, sampleBufferOut: &copia) == noErr else { return nil }
     return copia
+}
+
+/// Un buffer de audio PCM con solo las muestras `desde..<hasta` (copiadas) y PTS `pts`. Sirve para audio entrelazado
+/// y no entrelazado (un AudioBuffer por canal, como lo entrega ScreenCaptureKit). Nil si no es PCM o el rango no cabe.
+func recortarAudio(_ b: CMSampleBuffer, desde: Int, hasta: Int, pts: CMTime) -> CMSampleBuffer? {
+    guard let formato = CMSampleBufferGetFormatDescription(b),
+          let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee,
+          asbd.mFormatID == kAudioFormatLinearPCM, asbd.mFramesPerPacket == 1, asbd.mBytesPerFrame > 0,
+          0 <= desde, desde < hasta, hasta <= CMSampleBufferGetNumSamples(b) else { return nil }
+    var tamano = 0
+    guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+        b, bufferListSizeNeededOut: &tamano, bufferListOut: nil, bufferListSize: 0, blockBufferAllocator: nil,
+        blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: nil) == noErr, tamano > 0 else { return nil }
+    let memoria = UnsafeMutableRawPointer.allocate(byteCount: tamano, alignment: 16)
+    defer { memoria.deallocate() }
+    let lista = memoria.bindMemory(to: AudioBufferList.self, capacity: 1)
+    var bloque: CMBlockBuffer?
+    guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+        b, bufferListSizeNeededOut: nil, bufferListOut: lista, bufferListSize: tamano, blockBufferAllocator: nil,
+        blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: &bloque) == noErr else { return nil }
+    return withExtendedLifetime(bloque) { () -> CMSampleBuffer? in
+        let porCuadro = Int(asbd.mBytesPerFrame)       // por AudioBuffer: todos los canales si es entrelazado, uno si no
+        let entrada = UnsafeMutableAudioBufferListPointer(lista)
+        let salida = AudioBufferList.allocate(maximumBuffers: entrada.count)
+        defer { free(salida.unsafeMutablePointer) }
+        for k in 0..<entrada.count {
+            let a = entrada[k]
+            guard let datos = a.mData, Int(a.mDataByteSize) >= hasta * porCuadro else { return nil }
+            salida[k] = AudioBuffer(mNumberChannels: a.mNumberChannels, mDataByteSize: UInt32((hasta - desde) * porCuadro),
+                                    mData: datos.advanced(by: desde * porCuadro))
+        }
+        var nuevo: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateWithPacketDescriptions(
+                allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+                formatDescription: formato, sampleCount: hasta - desde, presentationTimeStamp: pts, packetDescriptions: nil,
+                sampleBufferOut: &nuevo) == noErr, let nuevo,
+              // Copia los datos en un bloque propio del buffer nuevo.
+              CMSampleBufferSetDataBufferFromAudioBufferList(nuevo, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+                                                             flags: 0, bufferList: salida.unsafePointer) == noErr
+        else { return nil }
+        return nuevo
+    }
 }

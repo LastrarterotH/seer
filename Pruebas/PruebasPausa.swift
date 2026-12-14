@@ -43,6 +43,80 @@ private func ptsEnReloj(_ url: URL, _ e: EscritorDeVideo) throws -> [Double] {
     return try ptsLeidos(url).map { $0 + inicio }
 }
 
+/// Un buffer PCM float32 estéreo (L = R) de `cuadros` a 48 kHz desde `pts`, entrelazado o no. `valor(τ)` da la muestra
+/// en el instante τ del reloj del sistema.
+private func bufferAudio(cuadros: Int, pts: Double, entrelazado: Bool = true, valor: (Double) -> Float) -> CMSampleBuffer {
+    let hz = 48000.0
+    var asbd = AudioStreamBasicDescription(
+        mSampleRate: hz, mFormatID: kAudioFormatLinearPCM,
+        mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | (entrelazado ? 0 : kAudioFormatFlagIsNonInterleaved),
+        mBytesPerPacket: entrelazado ? 8 : 4, mFramesPerPacket: 1, mBytesPerFrame: entrelazado ? 8 : 4,
+        mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+    var formato: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
+                                   magicCookie: nil, extensions: nil, formatDescriptionOut: &formato)
+    let v = (0..<cuadros).map { valor(pts + Double($0) / hz) }
+    let datos = entrelazado ? v.flatMap { [$0, $0] } : v + v
+    let bytes = datos.count * 4
+    var bloque: CMBlockBuffer?
+    CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
+                                       customBlockSource: nil, offsetToData: 0, dataLength: bytes, flags: 0, blockBufferOut: &bloque)
+    datos.withUnsafeBytes { _ = CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: bloque!, offsetIntoDestination: 0, dataLength: bytes) }
+    var buffer: CMSampleBuffer?
+    CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        allocator: nil, dataBuffer: bloque!, formatDescription: formato!, sampleCount: cuadros,
+        presentationTimeStamp: CMTime(seconds: pts, preferredTimescale: 48000), packetDescriptions: nil, sampleBufferOut: &buffer)
+    return buffer!
+}
+
+/// Los canales de un buffer PCM float32 (uno por AudioBuffer si no es entrelazado; uno solo, entrelazado, si lo es).
+private func canalesDe(_ b: CMSampleBuffer) -> [[Float]] {
+    var tamano = 0
+    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(b, bufferListSizeNeededOut: &tamano, bufferListOut: nil, bufferListSize: 0,
+                                                            blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: nil)
+    let memoria = UnsafeMutableRawPointer.allocate(byteCount: tamano, alignment: 16)
+    defer { memoria.deallocate() }
+    let lista = memoria.bindMemory(to: AudioBufferList.self, capacity: 1)
+    var bloque: CMBlockBuffer?
+    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(b, bufferListSizeNeededOut: nil, bufferListOut: lista, bufferListSize: tamano,
+                                                            blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: &bloque)
+    return withExtendedLifetime(bloque) {
+        UnsafeMutableAudioBufferListPointer(lista).map { a in
+            Array(UnsafeBufferPointer(start: a.mData?.assumingMemoryBound(to: Float.self), count: Int(a.mDataByteSize) / 4))
+        }
+    }
+}
+
+/// Graba con un `EscritorDeAudio` con reloj 200 buffers de 1024 cuadros desde 1000 con tres pausas que empiezan y
+/// terminan a mitad de un buffer. Dentro de las pausas suena un tono fuerte de 1 kHz; fuera hay silencio, salvo un
+/// tono de 440 Hz de 80 ms que empieza justo al reanudar. Cada pausa se aplica antes del buffer en que cae (como llegan
+/// de ScreenCaptureKit, después de su instante). Devuelve el archivo y los empalmes.
+private func grabarConTresPausas(entrelazado: Bool) throws -> (url: URL, empalmes: [Double], escritor: EscritorDeAudio) {
+    let L = 1024.0 / 48000
+    func en(_ buffers: Int, _ cuadros: Int) -> Double { 1000 + (Double(buffers) * 1024 + Double(cuadros)) / 48000 }
+    let pausas = [(en(20, 512), en(40, 256)), (en(70, 700), en(95, 400)), (en(120, 333), en(150, 800))]
+    let valor: (Double) -> Float = { tau in
+        if pausas.contains(where: { tau >= $0.0 && tau < $0.1 }) { return Float(0.8 * sin(2 * Double.pi * 1000 * tau)) }
+        if let p = pausas.first(where: { tau >= $0.1 && tau < $0.1 + 0.08 }) { return Float(0.8 * sin(2 * Double.pi * 440 * (tau - p.1))) }
+        return 0
+    }
+    let url = try carpetaNueva("pausa-audio-recorte-\(entrelazado)").appendingPathComponent("microfono.mov")
+    let r = RelojPausa()
+    let e = EscritorDeAudio(url: url, bitrate: 128_000, reloj: r)
+    var eventos = pausas.flatMap { [($0.0, true), ($0.1, false)] }
+    for k in 0..<200 {
+        let t = 1000 + Double(k) * L
+        while let ev = eventos.first, ev.0 < t + L {
+            if ev.1 { _ = r.pausar(en: ev.0) } else { _ = r.reanudar(en: ev.0) }
+            eventos.removeFirst()
+        }
+        e.agregar(bufferAudio(cuadros: 1024, pts: t, entrelazado: entrelazado, valor: valor))
+        Thread.sleep(forTimeInterval: 0.002)
+    }
+    try esperarAsyncPrueba { try await e.terminar() }
+    return (url, r.empalmes, e)
+}
+
 func pruebasPausa() {
     prueba("RelojPausa: una pausa de 10 a 14") {
         let r = RelojPausa(); _ = r.pausar(en: 10); try igual(r.reanudar(en: 14), 10)
@@ -222,5 +296,108 @@ func pruebasPausa() {
         try igual(e.estado.primerPTS, 999)
         try igual(recibido, 999)
         try esperarAsyncPrueba { try await e.terminar(fin: 999.5) }
+    }
+
+    prueba("recortarAudio deja exactamente las muestras del rango, entrelazado o no") {
+        for entrelazado in [true, false] {
+            let b = bufferAudio(cuadros: 10, pts: 5, entrelazado: entrelazado) { Float(($0 - 5) * 48000) }
+            guard let r = recortarAudio(b, desde: 3, hasta: 7, pts: CMTime(value: 123, timescale: 48000)) else {
+                throw Falla(description: "no recortó (entrelazado: \(entrelazado))")
+            }
+            try igual(CMSampleBufferGetNumSamples(r), 4)
+            try igual(CMSampleBufferGetPresentationTimeStamp(r), CMTime(value: 123, timescale: 48000))
+            try cerca(CMSampleBufferGetDuration(r).seconds, 4.0 / 48000, 1e-9)
+            let canales = canalesDe(r)
+            if entrelazado { try igual(canales, [[3, 3, 4, 4, 5, 5, 6, 6]]) } else { try igual(canales, [[3, 4, 5, 6], [3, 4, 5, 6]]) }
+        }
+        try esperar(recortarAudio(bufferAudio(cuadros: 10, pts: 5) { _ in 0 }, desde: 4, hasta: 11, pts: .zero) == nil)
+    }
+
+    prueba("RelojPausa.fuera da los tramos de un buffer que quedan fuera de las pausas") {
+        let r = RelojPausa(); _ = r.pausar(en: 10); _ = r.reanudar(en: 14)
+        func tramos(_ t: Double, _ d: Double) -> [[Double]] { r.fuera(t, duracion: d).map { [$0.inicio, $0.fin] } }
+        try igual(tramos(8, 1), [[8, 9]])
+        try igual(tramos(9.5, 1), [[9.5, 10]])
+        try igual(tramos(13.5, 1), [[14, 14.5]])
+        try igual(tramos(11, 1), [])
+        try igual(tramos(9.5, 5), [[9.5, 10], [14, 14.5]])     // una pausa más corta que el buffer
+        try igual(tramos(9.98, 0.02), [[9.98, 10]])
+        let abierta = RelojPausa(); _ = abierta.pausar(en: 10)
+        try igual(abierta.fuera(9.5, duracion: 1).map { [$0.inicio, $0.fin] }, [[9.5, 10]])
+    }
+
+    prueba("audio con pausas a mitad de buffer: el tono tras cada empalme empieza en su tiempo corrido y no se acumula") {
+        // Antes se descartaba entero el buffer que cruzaba cada borde y AVAssetWriter cerraba ese hueco al codificar:
+        // lo de después del empalme se adelantaba unos 20 ms por pausa. La tolerancia de 2 ms cubre la detección
+        // por umbral (0,05 de un seno de 0,8 a 440 Hz se pasa en menos de 0,1 ms) y el redondeo a una muestra en
+        // cada corte; el cebado del AAC lo descuenta el lector (sin pausas el tono cae en su muestra exacta).
+        for entrelazado in [true, false] {
+            let g = try grabarConTresPausas(entrelazado: entrelazado)
+            try igual(g.escritor.descartados, 0)
+            try igual(g.empalmes.count, 3)
+            guard let dur = try duracionAudio(g.url) else { throw Falla(description: "sin pista de audio") }
+            let pausado: Int = (20 * 1024 - 256) + (25 * 1024 - 300) + (30 * 1024 + 467)     // en cuadros
+            let esperada = Double(200 * 1024 - pausado) / 48000
+            try cerca(dur, esperada, 0.003)
+            let m = try muestrasMono(g.url, desde: 0, hasta: dur)
+            var errores: [Double] = []
+            for e in g.empalmes {
+                let esperado = e - 1000
+                let desde = Int((esperado - 0.015) * 48000)
+                guard let k = (desde..<min(m.count, desde + 2400)).first(where: { abs(m[$0]) > 0.05 }) else {
+                    throw Falla(description: "sin tono tras el empalme \(esperado)")
+                }
+                errores.append(Double(k) / 48000 - esperado)
+                // Justo antes del empalme hay silencio: ninguna muestra de la pausa (el tono de 1 kHz) se escribió.
+                let antes = m[max(0, desde)..<Int((esperado - 0.002) * 48000)].map { abs($0) }.max() ?? 0
+                try esperar(antes < 0.05, "sonido antes del empalme \(esperado): \(antes) (entrelazado: \(entrelazado))")
+            }
+            try esperar(errores.allSatisfy { abs($0) <= 0.002 }, "el tono no cae en el empalme: \(errores) (entrelazado: \(entrelazado))")
+            try esperar(abs(errores[2] - errores[0]) <= 0.001, "el desfase se acumula: \(errores)")
+            // En ningún lado del archivo suena el tono de 1 kHz de las pausas.
+            try esperar(m.indices.allSatisfy { k in abs(m[k]) <= 0.05 || g.empalmes.contains { e in
+                let x = Double(k) / 48000 - (e - 1000); return x >= -0.003 && x < 0.085 } },
+                        "hay sonido fuera de los tonos tras los empalmes (entrelazado: \(entrelazado))")
+        }
+    }
+
+    prueba("RegistroPista con reloj no cuenta la pausa, no anota su formato y da los huecos en tiempo corrido") {
+        let L = 1024.0 / 48000
+        let r = RelojPausa()
+        let a = 1000 + 50.5 * L, b = 1000 + 100.5 * L
+        var reg = RegistroPista()
+        for k in 0..<150 where !(120..<126).contains(k) {      // un hueco de verdad de 6 buffers después de la pausa
+            let t = 1000 + Double(k) * L
+            if t + L > a, !r.enPausa, r.empalmes.isEmpty { _ = r.pausar(en: a) }
+            if t + L > b, r.enPausa { _ = r.reanudar(en: b) }
+            let enPausa = (51...99).contains(k)                  // en la pausa llega otro formato
+            reg.buffer(pts: t, duracion: L, hz: enPausa ? 24000 : 48000, canales: enPausa ? 1 : 2, reloj: r)
+        }
+        try igual(reg.buffers, 150 - 51 - 6)                    // ni los de la pausa ni los dos que la cruzan
+        try igual(reg.formatos, ["48000 Hz, 2 canales"])
+        try igual(reg.huecos.count, 1)
+        try cerca(reg.huecos[0].segundo, 120 * L - (b - a), 1e-9)
+        try cerca(reg.huecos[0].duracion, 6 * L, 1e-9)
+    }
+
+    prueba("marcos en pausa: ninguno llega al diario durante la pausa; solo el último, en el empalme al reanudar") {
+        let r = RelojPausa()
+        var f = MarcosEnPausa()
+        func marco(_ t: Double, _ x: Double) -> MarcoEnTiempo { MarcoEnTiempo(t: t, marco: CGRect(x: x, y: 0, width: 100, height: 80)) }
+        try igual(f.pasar([marco(5, 1)], reloj: r), [marco(5, 1)])
+        _ = r.pausar(en: 10)
+        try igual(f.pasar([marco(11, 2), marco(12, 3)], reloj: r), [])
+        try igual(f.pasar([marco(13, 4)], reloj: r), [])
+        try igual(f.pasar([], reloj: r), [])
+        _ = r.reanudar(en: 14)
+        try igual(f.pasar([marco(15, 5)], reloj: r), [marco(10, 4), marco(11, 5)])
+        try igual(f.pasar([], reloj: r), [])                    // el de la pausa se escribe una sola vez
+        // Pausa, reanudar y otra pausa antes de volcar: el de la primera sale en su empalme y el de la segunda espera.
+        _ = r.pausar(en: 20); let m1 = marco(21, 6)
+        _ = r.reanudar(en: 22); _ = r.pausar(en: 23)
+        try igual(f.pasar([m1, marco(24, 7)], reloj: r), [marco(16, 6)])      // 20 − 4 de la primera pausa
+        // Si se para en pausa, el último marco de la pausa nunca se escribe.
+        try igual(f.pasar([marco(25, 8)], reloj: r), [])
+        try igual(f.pasar([], reloj: r), [])
     }
 }

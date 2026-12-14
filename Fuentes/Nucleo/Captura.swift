@@ -196,8 +196,10 @@ private final class SalidaAudio: NSObject, SCStreamOutput, SCStreamDelegate {
     private let alPico: ((Double, Double) -> Void)?
     /// Solo la usa la cola de audio, donde llegan todos los buffers del micrófono.
     private var agrupador = AgrupadorDePicos()
-    init(apps: EscritorDeAudio?, microfono: EscritorDeAudio?, alPico: ((Double, Double) -> Void)? = nil) {
-        self.apps = apps; self._microfono = microfono; self.alPico = alPico
+    /// Lo que se anota de cada pista no cuenta la pausa y va en tiempo corrido: el registro de la grabación no la delata.
+    private let reloj: RelojPausa?
+    init(apps: EscritorDeAudio?, microfono: EscritorDeAudio?, reloj: RelojPausa? = nil, alPico: ((Double, Double) -> Void)? = nil) {
+        self.apps = apps; self._microfono = microfono; self.reloj = reloj; self.alPico = alPico
     }
 
     /// Deja de entregar buffers del micrófono y devuelve el escritor que los recibía. Un buffer que ya iba hacia él
@@ -243,7 +245,7 @@ private final class SalidaAudio: NSObject, SCStreamOutput, SCStreamDelegate {
         candado.lock(); defer { candado.unlock() }
         registros[pista, default: RegistroPista()].buffer(
             pts: pts.seconds, duracion: duracion.isValid ? duracion.seconds : 0,
-            hz: asbd.mSampleRate, canales: Int(asbd.mChannelsPerFrame))
+            hz: asbd.mSampleRate, canales: Int(asbd.mChannelsPerFrame), reloj: reloj)
     }
 
     private func medir(_ b: CMSampleBuffer) {
@@ -855,7 +857,7 @@ final class Captura {
             let fallos = cajaFallos
             eMic?.alFallar = { motivo in fallos.anotar("microfono.mov: \(motivo)") }
             let caja = cajaPico
-            let salida = SalidaAudio(apps: eApps, microfono: eMic) { t, pico in
+            let salida = SalidaAudio(apps: eApps, microfono: eMic, reloj: reloj) { t, pico in
                 DispatchQueue.main.async { caja.destino?(t, pico) }
             }
             let flujo = SCStream(filter: filtro, configuration: config, delegate: salida)
