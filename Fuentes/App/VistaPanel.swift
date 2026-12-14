@@ -1080,7 +1080,8 @@ enum MenuGrabacion {
         let acciones = modelo.acciones
         let sinExportar = modelo.motivoSinExportar().map { texto($0) }
         let sinPapelera = modelo.motivoSinPapelera(carpeta).map { texto($0) }
-        menu.addItem(Item(etiqueta(.exportar), activo: sinExportar == nil, motivo: sinExportar) { acciones.exportar(carpeta) })
+        // Con "…": abre el panel de guardar (el botón de la tarjeta, que hace lo mismo, va sin él para caber).
+        menu.addItem(Item(etiqueta(.exportar) + "…", activo: sinExportar == nil, motivo: sinExportar) { acciones.exportar(carpeta) })
         menu.addItem(Item("Mostrar en el Finder") { acciones.mostrarEnFinder(carpeta) })
         menu.addItem(Item("Mandar a la Papelera…", activo: sinPapelera == nil, motivo: sinPapelera) { acciones.mandarALaPapelera(carpeta) })
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
