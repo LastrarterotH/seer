@@ -129,4 +129,36 @@ func pruebasUbicacion() {
         try igual(grabacionConocida(q, entre: [gp, gq])?.bytes, 7)
         try esperar(grabacionConocida(c.appendingPathComponent("NoExiste.seer"), entre: [gp, gq]) == nil)
     }
+    prueba("tras renombrar, la tarjeta y videosExportados apuntan a la ruta nueva") {
+        let vieja = URL(fileURLWithPath: "/tmp/seer-ren/Clase.seer"), nueva = URL(fileURLWithPath: "/tmp/seer-ren/Clase 2.seer")
+        let otra = URL(fileURLWithPath: "/tmp/seer-ren/Otra.seer")
+        let g = Grabacion(carpeta: vieja, fecha: Date(), duracion: 3, bytes: 1)
+        var cola = ColaTarjetas()
+        cola.mostrar(.lista(ResumenGrabacion(grabacion: g)), carpeta: vieja, panelAbierto: true)
+        cola.mostrar(.noGuardada(detalle: ""), carpeta: otra, panelAbierto: true)
+        let video = URL(fileURLWithPath: "/tmp/seer-ren/Clase.mp4"), video2 = URL(fileURLWithPath: "/tmp/seer-ren/Otra.mp4")
+        var videos = [vieja.path: video, otra.path: video2]
+        paqueteMovido(de: vieja, a: nueva, tarjetas: &cola, videosExportados: &videos)
+        try igual(cola.tarjetas.first?.carpeta, nueva)
+        guard case .lista(let r)? = cola.tarjetas.first?.tipo else { throw Falla(description: "la tarjeta cambió de tipo") }
+        try igual(r.grabacion.carpeta, nueva)
+        try igual(cola.tarjetas.last?.carpeta, otra)
+        try igual(videos[nueva.path], video)
+        try esperar(videos[vieja.path] == nil, "la ruta vieja no debía quedar")
+        try igual(videos[otra.path], video2)
+    }
+    prueba("una tarjeta sigue a su paquete renombrado en el Finder") {
+        let c = try carpetaNueva("ubic-tarjeta")
+        let p = try crearPaquete(c, "Clase.seer")
+        var cola = ColaTarjetas()
+        cola.mostrar(.lista(ResumenGrabacion(grabacion: Grabacion(carpeta: p, fecha: Date(), duracion: 3, bytes: 1))),
+                     carpeta: p, panelAbierto: true)
+        try esperar(cola.visible?.carpetaActual.map { mismaRuta($0, p) } == true, "sin mover debía dar su ruta")
+        let q = c.appendingPathComponent("Clase renombrada.seer")
+        try fm.moveItem(at: p, to: q)
+        try esperar(cola.visible?.carpetaActual.map { mismaRuta($0, q) } == true, "debía seguir al paquete: \(String(describing: cola.visible?.carpetaActual))")
+        // Sin paquete en disco (una tarjeta sin bookmark) queda la ruta que tenía.
+        cola.mostrar(.noGuardada(detalle: ""), carpeta: URL(fileURLWithPath: "/tmp/no-existe-seer.seer"), panelAbierto: true)
+        try igual(cola.visible?.carpetaActual?.path, "/tmp/no-existe-seer.seer")
+    }
 }

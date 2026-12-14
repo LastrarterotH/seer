@@ -149,6 +149,8 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
     /// Dónde está hoy el paquete: el usuario puede renombrarlo o moverlo con el editor abierto.
     let ubicacion: UbicacionPaquete
     var carpeta: URL { ubicacion.url }
+    /// La última ruta del paquete que la app conoce; `refrescarTitulo` le avisa cuando cambia.
+    private var rutaConocida: URL
     private let app: ModeloApp
     private var grabacion: Grabacion?
     private let carga = CargaEditor()
@@ -164,6 +166,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
     init(carpeta: URL, app: ModeloApp, grabacion: Grabacion?, exportar: @escaping (VentanaEditor, Salida) -> Void,
          alCerrar: @escaping (VentanaEditor) -> Void) {
         ubicacion = UbicacionPaquete(carpeta)
+        rutaConocida = carpeta
         self.app = app
         self.grabacion = grabacion
         exportarDe = exportar
@@ -311,8 +314,14 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
     }
 
     /// El nombre del título sigue al del paquete (renombrado en el Finder o desde la barra) y el de la ventana también.
+    /// Si el paquete cambió de ruta, la app lo sabe: sus tarjetas, su "Mostrar en el Finder" y la lista lo siguen.
     func refrescarTitulo() {
-        let nombre = ubicacion.nombre
+        let ruta = ubicacion.url
+        if ruta.path != rutaConocida.path {
+            app.paqueteMovido(de: rutaConocida, a: ruta)
+            rutaConocida = ruta
+        }
+        let nombre = ruta.deletingPathExtension().lastPathComponent
         guard carga.titulo.nombre != nombre else { return }
         carga.titulo.nombre = nombre
         ventana?.title = "\(nombre) \(carga.titulo.detalle)"

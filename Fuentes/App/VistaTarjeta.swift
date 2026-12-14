@@ -5,7 +5,13 @@ import AppKit
 /// Las acciones que cierran el asunto de la tarjeta (mostrar, abrir, elegir ventana) la quitan.
 @MainActor
 extension ModeloApp {
-    func ejecutar(_ a: AccionTarjeta, en t: Tarjeta) {
+    func ejecutar(_ a: AccionTarjeta, en tarjeta: Tarjeta) {
+        // El paquete pudo renombrarse o moverse en el Finder con la tarjeta a la vista: se sigue antes de usar su ruta.
+        var t = tarjeta
+        if let vieja = t.carpeta, let actual = t.carpetaActual, actual.path != vieja.path {
+            paqueteMovido(de: vieja, a: actual)
+            t.carpeta = actual
+        }
         switch a {
         case .exportar:
             if let c = t.carpeta { acciones.exportar(c) }              // la tarjeta de exportando la reemplaza

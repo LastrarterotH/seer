@@ -47,6 +47,8 @@ final class VentanaGrabaciones: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) { PoliticaApp.revisar() }
+    /// Al volver a la ventana se relee la carpeta: un paquete renombrado o movido en el Finder no deja una fila vieja.
+    func windowDidBecomeKey(_ notification: Notification) { modelo.refrescarGrabaciones() }
 }
 
 /// El contenido: el rótulo, la lista que se desplaza y la barra fija de abajo.

@@ -188,6 +188,18 @@ struct Tarjeta: Equatable, Identifiable {
     var carpeta: URL?
     var tipo: TipoTarjeta
     var sinVer = false
+    /// Bookmark de la carpeta al mostrarse: el paquete se puede renombrar o mover en el Finder con la tarjeta a la vista.
+    var marcador: Data? = nil
+
+    /// Dónde está hoy la carpeta de la tarjeta (sigue al paquete renombrado o movido); la ruta que tenía si no se
+    /// encuentra. nil sin carpeta. Lee disco.
+    var carpetaActual: URL? {
+        guard let carpeta, let marcador else { return carpeta }
+        var obsoleto = false
+        guard let ahora = try? URL(resolvingBookmarkData: marcador, options: [.withoutUI, .withoutMounting],
+                                   relativeTo: nil, bookmarkDataIsStale: &obsoleto) else { return carpeta }
+        return mismoArchivo(ahora, carpeta) ? carpeta : ahora
+    }
 }
 
 /// Las tarjetas pendientes del panel; la última es la visible.
@@ -213,8 +225,23 @@ struct ColaTarjetas: Equatable {
         if let c = carpeta { tarjetas.removeAll { $0.carpeta?.path == c.path } }
         let id = siguienteId
         siguienteId += 1
-        tarjetas.append(Tarjeta(id: id, carpeta: carpeta, tipo: t, sinVer: !panelAbierto))
+        tarjetas.append(Tarjeta(id: id, carpeta: carpeta, tipo: t, sinVer: !panelAbierto,
+                                marcador: carpeta.flatMap { try? $0.bookmarkData(options: []) }))
         return id
+    }
+
+    /// Las de la carpeta `vieja` pasan a `nueva`, también la grabación que llevan dentro (el paquete se renombró o se movió).
+    mutating func moverCarpeta(de vieja: URL, a nueva: URL) {
+        for i in tarjetas.indices where tarjetas[i].carpeta?.path == vieja.path {
+            tarjetas[i].carpeta = nueva
+            switch tarjetas[i].tipo {
+            case .lista(var r): r.grabacion.carpeta = nueva; tarjetas[i].tipo = .lista(r)
+            case .cortada(var r): r.grabacion.carpeta = nueva; tarjetas[i].tipo = .cortada(r)
+            case .detenidaPorDisco(var r): r.grabacion.carpeta = nueva; tarjetas[i].tipo = .detenidaPorDisco(r)
+            case .rescatada(var r): r.grabacion.carpeta = nueva; tarjetas[i].tipo = .rescatada(r)
+            default: break
+            }
+        }
     }
 
     /// Cambia el contenido sin tocar el orden ni si se vio (por ejemplo, el avance de una exportación).
@@ -241,6 +268,14 @@ struct ColaTarjetas: Equatable {
     }
 }
 
+/// Un paquete cambió de ruta (renombrado desde el editor o en el Finder): sus tarjetas y su "Mostrar en el Finder"
+/// pasan de la ruta vieja a la nueva. Sin esto, "Exportar" de la tarjeta buscaría la grabación donde ya no está.
+func paqueteMovido(de vieja: URL, a nueva: URL, tarjetas: inout ColaTarjetas, videosExportados: inout [String: URL]) {
+    guard vieja.path != nueva.path else { return }
+    tarjetas.moverCarpeta(de: vieja, a: nueva)
+    if let video = videosExportados.removeValue(forKey: vieja.path) { videosExportados[nueva.path] = video }
+}
+
 // MARK: Al parar, con el editor (tarea 7)
 
 /// El editor se abre solo al parar si hay grabación, no se cortó por un error, se guardó bien y la app no está saliendo
@@ -260,3 +295,4 @@ func quedaSinVer(_ t: TipoTarjeta, abreEditor: Bool) -> Bool {
 func cuentaComoVista(_ t: TipoTarjeta, panelAbierto: Bool, abreEditor: Bool) -> Bool {
     panelAbierto || !quedaSinVer(t, abreEditor: abreEditor)
 }
+

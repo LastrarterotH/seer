@@ -288,6 +288,15 @@ final class ModeloApp {
         }
     }
 
+    /// Un paquete cambió de ruta (renombrado desde el editor o en el Finder): lo siguen sus tarjetas, su "Mostrar en el
+    /// Finder", la exportación en curso y la lista de Grabaciones.
+    func paqueteMovido(de vieja: URL, a nueva: URL) {
+        guard vieja.path != nueva.path else { return }
+        Seer.paqueteMovido(de: vieja, a: nueva, tarjetas: &tarjetas, videosExportados: &videosExportados)
+        if exportacion?.carpeta.path == vieja.path { exportacion?.carpeta = nueva }
+        refrescarGrabaciones()
+    }
+
     /// Espacio libre del volumen de la carpeta (o de la carpeta personal si aún no existe). Lee disco.
     nonisolated static func bytesLibres(en raiz: URL) -> Int64? {
         let fm = FileManager.default
