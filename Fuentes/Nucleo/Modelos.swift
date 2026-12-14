@@ -353,13 +353,14 @@ struct Proyecto: Codable, Equatable {
     var camara: [BloqueCamara]
     var salida: Salida
     var audio = AudioProyecto()
-    /// El último video exportado de este proyecto: su ruta absoluta y la huella con que quedó (tamaño en bytes y fecha de
-    /// modificación en segundos desde 1970). Al reexportar, solo un archivo con esa huella se manda a la Papelera.
+    /// El último video exportado de este proyecto: su ruta absoluta.
     var ultimoVideo: String? = nil
+    /// La huella de ese video que escribía la 1.1 (tamaño, fecha de modificación e identidad del paquete): con ella, al
+    /// reexportar, la 1.1 mandaba ese archivo a la Papelera. Se lee para que un proyecto.json de la 1.1 abra igual, pero la
+    /// 1.2 no la usa y nunca la escribe (`guardar`): si alguien vuelve a la 1.1, un video elegido por la persona en el panel
+    /// de Exportar no se toma por el anterior del proyecto.
     var ultimoVideoBytes: Int64? = nil
     var ultimoVideoFecha: Double? = nil
-    /// La identidad del paquete que exportó ese video (`Exportados.identidad`): una copia del paquete trae el mismo video
-    /// anotado pero otra identidad, y no puede mandar a la Papelera el video del original.
     var ultimoVideoPaquete: String? = nil
     /// Los `id` de los marcadores que la persona borró en el editor. Los marcadores mismos viven en `Eventos`, que no se toca.
     var marcadoresBorrados: [Int]? = nil
@@ -411,7 +412,9 @@ extension GuardableEnJSON {
         try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
     }
 
-    func guardar(_ url: URL) throws {
+    func guardar(_ url: URL) throws { try escribirJSON(url) }
+
+    func escribirJSON(_ url: URL) throws {
         let codificador = JSONEncoder()
         codificador.outputFormatting = [.prettyPrinted, .sortedKeys]
         try codificador.encode(self).write(to: url, options: .atomic)
@@ -425,4 +428,17 @@ extension Eventos: GuardableEnJSON {
         return e
     }
 }
-extension Proyecto: GuardableEnJSON {}   // guardar(_:); la carga es `cargar(_:eventos:)`
+extension Proyecto: GuardableEnJSON {    // la carga es `cargar(_:eventos:)`
+    /// Escribe siempre sin la huella del último video: la 1.2 nunca la deja en disco (ver `ultimoVideoBytes`).
+    func guardar(_ url: URL) throws {
+        var p = self
+        p.olvidarHuellaDelVideo()
+        try p.escribirJSON(url)
+    }
+
+    mutating func olvidarHuellaDelVideo() {
+        ultimoVideoBytes = nil
+        ultimoVideoFecha = nil
+        ultimoVideoPaquete = nil
+    }
+}

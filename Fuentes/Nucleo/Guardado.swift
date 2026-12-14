@@ -187,13 +187,16 @@ final class EstadoEdicion {
         guardado.pedir(proyecto)
     }
 
-    /// El último video exportado y su huella: sin paso de deshacer, como la salida; guardado diferido. Un gesto abierto
-    /// también lo recibe en su copia.
-    func fijarUltimoVideo(_ ruta: String?, bytes: Int64? = nil, fecha: Double? = nil, paquete: String? = nil) {
-        guard proyecto.ultimoVideo != ruta || proyecto.ultimoVideoBytes != bytes || proyecto.ultimoVideoFecha != fecha
-                || proyecto.ultimoVideoPaquete != paquete else { return }
-        proyecto.ultimoVideo = ruta; proyecto.ultimoVideoBytes = bytes; proyecto.ultimoVideoFecha = fecha; proyecto.ultimoVideoPaquete = paquete
-        antes?.ultimoVideo = ruta; antes?.ultimoVideoBytes = bytes; antes?.ultimoVideoFecha = fecha; antes?.ultimoVideoPaquete = paquete
+    /// El último video exportado: sin paso de deshacer, como la salida; guardado diferido. La huella de la 1.1 se borra
+    /// (ver `Proyecto.guardar`). Un gesto abierto también lo recibe en su copia.
+    func fijarUltimoVideo(_ ruta: String?) {
+        var p = proyecto
+        p.ultimoVideo = ruta
+        p.olvidarHuellaDelVideo()
+        guard p != proyecto else { return }
+        proyecto = p
+        antes?.ultimoVideo = ruta
+        antes?.olvidarHuellaDelVideo()
         guardado.pedir(proyecto)
     }
 

@@ -144,9 +144,32 @@ func pruebasProyecto() {
         try igual(q.ultimoVideo, nil)
         try igual(q.ultimoVideoBytes, nil)
         try igual(q.ultimoVideoFecha, nil)
-        p.ultimoVideo = "/v.mp4"; p.ultimoVideoBytes = 9; p.ultimoVideoFecha = 12.5
+        p.ultimoVideo = "/v.mp4"
         try p.guardar(url)
         try igual(try Proyecto.cargar(url, eventos: ev), p)
+    }
+
+    prueba("Proyecto: la huella del último video de la 1.1 se lee, pero la 1.2 guarda sin ella") {
+        let dir = try carpetaProyecto()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ev = eventosDe(duracion: 20)
+        let url = dir.appendingPathComponent("proyecto.json")
+        // Como lo escribe la 1.1 después de exportar.
+        var p = Proyecto.inicial(eventos: ev)
+        p.ultimoVideo = "/v.mp4"; p.ultimoVideoBytes = 9; p.ultimoVideoFecha = 12.5; p.ultimoVideoPaquete = "vol:3"
+        try JSONEncoder().encode(p).write(to: url)
+        let leido = try Proyecto.cargar(url, eventos: ev)
+        try igual(leido, p)                                  // abre igual, con todo lo que trae
+        // Al guardar, la 1.2 conserva la ruta y deja la huella vacía: la 1.1 ya no lo reconoce como su video anterior.
+        try leido.guardar(url)
+        let q = try Proyecto.cargar(url, eventos: ev)
+        try igual(q.ultimoVideo, "/v.mp4")
+        try igual(q.ultimoVideoBytes, nil)
+        try igual(q.ultimoVideoFecha, nil)
+        try igual(q.ultimoVideoPaquete, nil)
+        let texto = try String(contentsOf: url, encoding: .utf8)
+        try esperar(!texto.contains("ultimoVideoBytes") && !texto.contains("ultimoVideoFecha") && !texto.contains("ultimoVideoPaquete"),
+                    "la huella no debía escribirse")
     }
 
     prueba("contenido se normaliza al cargar") {

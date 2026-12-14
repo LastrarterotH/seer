@@ -224,18 +224,24 @@ func pruebasGuardado() {
         try esperar(!f.puedeDeshacer)
     }
 
-    prueba("fijarUltimoVideo no se deshace y sobrevive a deshacer y rehacer") {
-        let e = estadoSinDisco()
+    prueba("fijarUltimoVideo no se deshace, sobrevive a deshacer y rehacer y borra la huella de la 1.1") {
+        // Un proyecto que exportó la 1.1: trae la huella de su video (tamaño, fecha y paquete).
+        var p = proyectoDos()
+        p.ultimoVideo = "/viejo.mp4"; p.ultimoVideoBytes = 7; p.ultimoVideoFecha = 5; p.ultimoVideoPaquete = "vol:1"
+        let e = estadoSinDisco(p)
         e.cambiar { $0.alternarCorte(0) }
-        e.fijarUltimoVideo("/v.mp4", bytes: 7, fecha: 5)
-        try igual(e.proyecto.ultimoVideo, "/v.mp4")
+        e.fijarUltimoVideo("/v.mp4")
+        func sinHuella() throws {
+            try igual(e.proyecto.ultimoVideo, "/v.mp4")
+            try igual(e.proyecto.ultimoVideoBytes, nil)
+            try igual(e.proyecto.ultimoVideoFecha, nil)
+            try igual(e.proyecto.ultimoVideoPaquete, nil)
+        }
+        try sinHuella()
         try esperar(e.deshacer(), "debía deshacer el corte")
-        try igual(e.proyecto.ultimoVideo, "/v.mp4")
-        try igual(e.proyecto.ultimoVideoBytes, 7)
-        try igual(e.proyecto.ultimoVideoFecha, 5)
+        try sinHuella()
         try esperar(e.rehacer(), "debía rehacer el corte")
-        try igual(e.proyecto.ultimoVideo, "/v.mp4")
-        try igual(e.proyecto.ultimoVideoBytes, 7)
+        try sinHuella()
     }
 
     prueba("edición: hay gesto entre empezar y terminar; cambiar, deshacer, rehacer y cerrar lo terminan") {

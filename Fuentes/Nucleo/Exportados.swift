@@ -46,34 +46,14 @@ enum Exportados {
         }
     }
 
-    /// Tamaño y fecha de modificación de un archivo, o nil si no se pueden leer.
-    static func huella(de video: URL) -> (bytes: Int64, fecha: Double)? {
-        guard let a = try? FileManager.default.attributesOfItem(atPath: video.path),
-              let bytes = (a[.size] as? NSNumber)?.int64Value,
-              let fecha = (a[.modificationDate] as? Date)?.timeIntervalSince1970 else { return nil }
-        return (bytes, fecha)
-    }
-
-    /// Quién es un paquete, aunque se renombre o se mueva dentro del mismo volumen: el UUID del volumen y el inodo.
-    /// Una copia o un duplicado tiene otro inodo. nil si no se puede leer.
-    static func identidad(de paquete: URL) -> String? {
-        var s = stat()
-        guard stat(paquete.path, &s) == 0 else { return nil }
-        let volumen = try? URL(fileURLWithPath: paquete.path).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
-        guard let volumen else { return nil }
-        return "\(volumen):\(s.st_ino)"
-    }
-
-    /// Escribe en el proyecto.json del paquete cuál es su último video y con qué huella quedó.
+    /// Escribe en el proyecto.json del paquete cuál es su último video. Sin huella (ver `Proyecto.guardar`): con ella, la
+    /// 1.1 trataría un video elegido por la persona como el anterior del proyecto y lo mandaría a la Papelera.
     static func recordar(_ video: URL, en paquete: URL) throws {
         let eventos = try Eventos.cargar(paquete.appendingPathComponent("eventos.json"))
         let destino = paquete.appendingPathComponent("proyecto.json")
         var p = try Proyecto.cargar(destino, eventos: eventos)
-        let h = huella(de: video)
         p.ultimoVideo = video.path
-        p.ultimoVideoBytes = h?.bytes
-        p.ultimoVideoFecha = h?.fecha
-        p.ultimoVideoPaquete = identidad(de: paquete)
+        p.olvidarHuellaDelVideo()
         try p.guardar(destino)
     }
 }

@@ -365,8 +365,7 @@ final class ModeloEditor {
 
     /// El video que acaba de exportarse queda anotado en el proyecto (sin paso de deshacer).
     func fijarUltimoVideo(_ video: URL) {
-        let h = Exportados.huella(de: video)
-        estado.fijarUltimoVideo(video.path, bytes: h?.bytes, fecha: h?.fecha, paquete: Exportados.identidad(de: carpeta))
+        estado.fijarUltimoVideo(video.path)
         reflejar()
     }
 

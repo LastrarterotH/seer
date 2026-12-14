@@ -61,32 +61,25 @@ func pruebasExportados() {
         try igual(Exportados.destino(nombre: "Clase 1", en: d), d.appendingPathComponent("Clase 1 2.mp4"))
         try igual(try Data(contentsOf: v).count, 33)
     }
-    prueba("recordar escribe ultimoVideo y su huella en el proyecto.json del paquete") {
+    prueba("recordar escribe ultimoVideo sin huella: la 1.1 no lo trataría como su video anterior") {
         let c = try prepararCarpeta("exp-recordar", pantalla: [(0, azul)], duracion: 1)
         let d = try carpetaNueva("exp-recordar-d")
+        let json = c.appendingPathComponent("proyecto.json")
+        let eventos = try Eventos.cargar(c.appendingPathComponent("eventos.json"))
+        // El proyecto.json como lo deja la 1.1 al exportar: con la huella de su video.
+        var viejo = try Proyecto.cargar(json, eventos: eventos)
+        viejo.ultimoVideo = d.appendingPathComponent("Viejo.mp4").path
+        viejo.ultimoVideoBytes = 50; viejo.ultimoVideoFecha = 1_000; viejo.ultimoVideoPaquete = "vol:7"
+        try JSONEncoder().encode(viejo).write(to: json)
+        // La 1.2 exporta a una ruta que eligió la persona (por ejemplo el Escritorio).
         let v = d.appendingPathComponent("Clase 1.mp4")
         try archivo(v, bytes: 123)
         try Exportados.recordar(v, en: c)
-        let eventos = try Eventos.cargar(c.appendingPathComponent("eventos.json"))
-        let p = try Proyecto.cargar(c.appendingPathComponent("proyecto.json"), eventos: eventos)
+        let p = try Proyecto.cargar(json, eventos: eventos)
         try igual(p.ultimoVideo, v.path)
-        try igual(p.ultimoVideoBytes, 123)
-        try esperar(p.ultimoVideoFecha != nil, "falta la fecha del video")
-        try igual(p.ultimoVideoPaquete, Exportados.identidad(de: c))
-    }
-    prueba("identidad: un paquete renombrado la conserva y una copia tiene otra") {
-        let c = try carpetaNueva("exp-identidad")
-        let orig = try prepararCarpeta("exp-identidad-o", pantalla: [(0, azul)], duracion: 1)
-        let a = c.appendingPathComponent("A.seer")
-        try fm.moveItem(at: orig, to: a)
-        let antes = Exportados.identidad(de: a)
-        try esperar(antes != nil, "sin identidad")
-        let b = c.appendingPathComponent("B.seer")
-        try fm.moveItem(at: a, to: b)
-        try igual(Exportados.identidad(de: b), antes)
-        let copia = c.appendingPathComponent("B copia.seer")
-        try fm.copyItem(at: b, to: copia)
-        try esperar(Exportados.identidad(de: copia) != antes, "la copia no debía tener la misma identidad")
+        try igual(p.ultimoVideoBytes, nil)
+        try igual(p.ultimoVideoFecha, nil)
+        try igual(p.ultimoVideoPaquete, nil)
     }
     prueba("exportar dos veces el mismo proyecto: el primer video queda donde estaba") {
         // El caso del usuario: exporta a 60 cuadros, después a 30, y el primero no se reemplaza ni va a la Papelera.
