@@ -13,6 +13,7 @@ struct Atajo: Codable, Equatable {
         Atajo(tecla: 15, modificadores: 4352, texto: "⌃⌘R"),
     ]
     static let porDefecto = opciones[0]
+    static let porDefectoPausa = Atajo(tecla: 35, modificadores: 2304, texto: "⌥⌘P")
 
     /// Lo que dice Ajustes cuando se presiona un atajo con una sola modificadora.
     static let avisoDosTeclas = "Usa dos teclas, como ⌘⇧2."
@@ -57,6 +58,7 @@ struct Preferencias: Codable, Equatable {
     var camaraEspejo = true
     var fps = 60                                  // 60 o 30
     var atajo = Atajo.porDefecto
+    var atajoPausa = Atajo.porDefectoPausa
     var cuentaRegresiva = 3                       // segundos: 0, 3 o 5
     var carpeta: String? = nil                    // ruta elegida en Ajustes; nil = "Seer" dentro de Películas
     var carpetaExportados: String? = nil          // ruta elegida en Ajustes para los videos; nil = "Videos exportados" en la carpeta de Seer
@@ -78,6 +80,7 @@ struct Preferencias: Codable, Equatable {
         camaraEspejo = (try? c.decodeIfPresent(Bool.self, forKey: .camaraEspejo)) ?? camaraEspejo
         fps = (try? c.decodeIfPresent(Int.self, forKey: .fps)) ?? fps
         atajo = (try? c.decodeIfPresent(Atajo.self, forKey: .atajo)) ?? atajo
+        atajoPausa = (try? c.decodeIfPresent(Atajo.self, forKey: .atajoPausa)) ?? atajoPausa
         cuentaRegresiva = (try? c.decodeIfPresent(Int.self, forKey: .cuentaRegresiva)) ?? cuentaRegresiva
         carpeta = (try? c.decodeIfPresent(String.self, forKey: .carpeta)) ?? carpeta
         carpetaExportados = (try? c.decodeIfPresent(String.self, forKey: .carpetaExportados)) ?? carpetaExportados

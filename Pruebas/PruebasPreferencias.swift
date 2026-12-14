@@ -27,6 +27,21 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d), Preferencias())
     }
 
+    prueba("Preferencias sin atajoPausa toma ⌥⌘P y lo guarda ida y vuelta") {
+        let sin = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"fps":30,"atajo":{"texto":"⌥⌘R","tecla":15,"modificadores":2304}}"#.utf8))
+        try igual(sin.atajoPausa, Atajo.porDefectoPausa)
+        let roto = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"atajoPausa":"basura","fps":30}"#.utf8))
+        try igual(roto.atajoPausa, Atajo.porDefectoPausa)
+        try igual(roto.fps, 30)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var p = Preferencias()
+        p.atajoPausa = Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P")
+        p.guardar(en: d)
+        try igual(Preferencias.cargar(de: d).atajoPausa, Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P"))
+    }
+
     prueba("atajos") {
         try igual(Atajo.porDefecto.texto, "⌘⇧2")
         try igual(Atajo.opciones.count, 3)

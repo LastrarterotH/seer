@@ -21,7 +21,7 @@ extension PantallaPanel {
 
 /// Lo que el panel puede pedir; las conecta Principal. Todas en el hilo principal.
 struct AccionesPanel {
-    var grabar: () -> Void = {}, parar: () -> Void = {}, elegirVentana: () -> Void = {}, elegirZona: () -> Void = {}
+    var grabar: () -> Void = {}, parar: () -> Void = {}, alternarPausa: () -> Void = {}, elegirVentana: () -> Void = {}, elegirZona: () -> Void = {}
     var verZona: () -> Void = {}, abrirAjustes: () -> Void = {}, abrirGrabaciones: () -> Void = {}, salir: () -> Void = {}
     /// Abre Ajustes con el grabador de teclas listo ("Cambiar" del atajo ocupado).
     var abrirAjustesEnAtajo: () -> Void = {}
@@ -98,7 +98,7 @@ final class ModeloApp {
     var fase = FaseSesion.inactiva {
         didSet {
             if fase != oldValue {
-                if fase == .inactiva { microfonoEnGrabacion = nil }
+                if fase == .inactiva { microfonoEnGrabacion = nil; grabacionEnPausa = false }
                 if grabando { camaraALaVista = false; probandoMicrofono = false }
                 actualizarEntradas()
                 if grabando != ModeloApp.esGrabando(oldValue) { alCambiarGrabando(grabando) }
@@ -109,6 +109,8 @@ final class ModeloApp {
     @ObservationIgnored var alCambiarGrabando: (Bool) -> Void = { _ in }
     var cuenta: Int? = nil
     var segundos = 0.0
+    /// La grabación en curso está en pausa: el panel dice "Reanudar" y el ícono muestra la pausa.
+    var grabacionEnPausa = false
     var ventanaElegida: VentanaElegida? = nil
     // Una por línea: @Observable no acepta varias variables en una declaración.
     var microfonos: [Opcion] = []

@@ -205,18 +205,44 @@ func teclaDeAtajo(_ caracter: String) -> String? {
 // MARK: Ícono de la barra
 
 enum EstadoIcono: Equatable {
-    case reposo(insignia: Bool), cuenta(Int), grabando(String), exportando(Double, insignia: Bool)
+    case reposo(insignia: Bool), cuenta(Int), grabando(String), enPausa(String), exportando(Double, insignia: Bool)
 }
 
-/// Cuenta > grabando (empezando, grabando y parando) > exportando sin pausa > reposo.
-func estadoIcono(fase: FaseSesion, cuenta: Int?, segundos: Double, exportando: Double?, pausada: Bool, sinVer: Bool) -> EstadoIcono {
+/// Cuenta > grabando (empezando, grabando y parando; en pausa, `.enPausa`) > exportando sin pausa > reposo.
+func estadoIcono(fase: FaseSesion, cuenta: Int?, segundos: Double, exportando: Double?, pausada: Bool, sinVer: Bool,
+                 grabacionEnPausa: Bool = false) -> EstadoIcono {
     if fase == .cuentaRegresiva, let n = cuenta { return .cuenta(n) }
     switch fase {
-    case .empezando, .grabando, .parando: return .grabando(textoReloj(segundos: segundos))
+    case .empezando, .grabando, .parando:
+        let t = textoReloj(segundos: segundos)
+        return grabacionEnPausa ? .enPausa(t) : .grabando(t)
     default: break
     }
     if let x = exportando, !pausada { return .exportando(x, insignia: sinVer) }
     return .reposo(insignia: sinVer)
+}
+
+/// Dos atajos chocan si son la misma tecla con las mismas modificadoras (el texto no cuenta).
+func atajosChocan(_ a: Atajo, _ b: Atajo) -> Bool { a.tecla == b.tecla && a.modificadores == b.modificadores }
+
+/// Textos de la pausa de la grabación.
+enum TextoPausa {
+    static let pausar = "Pausar"
+    static let reanudar = "Reanudar"
+    static let enPausa = "En pausa"
+    static let filaAjustes = "Atajo para pausar y reanudar"
+    static let atajoRepetido = "Ese atajo ya lo usa otra acción de Seer."
+}
+
+enum AccionPausa: Equatable { case pausar, reanudar, ignorar }
+
+/// Qué hace el pedido de pausar o reanudar. Solo mientras se graba (`.grabando`): en `.parando` reanudar escribiría el
+/// cuadro retenido después de pedir la parada. `ahora` tiene que ser posterior al último cambio de pausa: una pausa nueva
+/// no puede empezar en el mismo instante en que terminó la anterior (el registro del mouse usa el empalme como clave).
+func accionPausa(fase: FaseSesion, enPausa: Bool, ahora: Double, ultimoCambio: Double?) -> AccionPausa {
+    guard fase == .grabando else { return .ignorar }
+    if let u = ultimoCambio, ahora <= u { return .ignorar }
+    return enPausa ? .reanudar : .pausar
 }
 
 /// Reloj en marcha: trunca, a diferencia de `formatoDuracion` que redondea. "0:12", "12:05", "1:02:05".

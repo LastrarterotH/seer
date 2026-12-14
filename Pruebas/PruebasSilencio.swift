@@ -94,6 +94,14 @@ func pruebasSilencio() {
         try igual(d.cerrar(en: 30), [1...25])
     }
 
+    prueba("DetectorSilencio con RelojPausa no cuenta la pausa") {
+        let r = RelojPausa(); var d = DetectorSilencio(inicio: 0)
+        d.muestra(t: r.limitado(1), pico: -90)
+        _ = r.pausar(en: 5); _ = r.reanudar(en: 30)
+        try igual(d.silencio(en: r.limitado(20)), 5)
+        try igual(d.silencio(en: r.limitado(35)), 10)
+    }
+
     prueba("DetectorSilencio: reiniciar conserva el silencio anterior y reinicia solo la cuenta de ahora") {
         var d = DetectorSilencio(inicio: 0)
         try cerca(d.silencio(en: 25), 25, 1e-9)

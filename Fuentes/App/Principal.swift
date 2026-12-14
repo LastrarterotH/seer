@@ -58,7 +58,8 @@ enum Principal {
             let panel = VentanaPanel(modelo: modelo)
             let sesion = Sesion(modelo: modelo)
             let exportaciones = Exportaciones(modelo: modelo)
-            let ajustes = VentanaAjustes(modelo: modelo, cambiarAtajo: { sesion.cambiarAtajo(a: $0) })
+            let ajustes = VentanaAjustes(modelo: modelo, cambiarAtajo: { sesion.cambiarAtajo(a: $0) },
+                                   cambiarAtajoPausa: { sesion.cambiarAtajoPausa(a: $0) })
             let grabaciones = VentanaGrabaciones(modelo: modelo, ajustes: ajustes)
             let editores = Editores(modelo: modelo, exportaciones: exportaciones, ajustes: ajustes)
             let icono = IconoBarra(modelo: modelo) { marco in
@@ -68,6 +69,7 @@ enum Principal {
             modelo.acciones = AccionesPanel(
                 grabar: { panel.cerrar(); sesion.pedirGrabar() },
                 parar: { panel.cerrar(); sesion.pedirParar() },
+                alternarPausa: { sesion.alternarPausa() },
                 elegirVentana: { panel.cerrar(); sesion.elegirVentanaDesdePanel() },
                 elegirZona: { panel.cerrar(); sesion.elegirZonaDesdePanel() },
                 verZona: { panel.cerrar(); sesion.verZona() },

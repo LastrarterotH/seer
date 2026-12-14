@@ -141,6 +141,43 @@ private struct FilaGrabar: View {
     }
 }
 
+/// La fila Pausar / Reanudar de la grabación en curso, encima de Parar.
+private struct FilaPausa: View {
+    var enPausa: Bool
+    var atajo: String
+    var accion: () -> Void
+
+    var body: some View {
+        Button(action: accion) {
+            HStack(spacing: 14) {
+                Group {
+                    if enPausa {
+                        Image(systemName: "play.fill").font(.system(size: 15, weight: .bold))
+                    } else {
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 1.5).frame(width: 5, height: 16)
+                            RoundedRectangle(cornerRadius: 1.5).frame(width: 5, height: 16)
+                        }
+                    }
+                }
+                .foregroundStyle(Diseno.tinta)
+                .frame(width: 28, height: 22)
+                Text(enPausa ? TextoPausa.reanudar : TextoPausa.pausar)
+                    .font(Diseno.letra(17, .semibold))
+                    .altoDeLinea(22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(atajo).font(Diseno.letra(13)).monospacedDigit().lineaCSS(13).foregroundStyle(Diseno.gris)
+            }
+            .padding(.vertical, 11)
+            .padding(.horizontal, Diseno.margen)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(enPausa ? TextoPausa.reanudar : TextoPausa.pausar)
+        .accessibilityHint(atajo)
+    }
+}
+
 /// Interruptor de la maqueta (`.sw`): 24 × 14, negro encendido.
 struct Interruptor: View {
     var encendido: Bool
@@ -1068,15 +1105,21 @@ private struct PanelGrabando: View {
                 VistaTarjeta(modelo: modelo, tarjeta: t).id(t.id).padding(.top, 14).padding(.bottom, 10)
             }
 
+            let enPausa = modelo.grabacionEnPausa
+            if enPausa {
+                Text(TextoPausa.enPausa).font(Diseno.letra(12.5, .medium)).foregroundStyle(Diseno.gris).lineaCSS(12.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 10, leading: Diseno.margen, bottom: 0, trailing: Diseno.margen))
+            }
             Text(textoReloj(segundos: modelo.segundos))
                 .font(Diseno.letra(80, .semibold))
                 .tracking(Diseno.espaciado(-0.05, 80))
                 .monospacedDigit()
-                .foregroundStyle(Diseno.rojo)
+                .foregroundStyle(enPausa ? Diseno.gris : Diseno.rojo)
                 .altoDeLinea(80)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(EdgeInsets(top: 2, leading: Diseno.margen, bottom: 14, trailing: Diseno.margen))
-                .accessibilityLabel("Tiempo grabado: \(textoReloj(segundos: modelo.segundos))")
+                .accessibilityLabel("\(enPausa ? TextoPausa.enPausa + ": " : "")Tiempo grabado: \(textoReloj(segundos: modelo.segundos))")
 
             HStack(alignment: .top, spacing: 0) {
                 celda(nombreTipo(p.fuente), valorFuente(d, p), izquierda: Diseno.margen, derecha: Diseno.margen)
@@ -1094,6 +1137,7 @@ private struct PanelGrabando: View {
             .filete(.top, Diseno.linea)
             .filete(.bottom, Diseno.linea)
 
+            FilaPausa(enPausa: modelo.grabacionEnPausa, atajo: p.atajoPausa.texto) { modelo.acciones.alternarPausa() }
             FilaGrabar(parar: true, atajo: p.atajo.texto) { modelo.acciones.parar() }
 
             Text("Las opciones se cambian al parar.")

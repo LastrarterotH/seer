@@ -101,6 +101,39 @@ func pruebasPanel() {
                   .cuenta(2))
     }
 
+    prueba("estadoIcono: grabando en pausa muestra la pausa con el tiempo") {
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 75, exportando: nil, pausada: false, sinVer: false, grabacionEnPausa: true),
+                  .enPausa("1:15"))
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 75, exportando: nil, pausada: false, sinVer: false, grabacionEnPausa: false),
+                  .grabando("1:15"))
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 75, exportando: nil, pausada: false, sinVer: false),
+                  .grabando("1:15"))
+        // Fuera de la grabación la pausa no cuenta.
+        try igual(estadoIcono(fase: .inactiva, cuenta: nil, segundos: 0, exportando: nil, pausada: false, sinVer: false, grabacionEnPausa: true),
+                  .reposo(insignia: false))
+    }
+
+    prueba("atajos por defecto de pausa y choque entre atajos") {
+        try igual(Atajo.porDefectoPausa, Atajo(tecla: 35, modificadores: 2304, texto: "⌥⌘P"))
+        try esperar(!atajosChocan(Atajo.porDefecto, Atajo.porDefectoPausa))
+        try esperar(atajosChocan(Atajo.porDefectoPausa, Atajo(tecla: 35, modificadores: 2304, texto: "otro")))
+        try esperar(!atajosChocan(Atajo.porDefectoPausa, Atajo(tecla: 35, modificadores: 768, texto: "⌘⇧P")))
+        try esperar(!atajosChocan(Atajo.porDefectoPausa, Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R")))
+    }
+
+    prueba("accionPausa: solo se pausa y se reanuda mientras se graba, y el tiempo tiene que avanzar") {
+        try igual(accionPausa(fase: .grabando, enPausa: false, ahora: 10, ultimoCambio: nil), .pausar)
+        try igual(accionPausa(fase: .grabando, enPausa: true, ahora: 20, ultimoCambio: 10), .reanudar)
+        // El mismo instante exacto (o uno anterior) del último cambio se ignora.
+        try igual(accionPausa(fase: .grabando, enPausa: false, ahora: 20, ultimoCambio: 20), .ignorar)
+        try igual(accionPausa(fase: .grabando, enPausa: true, ahora: 9, ultimoCambio: 10), .ignorar)
+        for f in [FaseSesion.inactiva, .eligiendo, .cuentaRegresiva, .empezando, .parando] {
+            try igual(accionPausa(fase: f, enPausa: false, ahora: 10, ultimoCambio: nil), .ignorar)
+            // Reanudar mientras se para o fuera de la grabación tampoco.
+            try igual(accionPausa(fase: f, enPausa: true, ahora: 10, ultimoCambio: nil), .ignorar)
+        }
+    }
+
     prueba("estadoIcono: empezando y parando también son grabando; la pausa no muestra la exportación") {
         try igual(estadoIcono(fase: .empezando, cuenta: nil, segundos: 0, exportando: nil, pausada: false, sinVer: false),
                   .grabando("0:00"))

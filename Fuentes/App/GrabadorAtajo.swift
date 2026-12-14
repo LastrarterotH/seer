@@ -107,6 +107,7 @@ struct GrabadorAtajo: View {
     var alUnaSola: () -> Void = {}
     @Binding var enfocar: Bool
     var capaNativa = true
+    var etiqueta = "Atajo para grabar y parar"
     var alElegir: (Atajo) -> Void
 
     var body: some View {
@@ -123,7 +124,7 @@ struct GrabadorAtajo: View {
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(grabando ? Diseno.tinta : Diseno.campoBorde, lineWidth: 1))
         .overlay { if capaNativa { CapaGrabador(grabando: $grabando, enfocar: $enfocar, alElegir: alElegir, alUnaSola: alUnaSola) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Atajo para grabar y parar")
+        .accessibilityLabel(etiqueta)
         .accessibilityValue(aviso ?? (grabando ? "Esperando las teclas nuevas" : atajo.texto))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { enfocar = true }          // pulsar con VoiceOver = el clic

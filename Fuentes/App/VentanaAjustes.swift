@@ -29,6 +29,9 @@ final class EstadoAjustes {
     var enfocarAtajo = false
     /// Lo que se dice bajo la fila del atajo: que otra app lo usa, o que hacen falta dos teclas. Gana el último.
     var mensajeAtajo: String? = nil
+    var grabandoAtajoPausa = false
+    /// Lo que se dice bajo la fila del atajo de pausa (repetido, ocupado o dos teclas).
+    var mensajePausa: String? = nil
     static let avisoOcupado = "Esa combinación la usa otra app."
 
     func estado(_ p: Permiso) -> EstadoPermiso {
@@ -60,6 +63,7 @@ final class EstadoAjustes {
 /// Lo que hacen los controles de Ajustes; las conecta `VentanaAjustes`.
 struct AccionesAjustes {
     var cambiarAtajo: (Atajo) -> Bool = { _ in true }
+    var cambiarAtajoPausa: (Atajo) -> Bool = { _ in true }
     var elegirCarpeta: () -> Void = {}
     var elegirCarpetaExportados: () -> Void = {}
     var alternarInicio: (Bool) -> Void = { _ in }
@@ -73,13 +77,15 @@ struct AccionesAjustes {
 final class VentanaAjustes: NSObject, NSWindowDelegate {
     private let modelo: ModeloApp
     private let cambiarAtajo: (Atajo) -> Bool
+    private let cambiarAtajoPausa: (Atajo) -> Bool
     private let estado = EstadoAjustes()
     private var ventana: NSWindow?
     private var observador: NSObjectProtocol?
 
-    init(modelo: ModeloApp, cambiarAtajo: @escaping (Atajo) -> Bool) {
+    init(modelo: ModeloApp, cambiarAtajo: @escaping (Atajo) -> Bool, cambiarAtajoPausa: @escaping (Atajo) -> Bool) {
         self.modelo = modelo
         self.cambiarAtajo = cambiarAtajo
+        self.cambiarAtajoPausa = cambiarAtajoPausa
         super.init()
         estado.elegidaExportados = { [weak modelo] in modelo?.preferencias.carpetaExportados }
     }
@@ -90,6 +96,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: self)
         estado.leer()
         estado.mensajeAtajo = nil
+        estado.mensajePausa = nil
         let w = ventana ?? crear()
         ventana = w
         // Al volver de Ajustes del Sistema se relee lo que la persona haya cambiado.
@@ -104,6 +111,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
             w.makeFirstResponder(nil)
             estado.enfocarAtajo = false
             estado.grabandoAtajo = false
+            estado.grabandoAtajoPausa = false
         }
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
@@ -113,6 +121,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
     private func crear() -> NSWindow {
         let acciones = AccionesAjustes(
             cambiarAtajo: cambiarAtajo,
+            cambiarAtajoPausa: cambiarAtajoPausa,
             elegirCarpeta: { [weak self] in self?.elegirCarpeta() },
             elegirCarpetaExportados: { [weak self] in self?.elegirCarpetaExportados() },
             alternarInicio: { [weak self] on in self?.alternarInicio(on) },
@@ -328,7 +337,23 @@ struct VistaAjustes: View {
                                   alUnaSola: { estado.mensajeAtajo = Atajo.avisoDosTeclas },
                                   enfocar: Binding(get: { estado.enfocarAtajo }, set: { estado.enfocarAtajo = $0 }),
                                   capaNativa: capaNativa) { nuevo in
-                        estado.mensajeAtajo = acciones.cambiarAtajo(nuevo) ? nil : EstadoAjustes.avisoOcupado
+                        if atajosChocan(nuevo, p.atajoPausa) { estado.mensajeAtajo = TextoPausa.atajoRepetido }
+                        else { estado.mensajeAtajo = acciones.cambiarAtajo(nuevo) ? nil : EstadoAjustes.avisoOcupado }
+                    }
+                }
+                FilaAjuste(TextoPausa.filaAjustes, nota: "Haz clic en el campo y presiona las teclas nuevas.", primera: false,
+                           extra: estado.mensajePausa) {
+                    GrabadorAtajo(atajo: p.atajoPausa,
+                                  grabando: Binding(get: { estado.grabandoAtajoPausa }, set: { nuevo in
+                                      estado.grabandoAtajoPausa = nuevo
+                                      if !nuevo && estado.mensajePausa == Atajo.avisoDosTeclas { estado.mensajePausa = nil }
+                                  }),
+                                  aviso: estado.mensajePausa == Atajo.avisoDosTeclas ? Atajo.avisoDosTeclas : nil,
+                                  alUnaSola: { estado.mensajePausa = Atajo.avisoDosTeclas },
+                                  enfocar: .constant(false),
+                                  capaNativa: capaNativa, etiqueta: TextoPausa.filaAjustes) { nuevo in
+                        if atajosChocan(nuevo, p.atajo) { estado.mensajePausa = TextoPausa.atajoRepetido }
+                        else { estado.mensajePausa = acciones.cambiarAtajoPausa(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
             }

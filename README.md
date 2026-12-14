@@ -58,7 +58,7 @@ Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo ante
 2. Abre el panel desde el ícono y elige qué grabar: la pantalla, una ventana o una zona.
 3. Decide si grabas la voz (micrófono), el audio de la computadora o de ciertas apps, y la cámara.
 4. Empieza con el botón del panel o con el atajo global (`⌘⇧2` por defecto; en Ajustes puedes elegir `⌥⌘R` o `⌃⌘R`). Hay una cuenta regresiva.
-5. Para detener, usa el mismo atajo o el panel.
+5. Para detener, usa el mismo atajo o el panel. Para pausar y reanudar mientras grabas, usa `⌥⌘P` (se puede cambiar en Ajustes) o el botón Pausar del panel: lo que pasa en la pausa no queda en el video.
 6. Al detener, la grabación se abre sola en el editor. Las anteriores están en la ventana Grabaciones.
 7. Elige un estilo, ajusta lo que quieras y usa "Exportar".
 

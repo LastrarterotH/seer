@@ -13,7 +13,10 @@ import CoreAudio
 @MainActor
 final class Sesion: NSObject, SCContentSharingPickerObserver {
     private let modelo: ModeloApp
-    private let atajo = AtajoGlobal()
+    private let atajo = AtajoGlobal(id: IdAtajo.grabar)
+    /// Los atajos que solo viven mientras se graba (pausa; la Tarea 8 suma el del marcador): se registran al entrar a
+    /// `.grabando` y se sueltan al salir por cualquier camino, para no quitarle la tecla a otras apps fuera de la grabación.
+    private let atajoPausa = AtajoGlobal(id: IdAtajo.pausa)
     private let cuenta = CuentaRegresiva()
     private let selector = SelectorZona()
     private let marco = MarcoZona()
@@ -22,6 +25,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     private(set) var fase = FaseSesion.inactiva {
         didSet {
             modelo.fase = fase
+            if fase == .grabando, oldValue != .grabando { registrarAtajosDeGrabacion() }
+            else if fase != .grabando, oldValue == .grabando { soltarAtajosDeGrabacion() }
             // El canal de --parar vive desde la cuenta regresiva (ya hay carpeta y candado) hasta volver a inactiva.
             if fase == .cuentaRegresiva { abrirCanal() }
             else if fase == .inactiva { canal?.cerrar(); canal = nil; anotadaFallaDelCanal = false }
@@ -44,6 +49,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     private var captura: Captura?
     private var textoFuente = ""
     private var relojInicio = 0.0
+    /// El instante del último pausar o reanudar de esta grabación.
+    private var ultimoCambioPausa: Double?
     private var temporizador: Timer?
     private var caidaPendiente: CausaCaida?
     private var pararAlEmpezar = false
@@ -97,6 +104,47 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             modelo.atajoOcupado = false
         }
         return ok
+    }
+
+    /// Al entrar a `.grabando`. Si la tecla la usa otra app, solo se anota: la pausa sigue en el panel.
+    private func registrarAtajosDeGrabacion() {
+        let a = modelo.preferencias.atajoPausa
+        if !atajoPausa.registrar(a, alPulsar: { [weak self] in MainActor.assumeIsolated { self?.alternarPausa() } }) {
+            NSLog("\(Marca.nombre): no pude registrar el atajo de pausa \(a.texto); la pausa sigue en el panel.")
+        }
+    }
+
+    /// Al salir de `.grabando` (parar, caída o falla): la tecla vuelve a las demás apps.
+    private func soltarAtajosDeGrabacion() {
+        atajoPausa.desregistrar()
+    }
+
+    /// Ajustes: cambia el atajo de pausa. Falso si otra app ya usa esa combinación (queda el anterior).
+    func cambiarAtajoPausa(a nuevo: Atajo) -> Bool {
+        if !atajosChocan(nuevo, modelo.preferencias.atajoPausa), !AtajoGlobal.probar(nuevo) { return false }
+        modelo.preferencias.atajoPausa = nuevo
+        return true
+    }
+
+    /// Pausa o reanuda la grabación (atajo o panel). Cada cambio toma `CACurrentMediaTime()` en este momento y solo vale
+    /// si ese tiempo es posterior al del cambio anterior.
+    func alternarPausa() {
+        guard let c = captura else { return }
+        let ahora = CACurrentMediaTime()
+        switch accionPausa(fase: fase, enPausa: modelo.grabacionEnPausa, ahora: ahora, ultimoCambio: ultimoCambioPausa) {
+        case .pausar:
+            guard c.pausar(en: ahora) else { return }
+            ultimoCambioPausa = ahora
+            modelo.grabacionEnPausa = true
+            modelo.segundos = c.reloj.limitado(ahora) - relojInicio
+        case .reanudar:
+            guard c.reanudar(en: ahora) != nil else { return }
+            ultimoCambioPausa = ahora
+            modelo.grabacionEnPausa = false
+        case .ignorar:
+            return
+        }
+        mostrarAvisos()
     }
 
     /// Atajo global: empieza, cancela la elección o la cuenta regresiva, o para.
@@ -475,6 +523,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         if let z = zonaEnCurso { marco.mostrar(zona: z, modo: .grabando) }
         alEmpezarAGrabar()
         relojInicio = CACurrentMediaTime()
+        ultimoCambioPausa = nil
+        modelo.grabacionEnPausa = false
         modelo.segundos = 0
         // Los avisos de la grabación empiezan limpios; la cámara que se cayó durante el arranque ya dejó el suyo.
         let camaraCaida = avisosVivos[.camara]
@@ -496,9 +546,10 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         guard fase == .grabando else { return }
         let ahora = CACurrentMediaTime()
         if canal == nil, ahora >= proximoIntentoCanal { proximoIntentoCanal = ahora + 1; reintentarCanal() }
-        modelo.segundos = ahora - relojInicio
+        let t = captura?.reloj.limitado(ahora) ?? ahora          // en pausa el tiempo se queda en el empalme
+        modelo.segundos = t - relojInicio
         if ahora - ultimoPico > 0.4 { modelo.nivel.recibir(pico: -160, t: ahora) }      // sin buffers el medidor baja solo
-        if ahora >= proximaRevisionMicrofono { proximaRevisionMicrofono = ahora + 1; revisarMicrofono(ahora) }
+        if ahora >= proximaRevisionMicrofono { proximaRevisionMicrofono = ahora + 1; revisarMicrofono(t) }
         if ahora >= proximaRevisionDisco { proximaRevisionDisco = ahora + 10; revisarDisco() }
         mostrarAvisos()
     }
@@ -510,7 +561,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         guard fase == .empezando || fase == .grabando else { return }
         ultimoPico = t
         modelo.nivel.recibir(pico: pico, t: t)
-        detector?.muestra(t: t, pico: pico)
+        // Un pico que cae en la pausa no cuenta: el detector mide en tiempo corrido, como el video.
+        if let c = captura?.reloj.corrido(t) { detector?.muestra(t: c, pico: pico) }
     }
 
     /// Cada segundo: 20 s o más sin sonido (también sin buffers) muestran o actualizan el aviso; si el sonido vuelve,
@@ -577,7 +629,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                     // Solo para esta grabación: no toca `Preferencias.microfono`.
                     try await c.cambiarMicrofono(a: mac.id)
                     guard fase == .grabando else { return }
-                    detector?.reiniciar(en: CACurrentMediaTime())
+                    detector?.reiniciar(en: c.reloj.limitado(CACurrentMediaTime()))
                     sonidoDesde = nil
                     modelo.microfonoEnGrabacion = .id(mac.id)      // la celda del panel muestra el que graba
                     avisosVivos[.microfono] = nil
@@ -620,7 +672,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         aviso.ocultar(); avisosVivos = [:]
         // Los tramos sin sonido se cierran en la hora de parada: el que sigue abierto también cuenta.
         var tramosSilencio: [ClosedRange<Double>] = []
-        if var d = detector { tramosSilencio = d.cerrar(en: horaDeParada) }
+        if var d = detector { tramosSilencio = d.cerrar(en: c.reloj.limitado(horaDeParada)) }
         let huboMicrofono = detector != nil
         detector = nil
         modelo.nivel.reiniciar()

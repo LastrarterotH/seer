@@ -12,10 +12,11 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     let anillo: CGFloat = 16                                // .anillo de la maqueta: 16 × 16, radio 6, trazo 2,2
     let separacion: CGFloat = 6
     let punto: CGFloat = 8
+    let barrasPausa: CGFloat = 8                            // dos barras de 2,5 pt con 3 pt entre ellas
     let insignia: CGFloat = 7, halo: CGFloat = 1.5
     let margenInsignia: CGFloat = 4                         // lo que la insignia sobresale por la derecha (`right: -4px`)
 
-    var conOjo = false, conPunto = false, plantilla = true, conInsignia = false
+    var conOjo = false, conPunto = false, conPausa = false, plantilla = true, conInsignia = false
     var avance: Double?
     var texto: String?
     var peso = NSFont.Weight.medium
@@ -29,6 +30,9 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     case .grabando(let t):
         conPunto = true; plantilla = false; texto = t; peso = .semibold
         descripcion = "\(Marca.nombre): grabando, \(t)"
+    case .enPausa(let t):
+        conPausa = true; plantilla = false; texto = t; peso = .semibold
+        descripcion = "\(Marca.nombre): \(TextoPausa.enPausa.lowercased()), \(t)"
     case .exportando(let x, let hay):
         avance = max(0, min(1, x)); conInsignia = hay
         descripcion = "\(Marca.nombre): exportando, \(Int((x * 100).rounded())) %"
@@ -41,6 +45,7 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     if conOjo { ancho += ojo.width }
     if avance != nil { ancho += anillo }
     if conPunto { ancho += punto }
+    if conPausa { ancho += barrasPausa }
     if texto != nil { ancho += (ancho > 0 ? separacion : 0) + ceil(medidaTexto.width) }
     let anchoFigura = conOjo ? ojo.width : anillo           // la insignia va en la esquina de la figura, antes del texto
     if conInsignia { ancho += margenInsignia }
@@ -71,6 +76,14 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
             Diseno.rojoAppKit.withAlphaComponent(latido).setFill()
             NSBezierPath(ovalIn: NSRect(x: x, y: (alto - punto) / 2, width: punto, height: punto)).fill()
             x += punto + separacion
+        }
+        if conPausa {
+            // Dos barras verticales en tinta (el color del texto de la barra), sin latido.
+            NSColor.textColor.setFill()
+            for dx in [CGFloat(0), 5.5] {
+                NSBezierPath(roundedRect: NSRect(x: x + dx, y: (alto - 10) / 2, width: 2.5, height: 10), xRadius: 0.8, yRadius: 0.8).fill()
+            }
+            x += barrasPausa + separacion
         }
         if let t = texto {
             let color: NSColor = plantilla ? .black : .textColor
@@ -133,7 +146,7 @@ final class IconoBarra: NSObject {
         let (e, abierto) = withObservationTracking {
             (estadoIcono(fase: modelo.fase, cuenta: modelo.cuenta, segundos: modelo.segundos,
                          exportando: modelo.exportacion?.progreso, pausada: modelo.exportacion?.pausada ?? false,
-                         sinVer: modelo.tarjetas.sinVer),
+                         sinVer: modelo.tarjetas.sinVer, grabacionEnPausa: modelo.grabacionEnPausa),
              modelo.panelAbierto)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.observar() } }
