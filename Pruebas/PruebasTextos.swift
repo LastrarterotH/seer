@@ -78,9 +78,6 @@ func pruebasTextos() {
         let f = tarjeta(.videoListo(destino: url, duracion: 83, bytes: 215_000_000, faltas: [Falta(pieza: .microfono, motivo: .noEstaEnLaGrabacion)]))
         try igual(f.lineas, ["Sin micrófono: esta grabación no lo tiene."])
         try igual(f.acciones, [.mostrarEnFinder, .abrir])
-        let sinBorrar = tarjeta(.videoListo(destino: url, duracion: 83, bytes: 215_000_000, faltas: [], previoSinBorrar: true))
-        try igual(sinBorrar.lineas, ["El video anterior no se pudo mandar a la Papelera."])
-        try igual(sinBorrar.cuerpo, "1:23, 215 MB")
         try igual(tarjeta(.errorAlExportar(incompleta: true, detalle: "d")), ContenidoTarjeta(
             titulo: "No se pudo exportar", cuerpo: "Esta grabación está incompleta.", acciones: [.detalles], invertida: true, detalle: "d"))
         try igual(tarjeta(.errorAlExportar(incompleta: false, detalle: "d")), ContenidoTarjeta(
@@ -334,7 +331,6 @@ func pruebasTextos() {
             .errorAlEmpezar(.otra, detalle: "d", ajustesAbiertos: true),
             .exportando(nombre: "Hoy, 22:15", progreso: 0.5, restante: "Faltan unos 40 s", pausada: true),
             .videoListo(destino: url, duracion: 83, bytes: 215_000_000, faltas: r.faltas),
-            .videoListo(destino: url, duracion: 83, bytes: 215_000_000, faltas: [], previoSinBorrar: true),
             .errorAlExportar(incompleta: true, detalle: "d"), .errorAlExportar(incompleta: false, detalle: "d"),
             .exportacionVacia(detalle: "d")]
         for t in tipos {

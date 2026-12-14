@@ -11,7 +11,6 @@ struct ResultadoExportacion {
     var velocidad: Double       // duracionVideo / segundosExportando
     var avisos: [Aviso] = []   // pistas que no se pudieron incluir
     var cuadrosLeidos = 0       // cuadros decodificados de la pantalla
-    var previoSinBorrar = false // el video anterior no se pudo mandar a la Papelera: el nuevo igual quedó
 }
 
 /// Tramos lógicos de un archivo cuyo tiempo es el de la grabación más `desfase`: por cada tramo del mapa,
@@ -415,8 +414,6 @@ final class Exportador {
     let carpeta: URL
     let eventos: Eventos
     let proyecto: Proyecto
-    /// Manda un archivo a la Papelera. Las pruebas la reemplazan para no ensuciar la del usuario o para simular una falla.
-    var papelera: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     /// Arma la composición del audio (solo audio). Las pruebas la reemplazan para simular una falla técnica.
     var armarAudio: (Proyecto, Eventos, URL, MapaTiempo, PistaMusica?) throws -> ComposicionEditada = { p, e, c, m, musica in
         try ComposicionEditada(proyecto: p, eventos: e, carpeta: c, mapa: m, conVideo: false, musica: musica)
@@ -485,17 +482,18 @@ final class Exportador {
         pantalla < grabacion - 0.5 / Double(max(fps, 1)) ? max(pantalla, 0) : grabacion
     }
 
-    /// A una ruta elegida a mano: si ya hay un archivo ahí, el nuevo lo reemplaza al terminar.
+    /// A una ruta elegida a mano (el panel de guardar de la app o --salida): si ya hay un archivo ahí, el nuevo lo
+    /// reemplaza solo al terminar bien (`Exportados.colocar`). El panel ya le preguntó a la persona si reemplazarlo.
     func exportar(a destino: URL, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
         try autoreleasepool { try exportarInterno(a: destino, video: nil, ajustes: ajustes, control: control, progreso: progreso) }
     }
 
-    /// Al video que Seer nombra solo: nunca pisa un archivo ajeno y el anterior del mismo proyecto va a la Papelera
-    /// (`Exportados.colocar`). El destino real va en el resultado.
+    /// Al video que Seer nombra solo: el primer nombre libre, sin reemplazar ni mandar a la Papelera nada, tampoco un
+    /// video anterior del mismo proyecto. El destino real va en el resultado.
     func exportar(como video: VideoDelProyecto, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
-        let destino = Exportados.destino(nombre: video.nombre, en: video.carpeta, previo: video.previo())
+        let destino = Exportados.destino(nombre: video.nombre, en: video.carpeta)
         return try autoreleasepool { try exportarInterno(a: destino, video: video, ajustes: ajustes, control: control, progreso: progreso) }
     }
 
@@ -777,14 +775,15 @@ final class Exportador {
             _ = fallar("")
             throw ErrorExportador.cancelada
         }
-        var final = destino, previoSinBorrar = false
+        var final = destino
         do {
             if let video {
-                (final, previoSinBorrar) = try Exportados.colocar(salida, como: video, papelera: papelera)
-            } else if FileManager.default.fileExists(atPath: destino.path) {
-                _ = try FileManager.default.replaceItemAt(destino, withItemAt: salida)
+                // El nombre libre se busca otra vez: en lo que tardó la exportación otro archivo pudo ocupar el primero.
+                // Mover nunca reemplaza: si justo aparece otro con ese nombre, falla en vez de pisarlo.
+                final = Exportados.destino(nombre: video.nombre, en: video.carpeta)
+                try FileManager.default.moveItem(at: salida, to: final)
             } else {
-                try FileManager.default.moveItem(at: salida, to: destino)
+                try Exportados.colocar(salida, en: destino)
             }
         } catch {
             try? FileManager.default.removeItem(at: salida)
@@ -793,7 +792,7 @@ final class Exportador {
         let segundos = Date().timeIntervalSince(inicio)
         return ResultadoExportacion(destino: final, duracionVideo: duracionVideo, segundosExportando: segundos, cuadros: n,
                                     velocidad: duracionVideo / max(segundos, 1e-9), avisos: avisos,
-                                    cuadrosLeidos: pantalla.cuadrosLeidos, previoSinBorrar: previoSinBorrar)
+                                    cuadrosLeidos: pantalla.cuadrosLeidos)
     }
 
     /// Compone el cuadro del segundo `t` y lo guarda como PNG (con `AVAssetImageGenerator`, tolerancia cero).

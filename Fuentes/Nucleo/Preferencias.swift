@@ -64,6 +64,7 @@ struct Preferencias: Codable, Equatable {
     var cuentaRegresiva = 3                       // segundos: 0, 3 o 5
     var carpeta: String? = nil                    // ruta elegida en Ajustes; nil = "Seer" dentro de Películas
     var carpetaExportados: String? = nil          // ruta elegida en Ajustes para los videos; nil = "Videos exportados" en la carpeta de Seer
+    var carpetaUltimaExportacion: String? = nil   // la carpeta elegida en el último panel de Exportar; ahí abre el siguiente
     var ocultarIconosEscritorio = true            // la pantalla y la zona se graban sin los íconos del escritorio
     var primerUsoVisto = false
     var estiloMusica: String? = nil               // el último estilo de música elegido (id del catálogo)
@@ -88,6 +89,7 @@ struct Preferencias: Codable, Equatable {
         cuentaRegresiva = (try? c.decodeIfPresent(Int.self, forKey: .cuentaRegresiva)) ?? cuentaRegresiva
         carpeta = (try? c.decodeIfPresent(String.self, forKey: .carpeta)) ?? carpeta
         carpetaExportados = (try? c.decodeIfPresent(String.self, forKey: .carpetaExportados)) ?? carpetaExportados
+        carpetaUltimaExportacion = (try? c.decodeIfPresent(String.self, forKey: .carpetaUltimaExportacion)) ?? carpetaUltimaExportacion
         ocultarIconosEscritorio = (try? c.decodeIfPresent(Bool.self, forKey: .ocultarIconosEscritorio)) ?? ocultarIconosEscritorio
         primerUsoVisto = (try? c.decodeIfPresent(Bool.self, forKey: .primerUsoVisto)) ?? primerUsoVisto
         estiloMusica = (try? c.decodeIfPresent(String.self, forKey: .estiloMusica)) ?? estiloMusica

@@ -73,14 +73,18 @@ final class Editores {
     /// Hay un editor a la vista (también minimizado: así no se pierde del Dock).
     var hayAlaVista: Bool { ventanas.contains { $0.aLaVista } }
 
-    /// "Exportar" de la hoja del editor: fija la salida elegida (sin paso de deshacer) y exporta la copia que se ve; guardar
-    /// lo pendiente lo hace `Exportaciones.exportar`, la ruta de todos.
+    /// "Exportar" de la hoja del editor (la hoja ya se cerró): abre el panel de guardar como hoja de la ventana. Al elegir
+    /// el destino fija la salida elegida (sin paso de deshacer) y exporta la copia que se ve; cancelar no cambia ni exporta
+    /// nada. Guardar lo pendiente lo hace `Exportaciones.exportar`, la ruta de todos.
     private func exportar(_ ventana: VentanaEditor, _ salida: Salida) {
-        let carpeta = ventana.carpeta
-        guard let m = ventana.modelo, m.motivoSinExportar == nil else { return }
+        guard let w = ventana.ventana, let m = ventana.modelo, m.motivoSinExportar == nil else { return }
         m.reproductor?.pausar()
-        m.fijarSalida(salida)
-        exportaciones.exportar(carpeta, proyecto: m.proyecto, salida: salida)
+        exportaciones.pedirDestino(ventana.carpeta, sobre: w) { [weak self, weak ventana] destino in
+            // Lo que pasó mientras el panel estaba abierto (una grabación, otra exportación) puede impedirlo ahora.
+            guard let self, let ventana, let m = ventana.modelo, m.motivoSinExportar == nil else { return }
+            m.fijarSalida(salida)
+            self.exportaciones.exportar(ventana.carpeta, a: destino, proyecto: m.proyecto, salida: salida)
+        }
     }
 
     /// La grabación de la carpeta, para la barra de título: de la lista de Grabaciones o de las tarjetas; si no, la

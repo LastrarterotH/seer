@@ -156,7 +156,7 @@ struct HojaExportar: View {
 
 extension VentanaEditor {
     /// Abre la hoja de Exportar sobre la ventana y pausa la reproducción. Esc o Cancelar la cierran; Exportar la cierra y
-    /// entrega la salida elegida a `exportar`.
+    /// entrega la salida elegida a `exportar`, que abre el panel de guardar para el nombre y la carpeta.
     func abrirHojaExportar() {
         guard let w = ventana, let m = modelo, m.motivoSinExportar == nil, w.attachedSheet == nil else { return }
         m.reproductor?.pausar()

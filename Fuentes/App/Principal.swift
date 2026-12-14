@@ -78,8 +78,9 @@ enum Principal {
                 abrirGrabaciones: { panel.cerrar(); grabaciones.mostrar() },
                 salir: { NSApp.terminate(nil) },
                 abrirAjustesEnAtajo: { panel.cerrar(); ajustes.mostrar(enAtajo: true) },
-                // Si su editor está abierto, `exportar` primero escribe lo pendiente (decisión 25).
-                exportar: { exportaciones.exportar($0) },
+                // Primero el panel de guardar: el de la barra está en nivel .statusBar, así que se cierra del todo antes
+                // para no taparlo. Si su editor está abierto, `exportar` primero escribe lo pendiente (decisión 25).
+                exportar: { carpeta in panel.cerrar { exportaciones.exportarPreguntando(carpeta) } },
                 abrirEditor: { panel.cerrar(); editores.abrir($0) },
                 mostrarEnFinder: { panel.cerrar(); NSWorkspace.shared.activateFileViewerSelecting([$0]) },
                 // El panel está en nivel .statusBar: se cierra del todo antes de abrir el cuadro, o quedaría encima.
@@ -331,20 +332,20 @@ enum Principal {
             let r: ResultadoExportacion
             if let salida { r = try exportador.exportar(a: URL(fileURLWithPath: salida), ajustes: ajustes, progreso: avance) }
             else {
-                // Sin --salida, la misma regla que la app: carpeta de videos exportados, con el nombre del proyecto y sin pisar a otro.
+                // Sin --salida: la carpeta de videos exportados, con el nombre del proyecto o el primero libre. Sin panel
+                // que pregunte, nunca reemplaza nada, tampoco el video anterior de este proyecto.
                 let preferencias = Preferencias.cargar(de: .standard)
                 let carpetaVideos = Exportados.carpeta(elegida: preferencias.carpetaExportados,
                                                        raiz: preferencias.carpeta.map { URL(fileURLWithPath: $0) } ?? Grabaciones.porDefecto)
                 try FileManager.default.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
-                let video = VideoDelProyecto(paquete: UbicacionPaquete(carpeta), proyecto: exportador.proyecto, carpeta: carpetaVideos)
+                let video = VideoDelProyecto(nombre: UbicacionPaquete(carpeta).nombre, carpeta: carpetaVideos)
                 r = try exportador.exportar(como: video, ajustes: ajustes, progreso: avance)
             }
             for aviso in r.avisos { print("Aviso: \(textoRegistro(aviso))") }
-            if r.previoSinBorrar { print("Aviso: el video anterior no se pudo mandar a la Papelera.") }
             // El video ya está hecho: si no se puede recordar, es un aviso y no una falla de la exportación.
             if salida == nil {
                 do { try Exportados.recordar(r.destino, en: carpeta) }
-                catch { print("Aviso: no pude anotar el video en el proyecto (\(error.localizedDescription)); la próxima exportación no lo reemplazará.") }
+                catch { print("Aviso: no pude anotar el video en el proyecto (\(error.localizedDescription)).") }
             }
             print(r.destino.path)
             print("Listo: \(decimal(r.duracionVideo)) s de video en \(decimal(r.segundosExportando)) s (\(decimal(r.velocidad)) veces más rápido que el video)")

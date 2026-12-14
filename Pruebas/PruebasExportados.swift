@@ -12,27 +12,54 @@ func pruebasExportados() {
         try igual(Exportados.carpeta(elegida: "/x/y", raiz: URL(fileURLWithPath: "/r")).path, "/x/y")
         try igual(Exportados.nombreCarpeta, "Videos exportados")
     }
-    prueba("destino: nombre del proyecto más .mp4; con el de otro proyecto agrega 2 y 3") {
+    prueba("exportar: nombre propuesto") {
+        try igual(Exportados.nombrePropuesto(proyecto: "Grabación 2026-12-14 10-41"), "Grabación 2026-12-14 10-41.mp4")
+        try igual(Exportados.nombrePropuesto(proyecto: "Clase 1/2: intro"), "Clase 1-2- intro.mp4")
+    }
+    prueba("exportar: carpeta propuesta") {
+        let porDefecto = URL(fileURLWithPath: "/r/Videos exportados", isDirectory: true)
+        let ultima = "/u/Clases"
+        try igual(Exportados.carpetaPropuesta(ultima: ultima, porDefecto: porDefecto, existe: { _ in true }).path, ultima)
+        try igual(Exportados.carpetaPropuesta(ultima: ultima, porDefecto: porDefecto, existe: { $0.path != ultima }), porDefecto)
+        try igual(Exportados.carpetaPropuesta(ultima: nil, porDefecto: porDefecto, existe: { _ in true }), porDefecto)
+    }
+    prueba("exportar: colocar reemplaza solo al final") {
+        let d = try carpetaNueva("exp-colocar")
+        let destino = d.appendingPathComponent("Clase 1.mp4")
+        try Data("viejo".utf8).write(to: destino)
+        let temporal = d.appendingPathComponent(".Clase 1.mp4.parcial.mp4")
+        try Data("nuevo".utf8).write(to: temporal)
+        try Exportados.colocar(temporal, en: destino)
+        try igual(String(decoding: try Data(contentsOf: destino), as: UTF8.self), "nuevo")
+        try esperar(!fm.fileExists(atPath: temporal.path), "el temporal debía irse")
+        // Si el temporal no existe (la exportación no llegó a dejarlo), falla y el destino anterior queda intacto.
+        try Data("viejo".utf8).write(to: destino)
+        var fallo = false
+        do { try Exportados.colocar(d.appendingPathComponent(".no-existe.parcial.mp4"), en: destino) } catch { fallo = true }
+        try esperar(fallo, "colocar un temporal que no existe debía fallar")
+        try igual(String(decoding: try Data(contentsOf: destino), as: UTF8.self), "viejo")
+        // Sin nada en el destino, el temporal pasa a ser el destino.
+        let otro = d.appendingPathComponent("Clase 2.mp4")
+        try Data("nuevo".utf8).write(to: temporal)
+        try Exportados.colocar(temporal, en: otro)
+        try igual(String(decoding: try Data(contentsOf: otro), as: UTF8.self), "nuevo")
+    }
+    prueba("destino: nombre del proyecto más .mp4; con uno ocupado agrega 2 y 3") {
         let d = try carpetaNueva("exp-destino")
-        try igual(Exportados.destino(nombre: "Clase 1", en: d, previo: nil), d.appendingPathComponent("Clase 1.mp4"))
+        try igual(Exportados.destino(nombre: "Clase 1", en: d), d.appendingPathComponent("Clase 1.mp4"))
         try archivo(d.appendingPathComponent("Clase 1.mp4"))
-        try igual(Exportados.destino(nombre: "Clase 1", en: d, previo: nil), d.appendingPathComponent("Clase 1 2.mp4"))
+        try igual(Exportados.destino(nombre: "Clase 1", en: d), d.appendingPathComponent("Clase 1 2.mp4"))
         try archivo(d.appendingPathComponent("Clase 1 2.mp4"))
-        try igual(Exportados.destino(nombre: "Clase 1", en: d, previo: nil), d.appendingPathComponent("Clase 1 3.mp4"))
+        try igual(Exportados.destino(nombre: "Clase 1", en: d), d.appendingPathComponent("Clase 1 3.mp4"))
     }
-    prueba("destino: el video anterior del mismo proyecto no cuenta como choque") {
-        let d = try carpetaNueva("exp-previo")
+    prueba("destino: el video anterior del mismo proyecto también está ocupado y queda donde estaba") {
+        let c = try prepararCarpeta("exp-previo", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("exp-previo-d")
         let v = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(v)
-        try igual(Exportados.destino(nombre: "Clase 1", en: d, previo: v), v)
-    }
-    prueba("destino tras renombrar: el video anterior no bloquea el nombre nuevo") {
-        let d = try carpetaNueva("exp-renombrar")
-        let previo = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(previo)
-        try archivo(d.appendingPathComponent("Clase 2.mp4"))
-        try igual(Exportados.destino(nombre: "Clase 2", en: d, previo: previo), d.appendingPathComponent("Clase 2 2.mp4"))
-        try igual(Exportados.destino(nombre: "Clase 3", en: d, previo: previo), d.appendingPathComponent("Clase 3.mp4"))
+        try archivo(v, bytes: 33)
+        try Exportados.recordar(v, en: c)
+        try igual(Exportados.destino(nombre: "Clase 1", en: d), d.appendingPathComponent("Clase 1 2.mp4"))
+        try igual(try Data(contentsOf: v).count, 33)
     }
     prueba("recordar escribe ultimoVideo y su huella en el proyecto.json del paquete") {
         let c = try prepararCarpeta("exp-recordar", pantalla: [(0, azul)], duracion: 1)
@@ -45,142 +72,39 @@ func pruebasExportados() {
         try igual(p.ultimoVideo, v.path)
         try igual(p.ultimoVideoBytes, 123)
         try esperar(p.ultimoVideoFecha != nil, "falta la fecha del video")
-        try igual(Exportados.previo(de: p, paquete: c)?.path, v.path)
+        try igual(p.ultimoVideoPaquete, Exportados.identidad(de: c))
     }
-    prueba("previo: solo si existe y su tamaño y su fecha son los guardados") {
-        let c = try prepararCarpeta("exp-huella", pantalla: [(0, azul)], duracion: 1)
-        let d = try carpetaNueva("exp-huella-d")
-        let v = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(v, bytes: 50)
-        try Exportados.recordar(v, en: c)
-        let eventos = try Eventos.cargar(c.appendingPathComponent("eventos.json"))
-        let p = try Proyecto.cargar(c.appendingPathComponent("proyecto.json"), eventos: eventos)
-        try esperar(Exportados.previo(de: p, paquete: c) != nil, "el video propio no se reconoce")
-        // Otro archivo de distinto tamaño en la misma ruta.
-        try archivo(v, bytes: 99)
-        try esperar(Exportados.previo(de: p, paquete: c) == nil, "un archivo de otro tamaño no es el video propio")
-        // Mismo tamaño, otra fecha.
-        try archivo(v, bytes: 50)
-        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: v.path)
-        try esperar(Exportados.previo(de: p, paquete: c) == nil, "un archivo de otra fecha no es el video propio")
-        // Ya no existe.
-        try fm.removeItem(at: v)
-        try esperar(Exportados.previo(de: p, paquete: c) == nil, "un video que no existe no es previo")
-        // Sin huella guardada, no se toca nada.
-        var sin = p
-        sin.ultimoVideoBytes = nil
-        try esperar(Exportados.previo(de: sin, paquete: c) == nil, "sin huella no hay previo")
-    }
-    prueba("previo: sin la identidad guardada no hay previo") {
-        let c = try prepararCarpeta("exp-sin-id", pantalla: [(0, azul)], duracion: 1)
-        let d = try carpetaNueva("exp-sin-id-d")
-        let v = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(v)
-        try Exportados.recordar(v, en: c)
-        let eventos = try Eventos.cargar(c.appendingPathComponent("eventos.json"))
-        var p = try Proyecto.cargar(c.appendingPathComponent("proyecto.json"), eventos: eventos)
-        p.ultimoVideoPaquete = nil
-        try esperar(Exportados.previo(de: p, paquete: c) == nil, "sin identidad no debía haber previo")
-    }
-    prueba("una copia del paquete no reclama el video del original") {
-        let c = try carpetaNueva("exp-copia")
-        let orig = try prepararCarpeta("exp-copia-o", pantalla: [(0, azul)], duracion: 1)
-        let original = c.appendingPathComponent("Clase 1.seer")
-        try fm.moveItem(at: orig, to: original)
-        let d = try carpetaNueva("exp-copia-d")
-        let v = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(v)
-        try Exportados.recordar(v, en: original)
-        let copia = c.appendingPathComponent("Clase 1 copia.seer")
-        try fm.copyItem(at: original, to: copia)
-        let eventos = try Eventos.cargar(copia.appendingPathComponent("eventos.json"))
-        let pc = try Proyecto.cargar(copia.appendingPathComponent("proyecto.json"), eventos: eventos)
-        try esperar(Exportados.previo(de: pc, paquete: copia) == nil, "la copia no debe tener previo")
-        try igual(Exportados.destino(nombre: "Clase 1", en: d, previo: nil), d.appendingPathComponent("Clase 1 2.mp4"))
-        // Exportar la copia: el video del original no va a la papelera.
-        var enviados: [URL] = []
-        let e = try Exportador(carpeta: copia)
-        e.papelera = { enviados.append($0) }
-        let r = try e.exportar(como: VideoDelProyecto(nombre: "Clase 1", carpeta: d,
-                                                      previo: { Exportados.previo(de: e.proyecto, paquete: copia) }))
-        try igual(enviados, [])
-        try igual(try Data(contentsOf: v).count, 10)
-        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
-        // El original sigue reconociendo su video.
-        let po = try Proyecto.cargar(original.appendingPathComponent("proyecto.json"), eventos: eventos)
-        try esperar(Exportados.previo(de: po, paquete: original) != nil, "el original perdió su previo")
-    }
-    prueba("un paquete renombrado conserva su previo") {
-        let c = try carpetaNueva("exp-renom")
-        let orig = try prepararCarpeta("exp-renom-o", pantalla: [(0, azul)], duracion: 1)
+    prueba("identidad: un paquete renombrado la conserva y una copia tiene otra") {
+        let c = try carpetaNueva("exp-identidad")
+        let orig = try prepararCarpeta("exp-identidad-o", pantalla: [(0, azul)], duracion: 1)
         let a = c.appendingPathComponent("A.seer")
         try fm.moveItem(at: orig, to: a)
-        let d = try carpetaNueva("exp-renom-d")
-        let v = d.appendingPathComponent("A.mp4")
-        try archivo(v)
-        try Exportados.recordar(v, en: a)
+        let antes = Exportados.identidad(de: a)
+        try esperar(antes != nil, "sin identidad")
         let b = c.appendingPathComponent("B.seer")
         try fm.moveItem(at: a, to: b)
-        let eventos = try Eventos.cargar(b.appendingPathComponent("eventos.json"))
-        let p = try Proyecto.cargar(b.appendingPathComponent("proyecto.json"), eventos: eventos)
-        try igual(Exportados.previo(de: p, paquete: b)?.path, v.path)
+        try igual(Exportados.identidad(de: b), antes)
+        let copia = c.appendingPathComponent("B copia.seer")
+        try fm.copyItem(at: b, to: copia)
+        try esperar(Exportados.identidad(de: copia) != antes, "la copia no debía tener la misma identidad")
     }
-    prueba("colocar: con el previo en otra ruta, si dejar el nuevo falla el previo sigue en su sitio") {
-        let d = try carpetaNueva("exp-colocar-1")
-        let previo = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(previo, bytes: 33)
-        var enviados: [URL] = []
-        let fantasma = d.appendingPathComponent(".no-existe.parcial.mp4")
-        var fallo = false
-        do {
-            _ = try Exportados.colocar(fantasma, como: VideoDelProyecto(nombre: "Clase 2", carpeta: d, previo: { previo }),
-                                       papelera: { enviados.append($0) })
-        } catch { fallo = true }
-        try esperar(fallo, "dejar un temporal que no existe debía fallar")
-        try igual(enviados, [])
-        try igual(try Data(contentsOf: previo).count, 33)
-    }
-    prueba("colocar: con el previo en otra ruta, primero deja el nuevo y después manda el previo a la papelera") {
-        let d = try carpetaNueva("exp-colocar-2")
-        let previo = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(previo, bytes: 33)
-        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
-        try archivo(temporal, bytes: 44)
-        var vistoAlMandar: Bool?
-        let destino = d.appendingPathComponent("Clase 2.mp4")
-        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 2", carpeta: d, previo: { previo }), papelera: {
-            vistoAlMandar = fm.fileExists(atPath: destino.path)
-            try fm.removeItem(at: $0)
-        })
-        try igual(r.destino, destino)
-        try igual(vistoAlMandar, true)
-        try esperar(!r.previoSinBorrar, "no debía avisar")
-        try igual(try Data(contentsOf: destino).count, 44)
-    }
-    prueba("colocar: misma ruta y la papelera falla: el nuevo toma un nombre libre y el previo no se toca") {
-        let d = try carpetaNueva("exp-colocar-3")
-        let previo = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(previo, bytes: 33)
-        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
-        try archivo(temporal, bytes: 44)
-        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 1", carpeta: d, previo: { previo }),
-                                       papelera: { _ in throw CocoaError(.fileWriteNoPermission) })
-        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
-        try esperar(r.previoSinBorrar, "debía avisar")
-        try igual(try Data(contentsOf: previo).count, 33)
-        try igual(try Data(contentsOf: r.destino).count, 44)
-    }
-    prueba("colocar: un archivo ajeno en el destino no se pisa y el nuevo toma un nombre libre") {
-        let d = try carpetaNueva("exp-colocar-4")
-        let ajeno = d.appendingPathComponent("Clase 1.mp4")
-        try archivo(ajeno, bytes: 7)
-        let temporal = d.appendingPathComponent(".nuevo.parcial.mp4")
-        try archivo(temporal, bytes: 44)
-        var enviados: [URL] = []
-        let r = try Exportados.colocar(temporal, como: VideoDelProyecto(nombre: "Clase 1", carpeta: d, previo: { nil }),
-                                       papelera: { enviados.append($0) })
-        try igual(r.destino.lastPathComponent, "Clase 1 2.mp4")
-        try igual(enviados, [])
-        try igual(try Data(contentsOf: ajeno).count, 7)
+    prueba("exportar dos veces el mismo proyecto: el primer video queda donde estaba") {
+        // El caso del usuario: exporta a 60 cuadros, después a 30, y el primero no se reemplaza ni va a la Papelera.
+        let c = try prepararCarpeta("exp-dos-veces", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("exp-dos-veces-d")
+        let e = try Exportador(carpeta: c)
+        let r1 = try e.exportar(como: VideoDelProyecto(nombre: "Clase 1", carpeta: d), ajustes: Salida(ancho: 192, alto: 108, fps: 60))
+        try Exportados.recordar(r1.destino, en: c)
+        let primero = try Data(contentsOf: r1.destino)
+        let e2 = try Exportador(carpeta: c)
+        let r2 = try e2.exportar(como: VideoDelProyecto(nombre: "Clase 1", carpeta: d), ajustes: Salida(ancho: 192, alto: 108, fps: 30))
+        try igual(r1.destino.lastPathComponent, "Clase 1.mp4")
+        try igual(r2.destino.lastPathComponent, "Clase 1 2.mp4")
+        try igual(try Data(contentsOf: r1.destino), primero)
+        // Con un nombre elegido a mano distinto, los dos siguen ahí.
+        let elegido = d.appendingPathComponent("Clase 1 a 30.mp4")
+        _ = try e2.exportar(a: elegido, ajustes: Salida(ancho: 192, alto: 108, fps: 30))
+        try igual(try Data(contentsOf: r1.destino), primero)
+        try esperar(fm.fileExists(atPath: r2.destino.path) && fm.fileExists(atPath: elegido.path), "faltan videos")
     }
 }

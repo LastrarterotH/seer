@@ -153,6 +153,24 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d).carpetaExportados, "/tmp/videos")
     }
 
+    prueba("preferencias: la carpeta de la última exportación") {
+        func leer(_ json: String) throws -> Preferencias { try JSONDecoder().decode(Preferencias.self, from: Data(json.utf8)) }
+        try igual(try leer("{}").carpetaUltimaExportacion, nil)
+        try igual(try leer(jsonDeHoy).carpetaUltimaExportacion, nil)
+        try igual(try leer(#"{"carpetaUltimaExportacion": "/u/Clases"}"#).carpetaUltimaExportacion, "/u/Clases")
+        // Un valor que no se entiende no arrastra a los demás.
+        let p = try leer(#"{"carpetaUltimaExportacion": 5, "fps": 30}"#)
+        try igual(p.carpetaUltimaExportacion, nil)
+        try igual(p.fps, 30)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var q = Preferencias()
+        q.carpetaUltimaExportacion = "/u/Clases"
+        q.guardar(en: d)
+        try igual(Preferencias.cargar(de: d), q)
+    }
+
     prueba("preferencias: estilo de la música") {
         func leer(_ json: String) throws -> Preferencias { try JSONDecoder().decode(Preferencias.self, from: Data(json.utf8)) }
         try igual(try leer("{}").estiloMusica, nil)

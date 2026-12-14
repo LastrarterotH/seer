@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 
 extension ModeloApp {
     /// Por qué "Exportar" no está disponible; nil si lo está.
@@ -50,16 +51,58 @@ final class Exportaciones {
         return modelo.grabaciones.first { $0.carpeta.path == carpeta.path }
     }
 
-    /// La única ruta para exportar: el menú "···" de Grabaciones, la tarjeta y la hoja del editor terminan aquí. Antes
-    /// de leer nada, el editor abierto de esa carpeta escribe lo pendiente. Sin `proyecto` exporta lo guardado; con
-    /// `proyecto`, la copia del momento (el editor la pasa tal como el usuario la ve), y `salida`, si viene, manda sobre la suya.
-    func exportar(_ carpeta: URL, proyecto: Proyecto? = nil, salida: Salida? = nil) {
+    /// El panel de guardar que abre toda exportación que pide la persona (decisión 6): propone "<proyecto>.mp4" en la
+    /// carpeta de la última exportación, o en la de Ajustes ("Videos exportados" si no eligió otra). Si el nombre ya
+    /// existe, el mismo panel pregunta si reemplazarlo: Seer nunca reemplaza por su cuenta. Con `ventana`, el panel es una
+    /// hoja de esa ventana (el editor); sin ella, va solo y con la app al frente (el panel de la barra y Grabaciones).
+    /// Cancelar no llama a `alElegir`: no se exporta nada ni aparece una tarjeta.
+    func pedirDestino(_ carpeta: URL, sobre ventana: NSWindow?, alElegir: @escaping (URL) -> Void) {
+        // Con otra exportación en curso o grabando no se exportaría: no tiene sentido preguntar.
+        guard modelo.exportacion == nil, !modelo.grabando else { return }
+        let porDefecto = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
+        let propuesta = Exportados.carpetaPropuesta(ultima: modelo.preferencias.carpetaUltimaExportacion, porDefecto: porDefecto) {
+            var esCarpeta: ObjCBool = false
+            return FileManager.default.fileExists(atPath: $0.path, isDirectory: &esCarpeta) && esCarpeta.boolValue
+        }
+        // En la primera exportación "Videos exportados" todavía no existe: se crea, o el panel abriría en otra carpeta.
+        if propuesta == porDefecto { try? FileManager.default.createDirectory(at: porDefecto, withIntermediateDirectories: true) }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = Exportados.nombrePropuesto(proyecto: UbicacionPaquete(carpeta).nombre)
+        panel.directoryURL = propuesta
+        panel.allowedContentTypes = [.mpeg4Movie]
+        panel.prompt = "Exportar"
+        panel.canCreateDirectories = true
+        let elegido: (NSApplication.ModalResponse) -> Void = { respuesta in
+            guard respuesta == .OK, let url = panel.url else { return }
+            alElegir(url)
+        }
+        if let ventana {
+            panel.beginSheetModal(for: ventana, completionHandler: elegido)
+        } else {
+            // Sin ventana propia (la app puede estar en segundo plano, solo con el ícono de la barra): al frente, o el
+            // panel quedaría detrás de la app que se esté usando.
+            NSApp.activate(ignoringOtherApps: true)
+            elegido(panel.runModal())
+        }
+    }
+
+    /// Exportar desde el menú "···" de Grabaciones o desde una tarjeta: primero el panel de guardar, suelto.
+    func exportarPreguntando(_ carpeta: URL) {
+        pedirDestino(carpeta, sobre: nil) { [weak self] destino in self?.exportar(carpeta, a: destino) }
+    }
+
+    /// La única ruta para exportar: el menú "···" de Grabaciones, la tarjeta y la hoja del editor terminan aquí, con el
+    /// `destino` que la persona eligió en el panel de guardar (`pedirDestino`). Antes de leer nada, el editor abierto de
+    /// esa carpeta escribe lo pendiente. Sin `proyecto` exporta lo guardado; con `proyecto`, la copia del momento (el
+    /// editor la pasa tal como el usuario la ve), y `salida`, si viene, manda sobre la suya.
+    func exportar(_ carpeta: URL, a destino: URL, proyecto: Proyecto? = nil, salida: Salida? = nil) {
         guard modelo.exportacion == nil, !modelo.grabando else { return }
         guardarPendiente(carpeta)
         modelo.videosExportados[carpeta.path] = nil      // el "Mostrar en el Finder" es del video anterior
+        // El próximo panel de Exportar abre donde la persona eligió ahora.
+        modelo.preferencias.carpetaUltimaExportacion = destino.deletingLastPathComponent().path
         let ubicacion = UbicacionPaquete(carpeta)
         let nombre = ubicacion.nombre
-        let carpetaVideos = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
         let control = ControlExportacion()
         self.control = control
         self.nombre = nombre
@@ -75,11 +118,9 @@ final class Exportaciones {
                 let fm = FileManager.default
                 _ = try Grabaciones.recuperarSiFalta(carpeta, estilo: estiloNuevas)
                 let exportador = try Exportador(carpeta: carpeta, proyecto: proyecto)
-                try fm.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
-                // El video anterior solo cuenta si sigue siendo el que Seer dejó (misma ruta, tamaño y fecha); se revisa
-                // otra vez al final, igual que el destino.
-                let video = VideoDelProyecto(paquete: ubicacion, proyecto: exportador.proyecto, carpeta: carpetaVideos)
-                let r = try exportador.exportar(como: video, ajustes: salida, control: control) { p in
+                // Se escribe en un temporal junto al destino y solo al terminar bien ocupa su lugar: si la persona aceptó
+                // reemplazar un archivo, ese archivo sigue intacto hasta entonces (y para siempre si la exportación falla).
+                let r = try exportador.exportar(a: destino, ajustes: salida, control: control) { p in
                     // Como mucho una actualización por punto porcentual.
                     let pct = Int(max(0, min(1, p)) * 100)
                     guard pct != ultimo else { return }
@@ -90,8 +131,7 @@ final class Exportaciones {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         self?.termino(id, carpeta: carpeta, ubicacion: ubicacion, nombre: ubicacion.nombre, destino: r.destino,
-                                      duracion: r.duracionVideo, bytes: bytes, faltas: faltas(de: r.avisos),
-                                      previoSinBorrar: r.previoSinBorrar)
+                                      duracion: r.duracionVideo, bytes: bytes, faltas: faltas(de: r.avisos))
                     }
                 }
             } catch {
@@ -142,7 +182,7 @@ final class Exportaciones {
 
     /// El archivo ya está en su lugar: eso es el punto sin retorno. Si el cancelar llegó justo entonces, igual hay video.
     private func termino(_ id: Int, carpeta: URL, ubicacion: UbicacionPaquete, nombre: String, destino: URL, duracion: Double,
-                         bytes: Int64, faltas: [Falta], previoSinBorrar: Bool) {
+                         bytes: Int64, faltas: [Falta]) {
         if modelo.exportacion?.idTarjeta == id { modelo.exportacion = nil; control = nil }
         // El paquete pudo moverse mientras exportaba: se busca donde está hoy.
         let paquete = ubicacion.url
@@ -152,7 +192,7 @@ final class Exportaciones {
         }
         modelo.videosExportados[carpeta.path] = destino
         modelo.videosExportados[paquete.path] = destino
-        modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas, previoSinBorrar: previoSinBorrar),
+        modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas),
                                 carpeta: carpeta, panelAbierto: modelo.panelAbierto)
         modelo.refrescarGrabaciones()
         // Con una grabación por empezar o en curso, el Finder no salta al frente: taparía lo que se graba.

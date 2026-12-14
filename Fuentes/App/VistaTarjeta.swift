@@ -16,11 +16,11 @@ extension ModeloApp {
         case .exportar:
             if let c = t.carpeta { acciones.exportar(c) }              // la tarjeta de exportando la reemplaza
         case .mostrarEnFinder:
-            if case .videoListo(let destino, _, _, _, _) = t.tipo { acciones.mostrarEnFinder(destino) }
+            if case .videoListo(let destino, _, _, _) = t.tipo { acciones.mostrarEnFinder(destino) }
             else if let c = t.carpeta { acciones.mostrarEnFinder(c) }
             tarjetas.quitar(id: t.id)
         case .abrir:
-            if case .videoListo(let destino, _, _, _, _) = t.tipo { acciones.abrir(destino) }
+            if case .videoListo(let destino, _, _, _) = t.tipo { acciones.abrir(destino) }
             tarjetas.quitar(id: t.id)
         case .cancelar:
             acciones.cancelarExportacion()
