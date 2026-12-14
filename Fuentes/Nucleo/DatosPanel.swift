@@ -237,6 +237,9 @@ enum TextoPausa {
 /// Textos de los marcadores de la grabación.
 enum TextoMarcador {
     static let filaAjustes = "Atajo para marcar un momento"
+    static let borrar = "Borrar marcador"
+    /// Lo que lee VoiceOver en una banderita de la regla: "Marcador 2, 1:05".
+    static func etiqueta(_ m: Marcador) -> String { "Marcador \(m.id), \(partesTiempo(m.t).minutosSegundos)" }
 }
 
 enum AccionPausa: Equatable { case pausar, reanudar, ignorar }

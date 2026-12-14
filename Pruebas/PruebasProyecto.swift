@@ -13,6 +13,21 @@ private func eventosDe(duracion: Double, camaraInicio: Double? = nil, clics: [Cl
 }
 
 func pruebasProyecto() {
+    prueba("Proyecto sin marcadoresBorrados se lee como nil, y con ellos ida y vuelta") {
+        let dir = try carpetaProyecto()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ev = eventosDe(duracion: 20)
+        let p = Proyecto.inicial(eventos: ev)
+        let url = dir.appendingPathComponent("proyecto.json")
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as! [String: Any]
+        try esperar(json["marcadoresBorrados"] == nil)
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        try igual(try Proyecto.cargar(url, eventos: ev).marcadoresBorrados, nil)
+        var q = p
+        q.marcadoresBorrados = [2, 5]
+        try JSONEncoder().encode(q).write(to: url)
+        try igual(try Proyecto.cargar(url, eventos: ev).marcadoresBorrados, [2, 5])
+    }
     prueba("proyecto: el de 3B sin las claves nuevas abre igual") {
         let dir = try carpetaProyecto()
         defer { try? FileManager.default.removeItem(at: dir) }

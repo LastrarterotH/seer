@@ -98,7 +98,8 @@ func rellenar(_ ctx: CGContext, _ color: ColorEditor, _ r: CGRect) {
 
 /// `dibujarRegla` de la maqueta: marcas de `marcasRegla` (con 5 pt por cuadro o más, una por cuadro) y, acercada, la barra
 /// de 2 pt al pie con `porcionVisible`. Cada marca es una línea de 1 pt sobre un píxel entero del dispositivo.
-private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, duracion: Double, fps: Int, escala s: CGFloat) {
+private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, duracion: Double, fps: Int, escala s: CGFloat,
+                         marcadores: [Marcador]) {
     rellenar(ctx, PaletaEditor.ventana, CGRect(x: 0, y: 0, width: ancho, height: MedidasLinea.regla))
     let enCuadros = v.pps / Double(fps) >= VistaLinea.cuadroPorCuadroDesde
     for m in marcasRegla(v, duracion: duracion, fps: fps) {
@@ -123,6 +124,14 @@ private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, 
     if let p = porcionVisible(v, duracion: duracion) {
         rellenar(ctx, PaletaEditor.linea, CGRect(x: 0, y: MedidasLinea.regla - 2, width: ancho, height: 2))
         rellenar(ctx, PaletaEditor.gris, CGRect(x: p.x, y: MedidasLinea.regla - 2, width: max(6, p.ancho), height: 2))
+    }
+    // Las banderitas: asta de 1 pt de y = 4 al borde de la regla y banderín de 7 × 6 arriba a la derecha.
+    for m in marcadores {
+        let x = v.x(m.t)
+        guard x >= -8, x <= Double(ancho) + 8 else { continue }
+        let izq = izquierdaDeLinea(x, escala: s)
+        rellenar(ctx, PaletaEditor.marcador, CGRect(x: izq, y: 4, width: 1, height: MedidasLinea.regla - 4))
+        rellenar(ctx, PaletaEditor.marcador, CGRect(x: izq + 1, y: 4, width: 7, height: 6))
     }
 }
 
@@ -180,7 +189,7 @@ final class LineaTiempo: NSView {
     private let capaCabezal = CapaDibujada()
     private let capaPunta = CapaDibujada()
 
-    private var reglaPintada: (VistaLinea, Int)?
+    private var reglaPintada: (VistaLinea, Int, [Marcador])?
     private var rotuloPintado = ""
     private var guiaEn: Double?
     private var puntaManual: (t: Double, texto: String, detalle: String, arrastre: Bool)?
@@ -260,8 +269,9 @@ final class LineaTiempo: NSView {
     /// vista es otra; las barras, siempre; el cabezal, la guía y el recorrido solo se mueven.
     private func alCambiarVista() {
         let v = modelo.vista
-        if reglaPintada?.0 != v || reglaPintada?.1 != modelo.fps {
-            reglaPintada = (v, modelo.fps)
+        let marcadores = modelo.marcadores
+        if reglaPintada?.0 != v || reglaPintada?.1 != modelo.fps || reglaPintada?.2 != marcadores {
+            reglaPintada = (v, modelo.fps, marcadores)
             capaRegla.setNeedsDisplay()
         }
         let rotulo = rotuloRegla(v, fps: modelo.fps)
@@ -330,7 +340,7 @@ final class LineaTiempo: NSView {
         capaRegla.dibujar = { [weak self] ctx, size in
             guard let self else { return }
             pintarRegla(ctx, ancho: size.width, vista: self.modelo.vista, duracion: self.modelo.eventos.duracion,
-                        fps: self.modelo.fps, escala: self.escala)
+                        fps: self.modelo.fps, escala: self.escala, marcadores: self.modelo.marcadores)
         }
         CATransaction.commit()
         reglaPintada = nil
@@ -509,6 +519,12 @@ final class LineaTiempo: NSView {
         switch zona(p) {
         case .regla:
             modelo.reproductor?.pausar()
+            // Una banderita lleva el cabezal a su cuadro, sin empezar el arrastre de la regla.
+            if let m = marcadorBajo(p) {
+                let x = modelo.vista.x(m.t)
+                modelo.cabezal = tiempoCabezalEn(x: x, vista: modelo.vista, duracion: modelo.eventos.duracion, fps: modelo.fps)
+                return
+            }
             arrastrandoRegla = true
             fijarCabezal(p.x)
         case .barra(let i):
@@ -535,8 +551,36 @@ final class LineaTiempo: NSView {
 
     override func menu(for e: NSEvent) -> NSMenu? {
         let p = puntoEnPistas(e)
+        if case .regla = zona(p) {
+            guard let m = marcadorBajo(p) else { return nil }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(ItemAccion(TextoMarcador.borrar) { [weak self] in self?.modelo.borrarMarcador(m.id) })
+            return menu
+        }
         guard case .barra(let i) = zona(p) else { return nil }
         return barras[i].menu(en: puntoEnBarra(i, p), contexto)
+    }
+
+    /// Cada banderita es un elemento propio para VoiceOver: se lee "Marcador 2, 1:05".
+    override func accessibilityChildren() -> [Any]? {
+        let base = super.accessibilityChildren() ?? []
+        let extra: [NSAccessibilityElement] = modelo.marcadores.compactMap { m in
+            let x = CGFloat(modelo.vista.x(m.t))
+            guard x >= 0, x <= CGFloat(ancho) else { return nil }
+            let e = NSAccessibilityElement()
+            e.setAccessibilityRole(.image)
+            e.setAccessibilityLabel(TextoMarcador.etiqueta(m))
+            e.setAccessibilityParent(self)
+            let marco = convert(CGRect(x: MedidasEditor.cabeceras + x - 3, y: bounds.height - MedidasLinea.regla, width: 14, height: MedidasLinea.regla), to: nil)
+            e.setAccessibilityFrame(window?.convertToScreen(marco) ?? marco)
+            return e
+        }
+        return base + extra
+    }
+
+    private func marcadorBajo(_ p: CGPoint) -> Marcador? {
+        golpeMarcador(x: Double(p.x), marcadores: modelo.marcadores, vista: modelo.vista)
     }
 
     /// Un clic o arrastre en la regla: el cuadro de `vista.t(x)`; sin salirse del área visible.

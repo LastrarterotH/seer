@@ -137,7 +137,7 @@ enum AvisoEditor: Equatable {
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
-    case cursorOculto(Bool)
+    case cursorOculto(Bool), marcadorBorrado
     case nombreNoValido(ErrorNombre), renombrarExportando, noSeCambioNombre
     case estiloAplicado(String), estiloGuardado(String), estiloParaNuevas(String), estiloBorrado(String), estiloActualizado(String), estilosNoGuardados
 }
@@ -272,6 +272,7 @@ func texto(_ a: AvisoEditor) -> String {
     case .musicaApagada: return "Música de fondo apagada"
     case .musicaNoPreparada: return "No se pudo preparar la música. El video sigue sin música."
     case .musicaVersionNueva(let n): return "La música pasa a la versión nueva de \(n)"
+    case .marcadorBorrado: return "Marcador borrado."
     case .cursorOculto(let oculto): return oculto ? "Cursor oculto en todo el video" : "Cursor visible"
     case .estiloAplicado(let n): return "Estilo \"\(n)\" aplicado"
     case .estiloGuardado(let n): return "Estilo \"\(n)\" guardado"

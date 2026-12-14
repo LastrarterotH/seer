@@ -359,6 +359,8 @@ struct Proyecto: Codable, Equatable {
     /// La identidad del paquete que exportó ese video (`Exportados.identidad`): una copia del paquete trae el mismo video
     /// anotado pero otra identidad, y no puede mandar a la Papelera el video del original.
     var ultimoVideoPaquete: String? = nil
+    /// Los `id` de los marcadores que la persona borró en el editor. Los marcadores mismos viven en `Eventos`, que no se toca.
+    var marcadoresBorrados: [Int]? = nil
 
     /// Lee v1 (y la migra) o v2; rechaza una versión mayor con `ErrorModelos.versionNueva`. Normaliza el contenido.
     static func cargar(_ url: URL, eventos: Eventos) throws -> Proyecto {

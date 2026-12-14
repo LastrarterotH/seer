@@ -158,3 +158,22 @@ func pedazoBajo(x: Double, pedazos: [Pedazo], vista: VistaLinea) -> Int? {
 func rangoBajo(x: Double, inicio: Double, fin: Double, vista: VistaLinea) -> Bool {
     x >= vista.x(inicio) && x <= vista.x(fin)
 }
+
+/// Los marcadores de la grabación que no se borraron, por tiempo. Siguen en tiempo de grabación, como toda la línea de
+/// tiempo del editor: uno que cae en un corte o en un tramo acelerado se queda en su x, sobre ese pedazo.
+func marcadoresVisibles(_ e: Eventos, _ p: Proyecto) -> [Marcador] {
+    let borrados = Set(p.marcadoresBorrados ?? [])
+    return (e.marcadores ?? []).filter { !borrados.contains($0.id) }.sorted { ($0.t, $0.id) < ($1.t, $1.id) }
+}
+
+/// El marcador más cercano a `x` a menos de `umbral` pt (el primero en un empate); nil si no hay.
+func golpeMarcador(x: Double, marcadores: [Marcador], vista: VistaLinea, umbral: Double = 6) -> Marcador? {
+    var mejor: (m: Marcador, distancia: Double)?
+    for m in marcadores {
+        let d = abs(vista.x(m.t) - x)
+        guard d <= umbral else { continue }
+        if let b = mejor, b.distancia <= d { continue }
+        mejor = (m, d)
+    }
+    return mejor?.m
+}

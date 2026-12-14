@@ -811,6 +811,21 @@ final class ModeloEditor {
 
     func cancelarExportacion() { app?.acciones.cancelarExportacion() }
 
+    // MARK: Marcadores
+
+    /// Los marcadores que se ven en la regla: los de la grabación menos los borrados.
+    var marcadores: [Marcador] { marcadoresVisibles(eventos, proyecto) }
+
+    /// Un paso de deshacer: el marcador se recuerda como borrado en el proyecto; el de la grabación no se toca.
+    func borrarMarcador(_ id: Int) {
+        cambiar { p in
+            var b = p.marcadoresBorrados ?? []
+            if !b.contains(id) { b.append(id) }
+            p.marcadoresBorrados = b
+        }
+        avisar(.marcadorBorrado)
+    }
+
     // MARK: Avisos
 
     /// El aviso de la fila de ajustes; se borra a los 2,6 s (uno nuevo reemplaza al anterior).

@@ -36,6 +36,18 @@ private func temporal() -> URL {
 }
 
 func pruebasGuardado() {
+    prueba("borrar un marcador se deshace y se rehace") {
+        var e = eventosDe(10)
+        e.marcadores = [Marcador(id: 1, t: 2), Marcador(id: 2, t: 6)]
+        let est = estadoSinDisco(Proyecto.inicial(eventos: e))
+        try igual(marcadoresVisibles(e, est.proyecto).map(\.id), [1, 2])
+        est.cambiar { $0.marcadoresBorrados = ($0.marcadoresBorrados ?? []) + [1] }
+        try igual(marcadoresVisibles(e, est.proyecto).map(\.id), [2])
+        try esperar(est.deshacer())
+        try igual(marcadoresVisibles(e, est.proyecto).map(\.id), [1, 2])
+        try esperar(est.rehacer())
+        try igual(marcadoresVisibles(e, est.proyecto).map(\.id), [2])
+    }
     prueba("guardado diferido escribe solo el último") {
         let escritas = Escrituras<Int>()
         let g = GuardadoDiferido<Int>(espera: 0.2, cola: DispatchQueue(label: "prueba.guardado.1")) { escritas.agregar($0); return true }

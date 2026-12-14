@@ -176,6 +176,9 @@ func pruebasTextos() {
     prueba("avisos: cursor oculto") {
         try igual(texto(AvisoEditor.cursorOculto(true)), "Cursor oculto en todo el video")
         try igual(texto(AvisoEditor.cursorOculto(false)), "Cursor visible")
+        try igual(texto(AvisoEditor.marcadorBorrado), "Marcador borrado.")
+        try igual(TextoMarcador.borrar, "Borrar marcador")
+        try igual(TextoMarcador.etiqueta(Marcador(id: 2, t: 65)), "Marcador 2, 1:05")
     }
     prueba("textos: avisos en vivo de la cámara y del disco") {
         try igual(contenido(AvisoEnVivo.camaraDesconectada), ContenidoAviso(titulo: "La cámara se desconectó",
@@ -343,7 +346,8 @@ func pruebasTextos() {
                 textos.append(textoFalta(Falta(pieza: p, motivo: m)))
             }
         }
-        textos += [TextoPausa.pausar, TextoPausa.reanudar, TextoPausa.enPausa, TextoPausa.filaAjustes, TextoPausa.atajoRepetido, TextoMarcador.filaAjustes]
+        textos += [TextoPausa.pausar, TextoPausa.reanudar, TextoPausa.enPausa, TextoPausa.filaAjustes, TextoPausa.atajoRepetido, TextoMarcador.filaAjustes,
+                    TextoMarcador.borrar, TextoMarcador.etiqueta(Marcador(id: 2, t: 65)), texto(AvisoEditor.marcadorBorrado)]
         textos += [texto(NotaFila.zonaFuera), texto(NotaFila.camaraAusente("FaceTime HD")), texto(NotaFila.sinPermiso), texto(NotaFila.appCerrada),
                    texto(NotaFila.atajoOcupado("⌘⇧2")), textoCancelarCuenta(atajo: "⌘⇧2"), texto(NoDisponible.grabando),
                    texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g, ahora: ahora, zona: zona),

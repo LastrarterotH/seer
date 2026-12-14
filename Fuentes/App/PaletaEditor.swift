@@ -25,6 +25,8 @@ enum PaletaEditor {
     static let mesa = ColorEditor(0xF5F5F7)
     static let texto = ColorEditor(0x111113)
     static let gris = ColorEditor(0x6E6E73)
+    /// Las banderitas de marcador de la regla.
+    static let marcador = ColorEditor(0xE5281F)
     static let gris2 = ColorEditor(0xA1A1A6)
     static let linea = ColorEditor(0xE5E5EA)
     static let suave = ColorEditor(0xF5F5F7)

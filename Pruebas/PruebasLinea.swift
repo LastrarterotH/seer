@@ -8,7 +8,42 @@ private let pedazosMuestra: [Pedazo] = [
 ]
 private let vistaMuestra = VistaLinea(t0: 0, pps: 8, ancho: 1028)
 
+private func eventosConMarcadores(_ ms: [Marcador]?) -> Eventos {
+    var e = Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 125, pantallaInicio: 0, muestras: [], clics: [])
+    e.marcadores = ms
+    return e
+}
+
 func pruebasLinea() {
+    prueba("marcadoresVisibles quita los borrados y ordena por tiempo") {
+        let e = eventosConMarcadores([Marcador(id: 2, t: 8), Marcador(id: 1, t: 3), Marcador(id: 3, t: 5)])
+        var p = Proyecto.inicial(eventos: e)
+        p.marcadoresBorrados = [3]
+        try igual(marcadoresVisibles(e, p), [Marcador(id: 1, t: 3), Marcador(id: 2, t: 8)])
+        try igual(marcadoresVisibles(eventosConMarcadores(nil), p), [])
+    }
+    prueba("marcadoresVisibles usa tiempo de grabación: uno dentro de un corte o de un tramo acelerado va en su x") {
+        // pedazosMuestra: corte en 18..26, ×2 en 48..62. La línea del editor está en tiempo de grabación.
+        let e = eventosConMarcadores([Marcador(id: 1, t: 20), Marcador(id: 2, t: 55)])
+        var p = Proyecto.inicial(eventos: e)
+        p.contenido = pedazosMuestra
+        let vis = marcadoresVisibles(e, p)
+        try igual(vis.map(\.id), [1, 2])
+        try igual(vistaMuestra.x(vis[0].t), 14 + 20 * 8)
+        try igual(vistaMuestra.x(vis[1].t), 14 + 55 * 8)
+        try igual(golpeMarcador(x: 14 + 20 * 8, marcadores: vis, vista: vistaMuestra)?.id, 1)
+        try igual(golpeMarcador(x: 14 + 55 * 8, marcadores: vis, vista: vistaMuestra)?.id, 2)
+    }
+    prueba("golpeMarcador: dentro de 6 pt da el más cercano; fuera, nil") {
+        let v = VistaLinea(t0: 0.14, pps: 100, ancho: 1000)         // x(1) = 14 + 86 = 100, x(1,08) = 108
+        let m = [Marcador(id: 1, t: 1), Marcador(id: 2, t: 1.08)]
+        try igual(golpeMarcador(x: 103, marcadores: m, vista: v)?.id, 1)
+        try igual(golpeMarcador(x: 105, marcadores: m, vista: v)?.id, 2)
+        try igual(golpeMarcador(x: 114.5, marcadores: m, vista: v), nil)
+        try igual(golpeMarcador(x: 130, marcadores: m, vista: v), nil)
+        try igual(golpeMarcador(x: 93, marcadores: m, vista: v), nil)
+        try igual(golpeMarcador(x: 100, marcadores: [], vista: v), nil)
+    }
     prueba("rótulo de la cámara") {
         let siete: (String) -> Double = { Double($0.count) * 7 }
         try igual(rotuloCamara(.esquina(.inferiorDerecha), ancho: 200, anchoDe: siete), "Esquina inferior der.")
