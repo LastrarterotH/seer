@@ -145,6 +145,8 @@ private struct FilaGrabar: View {
 private struct FilaPausa: View {
     var enPausa: Bool
     var atajo: String
+    /// Solo mientras se graba (`pausaDisponible`): al empezar o al parar el botón no haría nada.
+    var activa = true
     var accion: () -> Void
 
     var body: some View {
@@ -173,6 +175,8 @@ private struct FilaPausa: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!activa)
+        .opacity(activa ? 1 : 0.4)
         .accessibilityLabel(enPausa ? TextoPausa.reanudar : TextoPausa.pausar)
         .accessibilityHint(atajo)
     }
@@ -1137,7 +1141,9 @@ private struct PanelGrabando: View {
             .filete(.top, Diseno.linea)
             .filete(.bottom, Diseno.linea)
 
-            FilaPausa(enPausa: modelo.grabacionEnPausa, atajo: p.atajoPausa.texto) { modelo.acciones.alternarPausa() }
+            FilaPausa(enPausa: modelo.grabacionEnPausa, atajo: p.atajoPausa.texto, activa: pausaDisponible(modelo.fase)) {
+                modelo.acciones.alternarPausa()
+            }
             FilaGrabar(parar: true, atajo: p.atajo.texto) { modelo.acciones.parar() }
 
             Text("Las opciones se cambian al parar.")

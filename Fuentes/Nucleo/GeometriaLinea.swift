@@ -166,12 +166,15 @@ func marcadoresVisibles(_ e: Eventos, _ p: Proyecto) -> [Marcador] {
     return (e.marcadores ?? []).filter { !borrados.contains($0.id) }.sorted { ($0.t, $0.id) < ($1.t, $1.id) }
 }
 
-/// El marcador más cercano a `x` a menos de `umbral` pt (el primero en un empate); nil si no hay.
-func golpeMarcador(x: Double, marcadores: [Marcador], vista: VistaLinea, umbral: Double = 6) -> Marcador? {
+/// El marcador cuyo golpe cubre `x`: de `antes` pt a la izquierda del asta a `despues` pt a la derecha, así entra el
+/// banderín de 7 pt que va a la derecha del asta. Si caen varios, el de asta más cercana (el primero en un empate); nil
+/// si no hay.
+func golpeMarcador(x: Double, marcadores: [Marcador], vista: VistaLinea, antes: Double = 4, despues: Double = 9) -> Marcador? {
     var mejor: (m: Marcador, distancia: Double)?
     for m in marcadores {
-        let d = abs(vista.x(m.t) - x)
-        guard d <= umbral else { continue }
+        let dx = x - vista.x(m.t)
+        guard dx >= -antes, dx <= despues else { continue }
+        let d = abs(dx)
         if let b = mejor, b.distancia <= d { continue }
         mejor = (m, d)
     }

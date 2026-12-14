@@ -156,10 +156,11 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         return true
     }
 
-    /// Atajo de marcador: deja un marcador en este instante. En pausa o fuera de la grabación no hace nada.
+    /// Atajo de marcador: deja un marcador en este instante y el ícono lo señala con una banderita. En pausa o fuera de la
+    /// grabación no hace nada (tampoco la señal).
     func marcarMomento() {
         guard fase == .grabando, let c = captura else { return }
-        _ = c.marcar(en: CACurrentMediaTime())
+        if c.marcar(en: CACurrentMediaTime()) != nil { modelo.senalarMarcador() }
     }
 
     /// Pausa o reanuda la grabación (atajo o panel). Cada cambio toma `CACurrentMediaTime()` en este momento y solo vale
@@ -824,7 +825,11 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
 final class DelegadoApp: NSObject, NSApplicationDelegate {
     let sesion: Sesion
     let editores: Editores
-    init(_ s: Sesion, editores: Editores) { sesion = s; self.editores = editores }
+    /// `Editores.abrir` pide el panel cerrado: está en nivel `.statusBar` y quedaría encima del editor.
+    let cerrarPanel: () -> Void
+    init(_ s: Sesion, editores: Editores, cerrarPanel: @escaping () -> Void) {
+        sesion = s; self.editores = editores; self.cerrarPanel = cerrarPanel
+    }
 
     /// Doble clic en un `.seer` o arrastrarlo al ícono de Seer.
     func application(_ app: NSApplication, open urls: [URL]) {
@@ -832,8 +837,10 @@ final class DelegadoApp: NSObject, NSApplicationDelegate {
             for url in urls {
                 switch decidirApertura(url, grabando: sesion.carpetaGrabando, abiertas: editores.carpetasAbiertas) {
                 case .abrir:
+                    cerrarPanel()
                     editores.abrir(url)
                 case .traerAlFrente(let abierta):
+                    cerrarPanel()
                     editores.abrir(abierta)     // su ventana ya existe: viene al frente y activa la app
                 case .grabandose, .noEsProyecto:
                     NSSound.beep()

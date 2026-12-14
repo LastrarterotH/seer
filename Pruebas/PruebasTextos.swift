@@ -213,17 +213,20 @@ func pruebasTextos() {
         try igual(texto(NoDisponible.exportandoEsta), "Disponible cuando termine de exportarse")
         try igual(texto(NoDisponible.otraExportacion), "Disponible cuando termine la exportación")
     }
-    prueba("textos: Papelera con hoy, ayer, fecha y otro año") {
-        let g = graba("p", h: 22, m: 15, duracion: 83, bytes: 1_200_000_000)
-        try igual(textoPapelera(g, ahora: ahora, zona: zona), "¿Mandar a la Papelera la grabación de hoy, 22:15 (1,2 GB)?")
-        try igual(textoPapelera(graba("p", dia: 6, h: 9, m: 50, bytes: 1_200_000_000), ahora: ahora, zona: zona),
-                  "¿Mandar a la Papelera la grabación de ayer, 09:50 (1,2 GB)?")
-        try igual(textoPapelera(graba("p", dia: 5, h: 18, m: 40, bytes: 1_200_000_000), ahora: ahora, zona: zona),
-                  "¿Mandar a la Papelera la grabación del 5 dic, 18:40 (1,2 GB)?")
-        var c = DateComponents(); c.year = 2025; c.month = 12; c.day = 5; c.hour = 18; c.minute = 40
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = zona
-        let viejo = Grabacion(carpeta: g.carpeta, fecha: cal.date(from: c)!, duracion: 83, bytes: 1_200_000_000)
-        try igual(textoPapelera(viejo, ahora: ahora, zona: zona), "¿Mandar a la Papelera la grabación del 5 dic 2025, 18:40 (1,2 GB)?")
+    prueba("textos: Ajustes (nota de los atajos, carpeta de videos y estado de los interruptores)") {
+        try igual(TextoAjustes.notaAtajo, "Haz clic en el campo y presiona las teclas nuevas.")
+        try igual(TextoAjustes.carpetaExportados, "Carpeta de videos exportados")
+        try igual(TextoAjustes.interruptor(true), "Activado")
+        try igual(TextoAjustes.interruptor(false), "Desactivado")
+    }
+    prueba("textos: el nombre del proyecto en el título se puede cambiar") {
+        try igual(TextoTitulo.ayudaNombre, "Cambiar el nombre del proyecto")
+    }
+    prueba("textos: la Papelera nombra el proyecto") {
+        let g = Grabacion(carpeta: URL(fileURLWithPath: "/tmp/Clase de álgebra.seer"), fecha: fecha(7, 22, 15), duracion: 83, bytes: 1_200_000_000)
+        try igual(textoPapelera(g), "¿Mandar a la Papelera \"Clase de álgebra\" (1,2 GB)?")
+        let fechado = Grabacion(carpeta: URL(fileURLWithPath: "/tmp/2026-12-07 22.15.seer"), fecha: fecha(7, 22, 15), duracion: 83, bytes: 350_000_000)
+        try igual(textoPapelera(fechado), "¿Mandar a la Papelera \"2026-12-07 22.15\" (350 MB)?")
     }
     prueba("textos del editor: Audio (cabecera, campos y título del rango)") {
         try igual(nombreCarril(.voz), "Voz")
@@ -350,12 +353,14 @@ func pruebasTextos() {
                     TextoEscritorio.ajuste, TextoEscritorio.nota, TextoMarcador.borrar, TextoMarcador.etiqueta(Marcador(id: 2, t: 65)), texto(AvisoEditor.marcadorBorrado)]
         textos += [texto(NotaFila.zonaFuera), texto(NotaFila.camaraAusente("FaceTime HD")), texto(NotaFila.sinPermiso), texto(NotaFila.appCerrada),
                    texto(NotaFila.atajoOcupado("⌘⇧2")), textoCancelarCuenta(atajo: "⌘⇧2"), texto(NoDisponible.grabando),
-                   texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g, ahora: ahora, zona: zona),
+                   texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g),
                    contenido(Notificacion.videoListo(nombre: "Hoy, 22:15", duracion: 83)).cuerpo,
                    contenido(Notificacion.rescatada(duracion: 14)).cuerpo, contenido(Notificacion.rescatada(duracion: nil)).cuerpo,
                    TextoPrimerUso.bienvenida, TextoPrimerUso.pie, TextoPrimerUso.entendido,
                    texto(ErrorNombre.vacio), texto(ErrorNombre.caracterNoValido), texto(ErrorNombre.empiezaConPunto), texto(ErrorNombre.yaExiste),
-                   texto(AvisoEditor.nombreNoValido(.yaExiste)), texto(AvisoEditor.renombrarExportando), texto(AvisoEditor.noSeCambioNombre)]
+                   texto(AvisoEditor.nombreNoValido(.yaExiste)), texto(AvisoEditor.renombrarExportando), texto(AvisoEditor.noSeCambioNombre),
+                   TextoAjustes.notaAtajo, TextoAjustes.carpetaExportados, TextoAjustes.interruptor(true), TextoAjustes.interruptor(false),
+                   TextoTitulo.ayudaNombre]
         textos += TextoPrimerUso.pasos.flatMap { [$0.titulo, $0.detalle] }
         for t in textos {
             for malo in ["—", "«", "»", ".mov", "/Users"] { try esperar(!t.contains(malo), "\"\(t)\" contiene \(malo)") }

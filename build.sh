@@ -32,6 +32,7 @@ swiftc -swift-version 5 -sdk "$sdk" -target arm64-apple-macosx15.2 \
 rm -rf .build/Seer.iconset
 ./.build/icono .build/Seer.iconset
 iconutil -c icns .build/Seer.iconset -o "$app/Contents/Resources/Seer.icns"
+rm -rf .build/ProyectoSeer.iconset
 ./.build/icono .build/ProyectoSeer.iconset --documento
 iconutil -c icns .build/ProyectoSeer.iconset -o "$app/Contents/Resources/ProyectoSeer.icns"
 

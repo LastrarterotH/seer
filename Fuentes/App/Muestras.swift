@@ -875,10 +875,10 @@ enum Muestras {
         }
     }
 
-    /// Los seis estados del ícono (reposo, reposo con insignia, cuenta en 2, grabando en 0:12, exportando al 40 % con anillo
-    /// y exportando con insignia) sobre el gris claro de la barra de menús de la maqueta, a 2x.
+    /// Los siete estados del ícono (reposo, reposo con insignia, cuenta en 2, grabando en 0:12, la banderita de un marcador,
+    /// exportando al 40 % con anillo y exportando con insignia) sobre el gris claro de la barra de menús de la maqueta, a 2x.
     private static func barra() throws -> CGImage {
-        let estados: [EstadoIcono] = [.reposo(insignia: false), .reposo(insignia: true), .cuenta(2), .grabando("0:12"),
+        let estados: [EstadoIcono] = [.reposo(insignia: false), .reposo(insignia: true), .cuenta(2), .grabando("0:12"), .marcando("0:12"),
                                       .exportando(0.4, insignia: false), .exportando(0.4, insignia: true)]
         let imagenes = estados.map { imagenIcono($0) }
         let alto: CGFloat = 24, relleno: CGFloat = 10, separacion: CGFloat = 18, borde: CGFloat = 12

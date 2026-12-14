@@ -297,6 +297,11 @@ func tituloEditor(_ g: Grabacion, ahora: Date, zona: TimeZone = .current) -> (no
     return (g.nombre, "· " + partes.joined(separator: " · "))
 }
 
+/// El nombre del título es un botón que lo vuelve campo: lo que dice VoiceOver de él, además del nombre.
+enum TextoTitulo {
+    static let ayudaNombre = "Cambiar el nombre del proyecto"
+}
+
 /// "de 2:05,00 grabados".
 func textoGrabados(_ duracion: Double) -> String { "de \(formatoTiempo(duracion)) grabados" }
 

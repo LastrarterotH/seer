@@ -82,6 +82,20 @@ func pruebasUbicacion() {
         try igual(validarNombreDeProyecto("Otra", para: p), .failure(.yaExiste))
         try igual(validarNombreDeProyecto("p", para: p), .success("p"))        // mismo paquete, solo cambia mayúsculas
     }
+    prueba("validarNombreDeProyecto: escribir la extensión no la repite") {
+        let c = try carpetaNueva("ubic5b")
+        let p = try crearPaquete(c, "P.seer")
+        _ = try crearPaquete(c, "Otra.seer")
+        try igual(validarNombreDeProyecto("Clase.seer", para: p), .success("Clase"))
+        try igual(validarNombreDeProyecto(" Clase.SEER ", para: p), .success("Clase"))
+        try igual(validarNombreDeProyecto("Clase 2.seer.seer", para: p), .success("Clase 2.seer"))   // solo la del final
+        try igual(validarNombreDeProyecto(".seer", para: p), .failure(.vacio))
+        try igual(validarNombreDeProyecto("Otra.seer", para: p), .failure(.yaExiste))
+        try igual(validarNombreDeProyecto("Clase.mp4", para: p), .success("Clase.mp4"))
+        let u = UbicacionPaquete(p)
+        let nueva = try u.renombrar(a: "Clase.seer")
+        try igual(nueva.lastPathComponent, "Clase.seer")
+    }
     prueba("el guardado del editor sigue al paquete movido y no revive la ruta vieja") {
         let c = try carpetaNueva("ubic6")
         let p = try crearPaquete(c, "P.seer")

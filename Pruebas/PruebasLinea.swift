@@ -34,15 +34,21 @@ func pruebasLinea() {
         try igual(golpeMarcador(x: 14 + 20 * 8, marcadores: vis, vista: vistaMuestra)?.id, 1)
         try igual(golpeMarcador(x: 14 + 55 * 8, marcadores: vis, vista: vistaMuestra)?.id, 2)
     }
-    prueba("golpeMarcador: dentro de 6 pt da el más cercano; fuera, nil") {
+    prueba("golpeMarcador: de 4 pt antes a 9 pt después del asta (cubre el banderín); da el asta más cercana") {
         let v = VistaLinea(t0: 0.14, pps: 100, ancho: 1000)         // x(1) = 14 + 86 = 100, x(1,08) = 108
         let m = [Marcador(id: 1, t: 1), Marcador(id: 2, t: 1.08)]
         try igual(golpeMarcador(x: 103, marcadores: m, vista: v)?.id, 1)
         try igual(golpeMarcador(x: 105, marcadores: m, vista: v)?.id, 2)
-        try igual(golpeMarcador(x: 114.5, marcadores: m, vista: v), nil)
+        try igual(golpeMarcador(x: 114.5, marcadores: m, vista: v)?.id, 2)     // sobre el banderín del segundo
+        try igual(golpeMarcador(x: 117, marcadores: m, vista: v)?.id, 2)       // la punta del banderín, con margen
+        try igual(golpeMarcador(x: 117.5, marcadores: m, vista: v), nil)
         try igual(golpeMarcador(x: 130, marcadores: m, vista: v), nil)
-        try igual(golpeMarcador(x: 93, marcadores: m, vista: v), nil)
+        try igual(golpeMarcador(x: 96, marcadores: m, vista: v)?.id, 1)
+        try igual(golpeMarcador(x: 95.5, marcadores: m, vista: v), nil)
         try igual(golpeMarcador(x: 100, marcadores: [], vista: v), nil)
+        // Uno solo: todo su banderín (de x + 1 a x + 8) cuenta.
+        let solo = [Marcador(id: 7, t: 1)]
+        for x in stride(from: 101.0, through: 108, by: 0.5) { try igual(golpeMarcador(x: x, marcadores: solo, vista: v)?.id, 7) }
     }
     prueba("rótulo de la cámara") {
         let siete: (String) -> Double = { Double($0.count) * 7 }

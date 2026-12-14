@@ -166,13 +166,17 @@ func contenido(_ n: Notificacion) -> (titulo: String, cuerpo: String) {
     }
 }
 
-/// "¿Mandar a la Papelera la grabación de hoy, 22:15 (1,2 GB)?"; con fecha de calendario, "del 5 dic, 18:40".
-func textoPapelera(_ g: Grabacion, ahora: Date, zona: TimeZone = .current) -> String {
-    let fecha = fechaCorta(g.fecha, ahora: ahora, zona: zona)
-    let cuando: String
-    if fecha.hasPrefix("Hoy") || fecha.hasPrefix("Ayer") { cuando = "de " + fecha.prefix(1).lowercased() + fecha.dropFirst() }
-    else { cuando = "del " + fecha }
-    return "¿Mandar a la Papelera la grabación \(cuando) (\(formatoBytes(g.bytes)))?"
+/// "¿Mandar a la Papelera "Clase 1" (1,2 GB)?", con el nombre del proyecto (el del paquete).
+func textoPapelera(_ g: Grabacion) -> String {
+    "¿Mandar a la Papelera \"\(g.nombre)\" (\(formatoBytes(g.bytes)))?"
+}
+
+/// Textos de Ajustes que se repiten o que leen las tecnologías de asistencia.
+enum TextoAjustes {
+    static let notaAtajo = "Haz clic en el campo y presiona las teclas nuevas."
+    static let carpetaExportados = "Carpeta de videos exportados"
+    /// El valor que lee VoiceOver en un interruptor.
+    static func interruptor(_ encendido: Bool) -> String { encendido ? "Activado" : "Desactivado" }
 }
 
 func textoCancelarCuenta(atajo: String) -> String { "Esc o \(atajo) para cancelar" }

@@ -113,6 +113,24 @@ func pruebasPanel() {
                   .reposo(insignia: false))
     }
 
+    prueba("estadoIcono: un marcador recién puesto muestra la banderita; en pausa, no") {
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 12, exportando: nil, pausada: false, sinVer: false, marcaReciente: true),
+                  .marcando("0:12"))
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 12, exportando: nil, pausada: false, sinVer: false, marcaReciente: false),
+                  .grabando("0:12"))
+        try igual(estadoIcono(fase: .grabando, cuenta: nil, segundos: 12, exportando: nil, pausada: false, sinVer: false,
+                              grabacionEnPausa: true, marcaReciente: true), .enPausa("0:12"))
+        try igual(estadoIcono(fase: .inactiva, cuenta: nil, segundos: 0, exportando: nil, pausada: false, sinVer: false, marcaReciente: true),
+                  .reposo(insignia: false))
+    }
+
+    prueba("la fila de pausa del panel solo está activa mientras se graba") {
+        try esperar(pausaDisponible(.grabando))
+        for f in [FaseSesion.inactiva, .eligiendo, .cuentaRegresiva, .empezando, .parando] {
+            try esperar(!pausaDisponible(f), "activa en \(f)")
+        }
+    }
+
     prueba("atajos por defecto de pausa y choque entre atajos") {
         try igual(Atajo.porDefectoPausa, Atajo(tecla: 35, modificadores: 2304, texto: "⌥⌘P"))
         try esperar(!atajosChocan(Atajo.porDefecto, Atajo.porDefectoPausa))

@@ -653,13 +653,13 @@ final class Captura {
         }
     }
 
-    /// Cada 0,5 s mira las ventanas normales del Finder. Si cambian (se abrió o cerró una), arma el filtro de nuevo y se
-    /// lo da al flujo: una ventana del Finder abierta durante la grabación sale en el video.
+    /// Cada `Escritorio.intervaloVigia` mira las ventanas normales del Finder. Si cambian (se abrió o cerró una), arma el
+    /// filtro de nuevo y se lo da al flujo: una ventana del Finder abierta durante la grabación sale en el video.
     private func vigilarFinder(flujo: SCStream, pantalla id: CGDirectDisplayID, propias: Set<String>, conocidas: [UInt32]) {
         vigilante = Task.detached {
             var vistas = conocidas
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(Escritorio.intervaloVigia * 1_000_000_000))
                 let ahora = ventanasNormalesDelFinder(Self.ventanasEnPantalla())
                 guard ahora != vistas, !Task.isCancelled else { continue }
                 guard let contenido = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),

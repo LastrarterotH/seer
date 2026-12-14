@@ -83,6 +83,8 @@ final class EscritorDeAudio {
     /// PTS (segundos) del primer buffer escrito; nil si aún no llegó ninguno válido.
     var primerPTS: Double? { candado.lock(); defer { candado.unlock() }; return _primerPTS }
     var descartados: Int { candado.lock(); defer { candado.unlock() }; return _descartados }
+    /// El próximo buffer tiene lugar (o aún no hay archivo): en tiempo real, uno que llega sin lugar se descarta.
+    var listoParaMas: Bool { candado.lock(); defer { candado.unlock() }; return entrada?.isReadyForMoreMediaData ?? true }
 
     func agregar(_ b: CMSampleBuffer) {
         candado.lock()
@@ -125,15 +127,17 @@ final class EscritorDeAudio {
         guard let reloj else { return [b] }
         let pts = CMSampleBufferGetPresentationTimeStamp(b)
         let t = pts.seconds
+        let n = CMSampleBufferGetNumSamples(b)
+        let hz = CMSampleBufferGetFormatDescription(b)
+            .flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mSampleRate } ?? 0
+        // Sin duración válida sale de las muestras: con 0, un buffer que cruza el inicio de la pausa pasaría entero.
         let d = CMSampleBufferGetDuration(b)
-        let duracion = d.isValid ? d.seconds : 0
+        let duracion = d.isValid && d.seconds > 0 ? d.seconds : (hz > 0 ? Double(n) / hz : 0)
         if let c = reloj.corrido(t, duracion: duracion) {
             if c == t { return [b] }
             return conTiempoCorrido(b, desfase: t - c).map { [$0] } ?? []
         }
-        guard let formato = CMSampleBufferGetFormatDescription(b),
-              let hz = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee.mSampleRate, hz > 0 else { return [] }
-        let n = CMSampleBufferGetNumSamples(b)
+        guard hz > 0 else { return [] }
         let escala = pts.timescale > 0 ? pts.timescale : 1_000_000_000
         // Cada tramo de fuera pasa por la regla de `corrido`; sus muestras son las que caen enteras en él (la milésima
         // de muestra de margen absorbe el redondeo de los tiempos).

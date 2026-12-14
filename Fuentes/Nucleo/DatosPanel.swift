@@ -204,18 +204,27 @@ func teclaDeAtajo(_ caracter: String) -> String? {
 
 // MARK: Ícono de la barra
 
-enum EstadoIcono: Equatable {
-    case reposo(insignia: Bool), cuenta(Int), grabando(String), enPausa(String), exportando(Double, insignia: Bool)
+/// La señal en el ícono de la barra al poner un marcador: una banderita en lugar del punto rojo, sin sonido.
+enum SenalMarcador {
+    /// Cuánto se ve la banderita (segundos).
+    static let duracion = 0.6
 }
 
-/// Cuenta > grabando (empezando, grabando y parando; en pausa, `.enPausa`) > exportando sin pausa > reposo.
+/// `.marcando` es grabando con la banderita de un marcador recién puesto, un instante.
+enum EstadoIcono: Equatable {
+    case reposo(insignia: Bool), cuenta(Int), grabando(String), marcando(String), enPausa(String), exportando(Double, insignia: Bool)
+}
+
+/// Cuenta > grabando (empezando, grabando y parando; en pausa, `.enPausa`; con `marcaReciente`, `.marcando`) >
+/// exportando sin pausa > reposo.
 func estadoIcono(fase: FaseSesion, cuenta: Int?, segundos: Double, exportando: Double?, pausada: Bool, sinVer: Bool,
-                 grabacionEnPausa: Bool = false) -> EstadoIcono {
+                 grabacionEnPausa: Bool = false, marcaReciente: Bool = false) -> EstadoIcono {
     if fase == .cuentaRegresiva, let n = cuenta { return .cuenta(n) }
     switch fase {
     case .empezando, .grabando, .parando:
         let t = textoReloj(segundos: segundos)
-        return grabacionEnPausa ? .enPausa(t) : .grabando(t)
+        if grabacionEnPausa { return .enPausa(t) }
+        return marcaReciente ? .marcando(t) : .grabando(t)
     default: break
     }
     if let x = exportando, !pausada { return .exportando(x, insignia: sinVer) }
@@ -243,6 +252,9 @@ enum TextoMarcador {
 }
 
 enum AccionPausa: Equatable { case pausar, reanudar, ignorar }
+
+/// La fila Pausar o Reanudar del panel solo responde mientras se graba: al empezar o al parar no haría nada.
+func pausaDisponible(_ fase: FaseSesion) -> Bool { fase == .grabando }
 
 /// Qué hace el pedido de pausar o reanudar. Solo mientras se graba (`.grabando`): en `.parando` reanudar escribiría el
 /// cuadro retenido después de pedir la parada. `ahora` tiene que ser posterior al último cambio de pausa: una pausa nueva

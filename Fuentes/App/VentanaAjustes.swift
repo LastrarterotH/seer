@@ -335,7 +335,7 @@ struct VistaAjustes: View {
                              elegida: opcionVigente(p.cuentaRegresiva, entre: Self.cuentaOpciones, predeterminada: 3),
                              etiqueta: "Cuenta regresiva") { modelo.preferencias.cuentaRegresiva = $0 }
                 } 
-                FilaAjuste("Atajo para grabar y parar", nota: "Haz clic en el campo y presiona las teclas nuevas.", primera: false,
+                FilaAjuste("Atajo para grabar y parar", nota: TextoAjustes.notaAtajo, primera: false,
                            extra: estado.mensajeAtajo) {
                     GrabadorAtajo(atajo: p.atajo,
                                   grabando: Binding(get: { estado.grabandoAtajo }, set: { nuevo in
@@ -351,7 +351,7 @@ struct VistaAjustes: View {
                         else { estado.mensajeAtajo = acciones.cambiarAtajo(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
-                FilaAjuste(TextoPausa.filaAjustes, nota: "Haz clic en el campo y presiona las teclas nuevas.", primera: false,
+                FilaAjuste(TextoPausa.filaAjustes, nota: TextoAjustes.notaAtajo, primera: false,
                            extra: estado.mensajePausa) {
                     GrabadorAtajo(atajo: p.atajoPausa,
                                   grabando: Binding(get: { estado.grabandoAtajoPausa }, set: { nuevo in
@@ -366,7 +366,7 @@ struct VistaAjustes: View {
                         else { estado.mensajePausa = acciones.cambiarAtajoPausa(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
-                FilaAjuste(TextoMarcador.filaAjustes, nota: "Haz clic en el campo y presiona las teclas nuevas.", primera: false,
+                FilaAjuste(TextoMarcador.filaAjustes, nota: TextoAjustes.notaAtajo, primera: false,
                            extra: estado.mensajeMarcador) {
                     GrabadorAtajo(atajo: p.atajoMarcador,
                                   grabando: Binding(get: { estado.grabandoAtajoMarcador }, set: { nuevo in
@@ -385,7 +385,7 @@ struct VistaAjustes: View {
                     Button { modelo.preferencias.ocultarIconosEscritorio.toggle() } label: { Interruptor(encendido: p.ocultarIconosEscritorio) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(TextoEscritorio.ajuste)
-                        .accessibilityValue(p.ocultarIconosEscritorio ? "Activado" : "Desactivado")
+                        .accessibilityValue(TextoAjustes.interruptor(p.ocultarIconosEscritorio))
                         .accessibilityAddTraits(.isToggle)
                 }
             }
@@ -398,7 +398,7 @@ struct VistaAjustes: View {
                     .padding(.top, 4)
                     .foregroundStyle(Diseno.tinta)
                 }) { BotonS("Cambiar…") { acciones.elegirCarpeta() } }
-                FilaAjuste("Carpeta de videos exportados", detalle: {
+                FilaAjuste(TextoAjustes.carpetaExportados, detalle: {
                     HStack(spacing: 8) {
                         Icono(glifo: .carpeta, tamano: 16)
                         Text(estado.carpetaExportados).font(Diseno.letra(13, .medium)).lineaCSS(13)
@@ -412,7 +412,7 @@ struct VistaAjustes: View {
                     Button { acciones.alternarInicio(!estado.iniciaSesion) } label: { Interruptor(encendido: estado.iniciaSesion) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Abrir al iniciar sesión")
-                        .accessibilityValue(estado.iniciaSesion ? "Activado" : "Desactivado")
+                        .accessibilityValue(TextoAjustes.interruptor(estado.iniciaSesion))
                         .accessibilityAddTraits(.isToggle)
                 }
             }

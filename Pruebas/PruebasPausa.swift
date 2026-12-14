@@ -87,6 +87,24 @@ private func canalesDe(_ b: CMSampleBuffer) -> [[Float]] {
     }
 }
 
+/// Espera a que el escritor acepte otro buffer (en tiempo real descarta el que llega sin lugar), sin suponer cuánto
+/// tarda el codificador.
+private func esperarListo(_ e: EscritorDeAudio, linea: Int = #line) throws {
+    let limite = Date().addingTimeInterval(5)
+    while !e.listoParaMas {
+        if Date() > limite { throw Falla(description: "línea \(linea): el escritor de audio no quedó listo en 5 s") }
+        Thread.sleep(forTimeInterval: 0.0002)
+    }
+}
+
+/// El mismo buffer sin duración (CMSampleBufferGetDuration inválida), como llegan algunos.
+private func sinDuracion(_ b: CMSampleBuffer) -> CMSampleBuffer {
+    var tiempo = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(b), decodeTimeStamp: .invalid)
+    var copia: CMSampleBuffer?
+    CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: b, sampleTimingEntryCount: 1, sampleTimingArray: &tiempo, sampleBufferOut: &copia)
+    return copia!
+}
+
 /// Graba con un `EscritorDeAudio` con reloj 200 buffers de 1024 cuadros desde 1000 con tres pausas que empiezan y
 /// terminan a mitad de un buffer. Dentro de las pausas suena un tono fuerte de 1 kHz; fuera hay silencio, salvo un
 /// tono de 440 Hz de 80 ms que empieza justo al reanudar. Cada pausa se aplica antes del buffer en que cae (como llegan
@@ -110,8 +128,8 @@ private func grabarConTresPausas(entrelazado: Bool) throws -> (url: URL, empalme
             if ev.1 { _ = r.pausar(en: ev.0) } else { _ = r.reanudar(en: ev.0) }
             eventos.removeFirst()
         }
+        try esperarListo(e)
         e.agregar(bufferAudio(cuadros: 1024, pts: t, entrelazado: entrelazado, valor: valor))
-        Thread.sleep(forTimeInterval: 0.002)
     }
     try esperarAsyncPrueba { try await e.terminar() }
     return (url, r.empalmes, e)
@@ -221,6 +239,26 @@ func pruebasPausa() {
         try igual(e.primerPTS, 1000)
         guard let d = try duracionAudio(url) else { throw Falla(description: "sin pista de audio") }
         try cerca(d, 3.0, 0.05)
+    }
+
+    prueba("audio sin duración en el buffer: el que cruza el inicio de la pausa no pasa entero") {
+        let url = try carpetaNueva("pausa-audio-sin-duracion").appendingPathComponent("microfono.mov")
+        let r = RelojPausa()
+        let e = EscritorDeAudio(url: url, bitrate: 128_000, reloj: r)
+        for k in 0..<40 {
+            let t = 1000 + Double(k) * 0.1
+            if k == 10 { _ = r.pausar(en: 1001.05) }      // a mitad del buffer de 1001,0 a 1001,1
+            if k == 20 { _ = r.reanudar(en: 1002) }
+            let b = sinDuracion(bufferSeno(cuadros: 4800, desde: k * 4800, pts: t))
+            try esperar(!CMSampleBufferGetDuration(b).isValid, "el buffer de prueba debía venir sin duración")
+            try esperarListo(e)
+            e.agregar(b)
+        }
+        try esperarAsyncPrueba { try await e.terminar() }
+        try igual(e.descartados, 0)
+        guard let d = try duracionAudio(url) else { throw Falla(description: "sin pista de audio") }
+        // 1 s antes de la pausa, la mitad del buffer que la cruza y 2 s después: 3,05 s (entero serían 3,10).
+        try cerca(d, 3.05, 0.02)
     }
 
     prueba("EscritorDeVideo con reloj corre los tiempos y descarta la pausa") {

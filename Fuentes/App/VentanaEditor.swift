@@ -551,7 +551,10 @@ private struct BarraTituloEditor: View {
                     Text(titulo.nombre).fontWeight(.semibold)
                         .contentShape(Rectangle())
                         .onTapGesture { empezar() }
+                        .accessibilityLabel(titulo.nombre)
+                        .accessibilityHint(TextoTitulo.ayudaNombre)
                         .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { empezar() }
                 }
                 if !titulo.detalle.isEmpty { Text(titulo.detalle).fontWeight(.medium).foregroundStyle(PaletaEditor.gris.color) }
             }

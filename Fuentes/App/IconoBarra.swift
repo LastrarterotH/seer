@@ -16,7 +16,7 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     let insignia: CGFloat = 7, halo: CGFloat = 1.5
     let margenInsignia: CGFloat = 4                         // lo que la insignia sobresale por la derecha (`right: -4px`)
 
-    var conOjo = false, conPunto = false, conPausa = false, plantilla = true, conInsignia = false
+    var conOjo = false, conPunto = false, conPausa = false, conBandera = false, plantilla = true, conInsignia = false
     var avance: Double?
     var texto: String?
     var peso = NSFont.Weight.medium
@@ -30,6 +30,9 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     case .grabando(let t):
         conPunto = true; plantilla = false; texto = t; peso = .semibold
         descripcion = "\(Marca.nombre): grabando, \(t)"
+    case .marcando(let t):
+        conBandera = true; plantilla = false; texto = t; peso = .semibold
+        descripcion = "\(Marca.nombre): grabando, \(t), marcador puesto"
     case .enPausa(let t):
         conPausa = true; plantilla = false; texto = t; peso = .semibold
         descripcion = "\(Marca.nombre): \(TextoPausa.enPausa.lowercased()), \(t)"
@@ -44,7 +47,7 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
     var ancho: CGFloat = 0
     if conOjo { ancho += ojo.width }
     if avance != nil { ancho += anillo }
-    if conPunto { ancho += punto }
+    if conPunto || conBandera { ancho += punto }        // la banderita ocupa el lugar del punto: el ícono no salta
     if conPausa { ancho += barrasPausa }
     if texto != nil { ancho += (ancho > 0 ? separacion : 0) + ceil(medidaTexto.width) }
     let anchoFigura = conOjo ? ojo.width : anillo           // la insignia va en la esquina de la figura, antes del texto
@@ -75,6 +78,13 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
         if conPunto {
             Diseno.rojoAppKit.withAlphaComponent(latido).setFill()
             NSBezierPath(ovalIn: NSRect(x: x, y: (alto - punto) / 2, width: punto, height: punto)).fill()
+            x += punto + separacion
+        }
+        if conBandera {
+            // Asta de 1,5 pt y banderín rojo hacia la derecha, como las banderitas de la regla del editor.
+            Diseno.rojoAppKit.setFill()
+            NSBezierPath(rect: NSRect(x: x + 0.5, y: 2, width: 1.5, height: 12)).fill()
+            NSBezierPath(roundedRect: NSRect(x: x + 2, y: 8, width: 6, height: 6), xRadius: 0.8, yRadius: 0.8).fill()
             x += punto + separacion
         }
         if conPausa {
@@ -146,7 +156,8 @@ final class IconoBarra: NSObject {
         let (e, abierto) = withObservationTracking {
             (estadoIcono(fase: modelo.fase, cuenta: modelo.cuenta, segundos: modelo.segundos,
                          exportando: modelo.exportacion?.progreso, pausada: modelo.exportacion?.pausada ?? false,
-                         sinVer: modelo.tarjetas.sinVer, grabacionEnPausa: modelo.grabacionEnPausa),
+                         sinVer: modelo.tarjetas.sinVer, grabacionEnPausa: modelo.grabacionEnPausa,
+                         marcaReciente: modelo.marcaReciente),
              modelo.panelAbierto)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.observar() } }
@@ -169,10 +180,12 @@ final class IconoBarra: NSObject {
         item.button?.image = imagenIcono(e, latido: alfa)
     }
 
-    /// El punto rojo late solo mientras se graba y si "Reducir movimiento" está apagado.
+    /// El punto rojo late solo mientras se graba y si "Reducir movimiento" está apagado. Con la banderita el reloj sigue,
+    /// así el latido no se reinicia al volver el punto.
     private func ajustarLatido() {
         var grabando = false
         if case .grabando = estado { grabando = true }
+        if case .marcando = estado { grabando = true }
         let quiere = grabando && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if quiere, latido == nil {
             inicioLatido = Date()

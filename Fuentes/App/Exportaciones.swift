@@ -155,7 +155,8 @@ final class Exportaciones {
         modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas, previoSinBorrar: previoSinBorrar),
                                 carpeta: carpeta, panelAbierto: modelo.panelAbierto)
         modelo.refrescarGrabaciones()
-        NSWorkspace.shared.activateFileViewerSelecting([destino])
+        // Con una grabación por empezar o en curso, el Finder no salta al frente: taparía lo que se graba.
+        if modelo.fase == .inactiva { NSWorkspace.shared.activateFileViewerSelecting([destino]) }
         if !modelo.panelAbierto && !modelo.grabando {
             Notificaciones.notificar(.videoListo(nombre: nombre, duracion: duracion), mostrar: destino)
         }
@@ -179,7 +180,7 @@ final class Exportaciones {
         else { modelo.refrescarGrabaciones(); return }
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = textoPapelera(g, ahora: Date())
+        a.messageText = textoPapelera(g)
         a.addButton(withTitle: "Mandar a la Papelera")
         a.addButton(withTitle: "Cancelar")
         guard a.runModal() == .alertFirstButtonReturn else { return }

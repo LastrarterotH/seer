@@ -4,9 +4,12 @@ import Foundation
 enum ErrorNombre: Error, Equatable { case vacio, caracterNoValido, empiezaConPunto, yaExiste }
 
 /// El nombre ya recortado, o por qué no vale. `paquete` es el `.seer` que se renombra: un nombre que solo cambia
-/// mayúsculas de ese mismo paquete no cuenta como ya existente.
+/// mayúsculas de ese mismo paquete no cuenta como ya existente. Si termina en ".seer" se le quita (una vez): el paquete
+/// ya la lleva y no puede quedar "Clase.seer.seer".
 func validarNombreDeProyecto(_ texto: String, para paquete: URL) -> Result<String, ErrorNombre> {
-    let nombre = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+    var nombre = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+    let ext = "." + Grabaciones.extensionProyecto
+    if nombre.lowercased().hasSuffix(ext) { nombre = String(nombre.dropLast(ext.count)).trimmingCharacters(in: .whitespacesAndNewlines) }
     if nombre.isEmpty { return .failure(.vacio) }
     if nombre.contains("/") || nombre.contains(":") { return .failure(.caracterNoValido) }
     if nombre.hasPrefix(".") { return .failure(.empiezaConPunto) }

@@ -260,7 +260,7 @@ struct InterruptorConNota: View {
                 .opacity(inactivo ? 0.4 : 1)
                 .disabled(inactivo)
                 .accessibilityLabel(etiquetaAccesible ?? titulo)
-                .accessibilityValue(encendido ? "Activado" : "Desactivado")
+                .accessibilityValue(TextoAjustes.interruptor(encendido))
                 .accessibilityAddTraits(.isToggle)
         }
         .padding(.vertical, 8)

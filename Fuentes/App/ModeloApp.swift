@@ -111,6 +111,10 @@ final class ModeloApp {
     var segundos = 0.0
     /// La grabación en curso está en pausa: el panel dice "Reanudar" y el ícono muestra la pausa.
     var grabacionEnPausa = false
+    /// Acaba de entrar un marcador: el ícono de la barra muestra una banderita un instante. Sin sonido: quedaría grabado
+    /// en el audio de las apps.
+    var marcaReciente = false
+    @ObservationIgnored private var finDeMarca: DispatchWorkItem?
     var ventanaElegida: VentanaElegida? = nil
     // Una por línea: @Observable no acepta varias variables en una declaración.
     var microfonos: [Opcion] = []
@@ -286,6 +290,15 @@ final class ModeloApp {
             let lista = Grabaciones.listar(en: raiz, maximo: Grabaciones.maximoListadas)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.grabaciones = lista } }
         }
+    }
+
+    /// Enciende la banderita del ícono por `SenalMarcador.duracion`; otra marca antes de que se apague la alarga.
+    func senalarMarcador() {
+        marcaReciente = true
+        finDeMarca?.cancel()
+        let fin = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.marcaReciente = false } }
+        finDeMarca = fin
+        DispatchQueue.main.asyncAfter(deadline: .now() + SenalMarcador.duracion, execute: fin)
     }
 
     /// Un paquete cambió de ruta (renombrado desde el editor o en el Finder): lo siguen sus tarjetas, su "Mostrar en el

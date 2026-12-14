@@ -27,6 +27,12 @@ func planFiltro(_ ventanas: [VentanaVista], propias: [String], ocultarIconos: Bo
     return PlanFiltro(excluirApps: apps, exceptoVentanas: ventanasNormalesDelFinder(ventanas))
 }
 
+enum Escritorio {
+    /// Cada cuánto se miran las ventanas del Finder mientras se graba sin los íconos (segundos). Corto: un menú contextual
+    /// o un diálogo del Finder dura poco y no sale en el video hasta que el filtro lo devuelve.
+    static let intervaloVigia = 0.15
+}
+
 enum TextoEscritorio {
     static let ajuste = "Ocultar los íconos del escritorio"
     static let nota = "Solo en el video de la pantalla o de una zona. En tu pantalla se siguen viendo."
