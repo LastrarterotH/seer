@@ -463,7 +463,7 @@ enum Muestras {
         if otraExportacion {
             app.exportacion = Exportacion(carpeta: URL(fileURLWithPath: "/muestra/otra"), progreso: 0.3, pausada: false, idTarjeta: 1)
         }
-        let m = ModeloEditor(carpeta: g.carpeta, eventos: eventos, proyecto: proyecto, grabacion: g, fps: 60,
+        let m = ModeloEditor(ubicacion: UbicacionPaquete(fija: g.carpeta), eventos: eventos, proyecto: proyecto, grabacion: g, fps: 60,
                              app: app, guardar: nil)
         m.cabezal = cabezal
         m.recorrido = recorrido
@@ -572,7 +572,7 @@ enum Muestras {
         if let camara { proyecto.estilo.camara = camara }
         if let cursor { cursor(&proyecto.estilo.cursor) }
         if let musica { proyecto.audio.musica = musica.receta }
-        let m = ModeloEditor(carpeta: g.carpeta, eventos: eventos, proyecto: proyecto, grabacion: g, fps: 60,
+        let m = ModeloEditor(ubicacion: UbicacionPaquete(fija: g.carpeta), eventos: eventos, proyecto: proyecto, grabacion: g, fps: 60,
                              app: nil, guardar: nil)
         m.pestanaEstilo = pestana
         if let musica { m.musica = musica.estado }

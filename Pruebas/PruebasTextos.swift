@@ -160,6 +160,15 @@ func pruebasTextos() {
                   "Es el estilo de las grabaciones nuevas: empezarán con este aspecto. No se puede deshacer.")
     }
 
+    prueba("avisos: renombrar el proyecto") {
+        try igual(texto(ErrorNombre.vacio), "El nombre no puede quedar vacío.")
+        try igual(texto(ErrorNombre.caracterNoValido), "El nombre no puede llevar \"/\" ni \":\".")
+        try igual(texto(ErrorNombre.empiezaConPunto), "El nombre no puede empezar con un punto.")
+        try igual(texto(ErrorNombre.yaExiste), "Ya hay un proyecto con ese nombre en esta carpeta.")
+        try igual(texto(AvisoEditor.nombreNoValido(.vacio)), "El nombre no puede quedar vacío.")
+        try igual(texto(AvisoEditor.renombrarExportando), "Espera a que termine la exportación para cambiar el nombre.")
+    }
+
     prueba("avisos: cursor oculto") {
         try igual(texto(AvisoEditor.cursorOculto(true)), "Cursor oculto en todo el video")
         try igual(texto(AvisoEditor.cursorOculto(false)), "Cursor visible")
@@ -334,7 +343,9 @@ func pruebasTextos() {
                    texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g, ahora: ahora, zona: zona),
                    contenido(Notificacion.videoListo(nombre: "Hoy, 22:15", duracion: 83)).cuerpo,
                    contenido(Notificacion.rescatada(duracion: 14)).cuerpo, contenido(Notificacion.rescatada(duracion: nil)).cuerpo,
-                   TextoPrimerUso.bienvenida, TextoPrimerUso.pie, TextoPrimerUso.entendido]
+                   TextoPrimerUso.bienvenida, TextoPrimerUso.pie, TextoPrimerUso.entendido,
+                   texto(ErrorNombre.vacio), texto(ErrorNombre.caracterNoValido), texto(ErrorNombre.empiezaConPunto), texto(ErrorNombre.yaExiste),
+                   texto(AvisoEditor.nombreNoValido(.yaExiste)), texto(AvisoEditor.renombrarExportando)]
         textos += TextoPrimerUso.pasos.flatMap { [$0.titulo, $0.detalle] }
         for t in textos {
             for malo in ["—", "«", "»", ".mov", "/Users"] { try esperar(!t.contains(malo), "\"\(t)\" contiene \(malo)") }

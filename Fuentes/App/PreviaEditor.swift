@@ -18,19 +18,21 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
 /// y la cámara), sin pasar por el reproductor. Sirve para el recorrido con el mouse, el cabezal dentro de un corte y el
 /// borde durante un arrastre. Atiende un pedido a la vez y, de los que esperan, solo el último.
 @MainActor final class CuadroQuieto {
-    private let carpeta: URL
+    private let ubicacion: UbicacionPaquete
+    private var carpeta: URL { ubicacion.url }
     private let eventos: Eventos
     /// Los orígenes de `ComposicionEditada.origenesDeVideo`, que el reproductor calcula una vez al abrir el editor.
     var origenes: [String: CMTime] = [:]
     private var generadores: (pantalla: AVAssetImageGenerator, camara: AVAssetImageGenerator?)?
+    private var carpetaDeGeneradores: URL?               // si el paquete se movió, se rehacen con la ruta nueva
     private var pendiente: (t: Double, motor: Motor, listo: (CGImage) -> Void)?
     private var ocupado = false
     /// Medio cuadro del proyecto (decisión 6), según sus cps.
     private let tolerancia: CMTime
 
-    init(carpeta: URL, eventos: Eventos, fps: Int) {
+    init(ubicacion: UbicacionPaquete, eventos: Eventos, fps: Int) {
         tolerancia = CMTime(seconds: toleranciaMedioCuadro(fps: fps), preferredTimescale: 48_000)
-        self.carpeta = carpeta
+        self.ubicacion = ubicacion
         self.eventos = eventos
     }
 
@@ -94,7 +96,9 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
     }
 
     private func generadoresAbiertos() -> (pantalla: AVAssetImageGenerator, camara: AVAssetImageGenerator?) {
-        if let g = generadores { return g }
+        let carpeta = self.carpeta
+        if let g = generadores, carpetaDeGeneradores == carpeta { return g }
+        carpetaDeGeneradores = carpeta
         func generador(_ nombre: String) -> AVAssetImageGenerator {
             let g = AVAssetImageGenerator(asset: AVURLAsset(url: carpeta.appendingPathComponent(nombre)))
             g.appliesPreferredTrackTransform = true
@@ -120,7 +124,8 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
     let quieto: CuadroQuieto
     private weak var modelo: ModeloEditor?
     private weak var vista: PreviaEditor?
-    private let carpeta: URL
+    private let ubicacion: UbicacionPaquete
+    private var carpeta: URL { ubicacion.url }
     private let eventos: Eventos
     private let fps: Int
     /// Arma la composición y el `Motor` fuera del hilo principal, en orden.
@@ -169,10 +174,10 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
 
     init(modelo: ModeloEditor) {
         self.modelo = modelo
-        carpeta = modelo.carpeta
+        ubicacion = modelo.ubicacion
         eventos = modelo.eventos
         fps = modelo.fps
-        quieto = CuadroQuieto(carpeta: modelo.carpeta, eventos: modelo.eventos, fps: modelo.fps)
+        quieto = CuadroQuieto(ubicacion: modelo.ubicacion, eventos: modelo.eventos, fps: modelo.fps)
         jugador.actionAtItemEnd = .pause
         jugador.automaticallyWaitsToMinimizeStalling = false
         observadorTiempo = jugador.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] t in

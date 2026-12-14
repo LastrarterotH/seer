@@ -56,8 +56,9 @@ func celdasMiniatura(vista: VistaLinea, alto: Double, duracion: Double, fps: Int
 final class CacheMiniaturas: @unchecked Sendable {
     static let maximoEnMemoria = 300
 
-    private let carpetaVideo: URL
-    private let directorio: URL
+    private let ubicacion: UbicacionPaquete
+    private var carpetaVideo: URL { ubicacion.url.appendingPathComponent("pantalla.mov") }
+    private var directorio: URL { ubicacion.url.appendingPathComponent("cache/miniaturas/\(alto)") }
     private let alto: Int
     private let cola = DispatchQueue(label: "seer.miniaturas", qos: .userInitiated)
     private let candado = NSLock()                   // protege lo de abajo
@@ -68,6 +69,7 @@ final class CacheMiniaturas: @unchecked Sendable {
     private var cerrada = false
     // Solo en `cola`:
     private var generador: AVAssetImageGenerator?
+    private var videoDelGenerador: URL?                  // si el paquete se movió, el generador se rehace con la ruta nueva
     private var origen = CMTime.zero
     private var sinVideo = false
     private var sinDisco = false
@@ -75,11 +77,12 @@ final class CacheMiniaturas: @unchecked Sendable {
     /// Cuántas miniaturas se decodificaron del video (no cuenta las que salieron de memoria o de disco).
     var generadas: Int { candado.lock(); defer { candado.unlock() }; return contadas }
 
-    init(carpeta: URL, alto: Int = 108) {
-        carpetaVideo = carpeta.appendingPathComponent("pantalla.mov")
-        directorio = carpeta.appendingPathComponent("cache/miniaturas/\(alto)")
+    init(ubicacion: UbicacionPaquete, alto: Int = 108) {
+        self.ubicacion = ubicacion
         self.alto = alto
     }
+
+    convenience init(carpeta: URL, alto: Int = 108) { self.init(ubicacion: UbicacionPaquete(fija: carpeta), alto: alto) }
 
     /// La imagen de memoria o de disco; nunca genera. Un archivo que no es una imagen da nil.
     func imagen(cuadro: Int, fps: Int) -> CGImage? {
@@ -139,8 +142,11 @@ final class CacheMiniaturas: @unchecked Sendable {
 
     private func generar(_ cuadro: Int, fps: Int, tolerancia: Double) -> CGImage? {
         guard !sinVideo else { return nil }
+        let video = carpetaVideo
+        if generador != nil, videoDelGenerador != video { generador = nil }
         if generador == nil {
-            let asset = AVURLAsset(url: carpetaVideo)
+            let asset = AVURLAsset(url: video)
+            videoDelGenerador = video
             guard let pista = try? esperarAsync({ try await asset.loadTracks(withMediaType: .video).first }) else { sinVideo = true; return nil }
             var avisos: [Aviso] = []
             origen = origenDeVideo(pista, de: asset, avisos: &avisos)
@@ -187,7 +193,7 @@ final class CacheMiniaturas: @unchecked Sendable {
         guard CGImageDestinationFinalize(destino) else { return }
         do {
             // Si la grabación ya se fue a la Papelera, `createDirectory` la revivía con una carpeta fantasma.
-            guard try crearDirectorioSiExiste(directorio, dentroDe: carpetaVideo.deletingLastPathComponent()) else { sinDisco = true; return }
+            guard try crearDirectorioSiExiste(directorio, dentroDe: ubicacion.url) else { sinDisco = true; return }
             try (datos as Data).write(to: archivo(cuadro), options: .atomic)
         } catch {
             sinDisco = true

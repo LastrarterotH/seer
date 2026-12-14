@@ -138,6 +138,7 @@ enum AvisoEditor: Equatable {
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
     case cursorOculto(Bool)
+    case nombreNoValido(ErrorNombre), renombrarExportando
     case estiloAplicado(String), estiloGuardado(String), estiloParaNuevas(String), estiloBorrado(String), estiloActualizado(String), estilosNoGuardados
 }
 
@@ -215,8 +216,19 @@ func etiquetaInterruptorMusica(_ e: EstadoMusica) -> String {
 /// El volumen de la música en la caja y para VoiceOver: 1 es "100 %".
 func valorVolumenMusica(_ v: Double) -> String { formatoPorcentaje(v) }
 
+func texto(_ e: ErrorNombre) -> String {
+    switch e {
+    case .vacio: return "El nombre no puede quedar vacío."
+    case .caracterNoValido: return "El nombre no puede llevar \"/\" ni \":\"."
+    case .empiezaConPunto: return "El nombre no puede empezar con un punto."
+    case .yaExiste: return "Ya hay un proyecto con ese nombre en esta carpeta."
+    }
+}
+
 func texto(_ a: AvisoEditor) -> String {
     switch a {
+    case .nombreNoValido(let e): return texto(e)
+    case .renombrarExportando: return "Espera a que termine la exportación para cambiar el nombre."
     case .dividido(let t): return "Contenido dividido en \(formatoTiempo(t))"
     case .yaDividido: return "Ya hay una división en el cabezal"
     case .cortado: return "Pedazo cortado. ⌫ otra vez lo recupera"

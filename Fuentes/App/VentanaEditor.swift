@@ -11,7 +11,7 @@ final class Editores {
     private let modelo: ModeloApp
     private let exportaciones: Exportaciones
     private let ajustes: VentanaAjustes
-    private var ventanas: [String: VentanaEditor] = [:]
+    private var ventanas: [VentanaEditor] = []
 
     init(modelo: ModeloApp, exportaciones: Exportaciones, ajustes: VentanaAjustes) {
         self.modelo = modelo
@@ -23,46 +23,53 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         NSApp.setActivationPolicy(.regular)
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
-        if let v = ventanas.values.first(where: { mismoArchivo($0.carpeta, carpeta) }) { v.alFrente(); return }
+        if let v = ventana(de: carpeta) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
-                              exportar: { [weak self] in self?.exportar(carpeta, $0) },
-                              alCerrar: { [weak self] in
-                                  self?.ventanas[carpeta.path] = nil
+                              exportar: { [weak self] ventana, salida in self?.exportar(ventana, salida) },
+                              alCerrar: { [weak self] ventana in
+                                  self?.ventanas.removeAll { $0 === ventana }
                                   // "Mostrar en el Finder" dura hasta cerrar (decisión 18). Solo hay videos ya terminados: una
                                   // exportación en curso no está aquí y sigue su camino.
                                   self?.modelo.videosExportados[carpeta.path] = nil
+                                  self?.modelo.videosExportados[ventana.carpeta.path] = nil
                               })
-        ventanas[carpeta.path] = v
+        ventanas.append(v)
         v.alFrente()
         v.cargar(espejo: modelo.preferencias.camaraEspejo)
     }
 
-    func guardarAhora(_ carpeta: URL) { ventanas[carpeta.path]?.guardarAhora() }
+    /// El editor del paquete, aunque hoy esté en otra ruta o se escriba distinto.
+    private func ventana(de carpeta: URL) -> VentanaEditor? {
+        ventanas.first { mismoArchivo($0.carpeta, carpeta) || $0.carpeta.path == carpeta.path }
+    }
+
+    func guardarAhora(_ carpeta: URL) { ventana(de: carpeta)?.guardarAhora() }
 
     /// La carpeta se va a la Papelera: su editor, si está abierto, se cierra sin guardar nada (si no, el guardado la
     /// revive con un proyecto.json suelto).
-    func cerrarSinGuardar(_ carpeta: URL) { ventanas[carpeta.path]?.cerrarSinGuardar() }
+    func cerrarSinGuardar(_ carpeta: URL) { ventana(de: carpeta)?.cerrarSinGuardar() }
 
-    var carpetasAbiertas: [URL] { ventanas.values.map(\.carpeta) }
+    var carpetasAbiertas: [URL] { ventanas.map(\.carpeta) }
 
     /// Las rutas de imagen de cada editor ya cargado: una copia de `Fondos` que aparece aquí todavía está en uso.
     var rutasDeImagen: Set<String> {
-        ventanas.values.reduce(into: Set<String>()) { $0.formUnion($1.modelo?.rutasDeImagen ?? []) }
+        ventanas.reduce(into: Set<String>()) { $0.formUnion($1.modelo?.rutasDeImagen ?? []) }
     }
 
     /// Mientras Seer graba, los editores pausan la reproducción (diseño 3.1). Editar sí se puede.
     func alCambiarGrabando(_ grabando: Bool) {
         guard grabando else { return }
-        for v in ventanas.values { v.modelo?.reproductor?.pausar() }
+        for v in ventanas { v.modelo?.reproductor?.pausar() }
     }
 
     /// Hay un editor a la vista (también minimizado: así no se pierde del Dock).
-    var hayAlaVista: Bool { ventanas.values.contains { $0.aLaVista } }
+    var hayAlaVista: Bool { ventanas.contains { $0.aLaVista } }
 
     /// "Exportar" de la hoja del editor: fija la salida elegida (sin paso de deshacer) y exporta la copia que se ve; guardar
     /// lo pendiente lo hace `Exportaciones.exportar`, la ruta de todos.
-    private func exportar(_ carpeta: URL, _ salida: Salida) {
-        guard let m = ventanas[carpeta.path]?.modelo, m.motivoSinExportar == nil else { return }
+    private func exportar(_ ventana: VentanaEditor, _ salida: Salida) {
+        let carpeta = ventana.carpeta
+        guard let m = ventana.modelo, m.motivoSinExportar == nil else { return }
         m.reproductor?.pausar()
         m.fijarSalida(salida)
         exportaciones.exportar(carpeta, proyecto: m.proyecto, salida: salida)
@@ -71,15 +78,14 @@ final class Editores {
     /// La grabación de la carpeta, para la barra de título: de la lista de Grabaciones o de las tarjetas; si no, la
     /// fecha del nombre de la carpeta la completa al cargar.
     private func grabacion(de carpeta: URL) -> Grabacion? {
-        if let g = modelo.grabaciones.first(where: { $0.carpeta.path == carpeta.path }) { return g }
+        var delasTarjetas: [Grabacion] = []
         for t in modelo.tarjetas.tarjetas.reversed() {
             switch t.tipo {
-            case .lista(let r), .cortada(let r), .detenidaPorDisco(let r), .rescatada(let r):
-                if r.grabacion.carpeta.path == carpeta.path { return r.grabacion }
+            case .lista(let r), .cortada(let r), .detenidaPorDisco(let r), .rescatada(let r): delasTarjetas.append(r.grabacion)
             default: break
             }
         }
-        return nil
+        return grabacionConocida(carpeta, entre: modelo.grabaciones + delasTarjetas)
     }
 }
 
@@ -125,29 +131,35 @@ final class CargaEditor {
     var titulo: (nombre: String, detalle: String) = ("", "")
     var modelo: ModeloEditor?
     var fallo: (texto: String, detalle: String?)?
+    /// La ventana lo conecta: relee el nombre del paquete después de renombrarlo desde la barra de título.
+    var refrescarTitulo: () -> Void = {}
 }
 
 /// Una ventana del editor: titulada, con `.fullSizeContentView` y barra transparente; la barra de título es la de la
 /// maqueta, dibujada en SwiftUI, con el semáforo del sistema centrado en ella.
 @MainActor
 final class VentanaEditor: NSObject, NSWindowDelegate {
-    let carpeta: URL
+    /// Dónde está hoy el paquete: el usuario puede renombrarlo o moverlo con el editor abierto.
+    let ubicacion: UbicacionPaquete
+    var carpeta: URL { ubicacion.url }
     private let app: ModeloApp
     private var grabacion: Grabacion?
     private let carga = CargaEditor()
     /// Exporta con la salida que eligió la hoja (la abre `abrirHojaExportar`, en HojaExportar.swift).
-    let exportar: (Salida) -> Void
-    private let alCerrar: () -> Void
+    private let exportarDe: (VentanaEditor, Salida) -> Void
+    func exportar(_ salida: Salida) { exportarDe(self, salida) }
+    private let alCerrar: (VentanaEditor) -> Void
     private(set) var ventana: NSWindow?
 
     var modelo: ModeloEditor? { carga.modelo }
     var aLaVista: Bool { ventana.map { $0.isVisible || $0.isMiniaturized } ?? false }
 
-    init(carpeta: URL, app: ModeloApp, grabacion: Grabacion?, exportar: @escaping (Salida) -> Void, alCerrar: @escaping () -> Void) {
-        self.carpeta = carpeta
+    init(carpeta: URL, app: ModeloApp, grabacion: Grabacion?, exportar: @escaping (VentanaEditor, Salida) -> Void,
+         alCerrar: @escaping (VentanaEditor) -> Void) {
+        ubicacion = UbicacionPaquete(carpeta)
         self.app = app
         self.grabacion = grabacion
-        self.exportar = exportar
+        exportarDe = exportar
         self.alCerrar = alCerrar
         super.init()
         if let g = grabacion { carga.titulo = tituloEditor(g, ahora: Date()) }
@@ -178,6 +190,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
         w.isReleasedWhenClosed = false
         w.collectionBehavior.insert(.fullScreenNone)        // ocupa el área visible, sin pantalla completa
         w.appearance = NSAppearance(named: .aqua)            // la versión clara de la maqueta
+        carga.refrescarTitulo = { [weak self] in self?.refrescarTitulo() }
         let raiz = VistaRaizEditor(carga: carga, exportar: { [weak self] in self?.abrirHojaExportar() })
         w.contentView = raiz
         w.setFrame(visible, display: false)
@@ -231,10 +244,10 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
             g.tipo = g.tipo ?? tipoDesdeFuente(eventos.fuente)
             grabacion = g
             carga.titulo = tituloEditor(g, ahora: Date())
+            carga.titulo.nombre = ubicacion.nombre
             ventana?.title = "\(carga.titulo.nombre) \(carga.titulo.detalle)"
-            let destino = carpeta.appendingPathComponent("proyecto.json")
-            let m = ModeloEditor(carpeta: carpeta, eventos: eventos, proyecto: proyecto, grabacion: g, fps: fps, app: app,
-                                 guardar: VentanaEditor.escritor(destino, carpeta: carpeta))
+            let m = ModeloEditor(ubicacion: ubicacion, eventos: eventos, proyecto: proyecto, grabacion: g, fps: fps, app: app,
+                                 guardar: escritorDeProyecto(ubicacion))
             m.reproductor = ReproductorEditor(modelo: m)
             carga.modelo = m
             m.prepararVozLimpia()      // con Limpiar voz encendido y algún limpio pendiente, lo calcula (o lo retoma)
@@ -245,22 +258,6 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
         case .failure(let e):
             NSLog("\(Marca.nombre): no pude abrir el editor de \(carpeta.path): \(detalleTecnico(e))")
             carga.fallo = textoAperturaFallida(e)
-        }
-    }
-
-    /// Escribe proyecto.json desde la cola del guardado. Fuera del actor principal: el guardado lo llama desde su cola.
-    /// Devuelve si salió bien; no crea la carpeta de la grabación si ya no existe. Lo que falla se conserva y avisa en el editor.
-    nonisolated private static func escritor(_ destino: URL, carpeta: URL) -> (Proyecto) -> Bool {
-        { p in
-            guard FileManager.default.fileExists(atPath: carpeta.path) else {
-                NSLog("\(Marca.nombre): no guardo \(destino.path): la carpeta ya no está")
-                return false
-            }
-            do { try p.guardar(destino); return true }
-            catch {
-                NSLog("\(Marca.nombre): no pude guardar \(destino.path): \(error.localizedDescription)")
-                return false
-            }
         }
     }
 
@@ -301,7 +298,18 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) { acomodarSemaforo() }
-    func windowDidBecomeKey(_ notification: Notification) { acomodarSemaforo() }
+    func windowDidBecomeKey(_ notification: Notification) {
+        acomodarSemaforo()
+        refrescarTitulo()
+    }
+
+    /// El nombre del título sigue al del paquete (renombrado en el Finder o desde la barra) y el de la ventana también.
+    func refrescarTitulo() {
+        let nombre = ubicacion.nombre
+        guard carga.titulo.nombre != nombre else { return }
+        carga.titulo.nombre = nombre
+        ventana?.title = "\(nombre) \(carga.titulo.detalle)"
+    }
 
     // MARK: Cerrar
 
@@ -333,7 +341,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
         carga.modelo?.reproductor?.pausar()
         if !descartando { guardarAhora() }
         carga.modelo?.cerrarCaches()
-        alCerrar()
+        alCerrar(self)
         PoliticaApp.revisar()
     }
 }
@@ -454,7 +462,8 @@ struct VistaEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BarraTituloEditor(titulo: carga.titulo, modelo: carga.modelo, exportar: exportar, semaforoDibujado: semaforoDibujado)
+            BarraTituloEditor(titulo: carga.titulo, modelo: carga.modelo, exportar: exportar, semaforoDibujado: semaforoDibujado,
+                              alRenombrar: carga.refrescarTitulo)
             if let m = carga.modelo {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
@@ -497,6 +506,10 @@ private struct BarraTituloEditor: View {
     let modelo: ModeloEditor?
     let exportar: () -> Void
     let semaforoDibujado: Bool
+    let alRenombrar: () -> Void
+    @State private var editando = false
+    @State private var borrador = ""
+    @FocusState private var enfocado: Bool
 
     var body: some View {
         ZStack {
@@ -507,7 +520,22 @@ private struct BarraTituloEditor: View {
             }
             .padding(.leading, 16).padding(.trailing, 14)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(titulo.nombre).fontWeight(.semibold)
+                if editando {
+                    TextField("", text: $borrador)
+                        .textFieldStyle(.plain)
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 320)
+                        .focused($enfocado)
+                        .onSubmit { confirmar() }
+                        .onExitCommand { editando = false }
+                        .onChange(of: enfocado) { _, ahora in if !ahora { editando = false } }
+                } else {
+                    Text(titulo.nombre).fontWeight(.semibold)
+                        .contentShape(Rectangle())
+                        .onTapGesture { empezar() }
+                        .accessibilityAddTraits(.isButton)
+                }
                 if !titulo.detalle.isEmpty { Text(titulo.detalle).fontWeight(.medium).foregroundStyle(PaletaEditor.gris.color) }
             }
             .font(.system(size: 13))
@@ -518,6 +546,30 @@ private struct BarraTituloEditor: View {
         .frame(height: MedidasEditor.barraTitulo)
         .frame(maxWidth: .infinity)
         .fileteEditor(.bottom)
+    }
+
+    /// Un clic en el nombre lo vuelve campo; mientras este proyecto se exporta no se puede renombrar.
+    private func empezar() {
+        guard let m = modelo else { return }
+        if case .exportando = m.estadoExportar { m.avisar(.renombrarExportando); return }
+        borrador = titulo.nombre
+        editando = true
+        enfocado = true
+    }
+
+    /// Enter: renombra el paquete en disco. Con un nombre que no vale, avisa y deja el campo abierto.
+    private func confirmar() {
+        guard let m = modelo else { editando = false; return }
+        do {
+            try m.ubicacion.renombrar(a: borrador)
+            editando = false
+            alRenombrar()
+        } catch let e as ErrorNombre {
+            m.avisar(.nombreNoValido(e))
+        } catch {
+            NSLog("\(Marca.nombre): no pude renombrar \(m.ubicacion.url.path): \(detalleTecnico(error))")
+            editando = false
+        }
     }
 
     private var semaforo: some View {

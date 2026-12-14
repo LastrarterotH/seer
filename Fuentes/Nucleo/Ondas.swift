@@ -12,9 +12,11 @@ final class CacheOndas: @unchecked Sendable {
     private static let muestrasPorPico = 480            // 48 kHz / 100
     private static let marca: [UInt8] = Array("SOND".utf8)
 
-    private let carpeta: URL
-    private let origen: URL
-    private let directorio: URL
+    private let ubicacion: UbicacionPaquete
+    private let origenAparte: URL?
+    private var carpeta: URL { ubicacion.url }
+    private var origen: URL { origenAparte ?? carpeta }
+    private var directorio: URL { carpeta.appendingPathComponent("cache/ondas") }
     private let cola = DispatchQueue(label: "seer.ondas", qos: .utility)
     private let candado = NSLock()                      // protege lo de abajo
     private var memoria: [String: [UInt8]] = [:]
@@ -26,12 +28,13 @@ final class CacheOndas: @unchecked Sendable {
     /// Cuántos archivos se calcularon del audio (no cuenta los que salieron de memoria o de disco).
     var calculados: Int { candado.lock(); defer { candado.unlock() }; return contados }
 
-    /// `carpeta` es la de la grabación. El audio se lee de `origen` (por defecto la misma carpeta).
-    init(carpeta: URL, origen: URL? = nil) {
-        self.carpeta = carpeta
-        self.origen = origen ?? carpeta
-        directorio = carpeta.appendingPathComponent("cache/ondas")
+    /// `ubicacion` es la de la grabación y se resuelve en cada uso. El audio se lee de `origen` (por defecto la misma carpeta).
+    init(ubicacion: UbicacionPaquete, origen: URL? = nil) {
+        self.ubicacion = ubicacion
+        origenAparte = origen
     }
+
+    convenience init(carpeta: URL, origen: URL? = nil) { self.init(ubicacion: UbicacionPaquete(fija: carpeta), origen: origen) }
 
     /// Los picos de memoria o de disco; nunca calcula. Un archivo dañado da nil.
     func picos(_ archivo: String) -> [UInt8]? {

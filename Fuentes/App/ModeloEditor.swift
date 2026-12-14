@@ -38,7 +38,10 @@ private func archivoParaPedir(_ clave: ArchivoMusica, en carpeta: URL) -> Archiv
 /// (cabezal, selección, lupa, imán, avisos). Solo el hilo principal.
 @MainActor @Observable
 final class ModeloEditor {
-    let carpeta: URL, eventos: Eventos, grabacion: Grabacion, fps: Int
+    let ubicacion: UbicacionPaquete
+    let eventos: Eventos, grabacion: Grabacion, fps: Int
+    /// La carpeta del paquete donde está hoy (el usuario puede haberlo movido o renombrado con el editor abierto).
+    var carpeta: URL { ubicacion.url }
     /// El de `EstadoEdicion`, reflejado para la observación.
     private(set) var proyecto: Proyecto
     private(set) var mapa: MapaTiempo
@@ -145,17 +148,17 @@ final class ModeloEditor {
     private static var sinVozQueMedir: Set<String> = []
 
     /// `guardar` escribe proyecto.json y corre en la cola serial del guardado; nil no escribe nada (las muestras).
-    init(carpeta: URL, eventos: Eventos, proyecto: Proyecto, grabacion: Grabacion, fps: Int, app: ModeloApp?,
+    init(ubicacion: UbicacionPaquete, eventos: Eventos, proyecto: Proyecto, grabacion: Grabacion, fps: Int, app: ModeloApp?,
          guardar: ((Proyecto) -> Bool)?) {
-        self.carpeta = carpeta
+        self.ubicacion = ubicacion
         self.eventos = eventos
         self.grabacion = grabacion
         self.fps = fps
         self.app = app
         let cola = DispatchQueue(label: "seer.editor.guardar", qos: .utility)
         estado = EstadoEdicion(proyecto: proyecto, guardado: GuardadoDiferido(cola: cola, escribir: guardar ?? noEscribir))
-        miniaturas = CacheMiniaturas(carpeta: carpeta)
-        ondas = CacheOndas(carpeta: carpeta)
+        miniaturas = CacheMiniaturas(ubicacion: ubicacion)
+        ondas = CacheOndas(ubicacion: ubicacion)
         self.proyecto = proyecto
         mapa = MapaTiempo(contenido: proyecto.contenido, duracion: eventos.duracion)
         vista.pps = vista.ppsAjuste(duracion: eventos.duracion)     // se abre con todo a la vista
@@ -794,7 +797,7 @@ final class ModeloEditor {
     /// Qué muestra el botón Exportar de la barra de título: el avance si exporta esta grabación, "Mostrar en el Finder"
     /// si ya terminó, o el botón de siempre.
     var estadoExportar: EstadoExportarEditor {
-        if let e = app?.exportacion, e.carpeta.path == carpeta.path { return .exportando(e.progreso) }
+        if let e = app?.exportacion, e.carpeta.path == carpeta.path || mismoArchivo(e.carpeta, carpeta) { return .exportando(e.progreso) }
         if let url = app?.videosExportados[carpeta.path] { return .listo(url) }
         return .libre
     }
