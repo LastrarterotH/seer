@@ -274,8 +274,8 @@ final class BarraAudio: BarraLinea {
         let ancla = (alIzquierda ? a : b).ancla
         let borde = alIzquierda ? ra : rb
         c.linea?.mostrarGuia(en: ancla == nil ? nil : borde)
-        c.linea?.mostrarPunta(en: borde, texto: "\(formatoTiempo(ra)) a \(formatoTiempo(rb))", detalle: formatoSegundos(rb - ra),
-                              arrastre: ancla != nil)
+        let punta = textoDesdeHasta(ra, rb, vista: c.vista)                        // en el video final, como la regla
+        c.linea?.mostrarPunta(en: borde, texto: punta.texto, detalle: punta.detalle, arrastre: ancla != nil)
         m.arrastre = borde
     }
 

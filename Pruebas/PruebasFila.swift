@@ -20,10 +20,12 @@ private func pedazoDe(_ c: ContenidoFila) throws -> FilaPedazo {
 }
 
 func pruebasFila() {
+    // Seer 1.2 (decisión 1): los tiempos de la fila son del video final. El contenido de muestra tiene un corte de 18 a
+    // 26, un ×2 de 48 a 62 y un ×4 de 95 a 103; por eso 0:48 de la grabación se ve como 0:40.
     print("Fila de ajustes")
 
     prueba("fila: pedazo acelerado") {
-        try igual(fila(muestra(), 3), .pedazo(FilaPedazo(duracion: "14,00 s", empieza: "0:48,00", termina: "1:02,00",
+        try igual(fila(muestra(), 3), .pedazo(FilaPedazo(duracion: "14,00 s", empieza: "0:40,00", termina: "0:47,00",
             empiezaActiva: true, terminaActiva: true, velocidad: 2, sonidoActivo: true, sonidoEfectivo: .acelerado,
             botonCorte: "Cortar", ayuda: "En el video final dura 0:07,00")))
     }
@@ -49,7 +51,7 @@ func pruebasFila() {
     prueba("fila: rango y atajos") {
         let p = muestra(), mapa = MapaTiempo(contenido: p.contenido, duracion: 125)
         try igual(contenidoFila(proyecto: p, pedazo: 3, rango: 43.2...45.6, mapa: mapa),
-                  .rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:43,20 a 0:45,60")))
+                  .rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:35,20 a 0:37,60")))
         try igual(contenidoFila(proyecto: p, pedazo: nil, rango: nil, mapa: mapa), .atajos)
         try igual(contenidoFila(proyecto: p, pedazo: 99, rango: nil, mapa: mapa), .atajos)    // un índice que ya no existe
     }
@@ -142,7 +144,7 @@ func pruebasFila() {
 
     prueba("fila: zoom") {
         try igual(filaDe(.zoom(2)), .zoom(FilaZoom(titulo: "Zoom 3", duracion: "7,40 s", nivel: 1.5, sigueMouse: false,
-            empieza: "1:06,60", termina: "1:14,00", transicion: 0.6,
+            empieza: "0:51,60", termina: "0:59,00", transicion: 0.6,
             ayuda: "En la vista previa: arrastra el recuadro o estira una esquina")))
         guard case .zoom(let f) = filaDe(.zoom(0)) else { throw Falla(description: "no es un zoom") }
         try igual(f.sigueMouse, true)
@@ -151,8 +153,8 @@ func pruebasFila() {
     }
 
     prueba("fila: cámara") {
-        try igual(filaDe(.camara(1)), .camara(FilaCamara(duracion: "88,00 s", posicion: .esquina(.inferiorDerecha),
-            empieza: "0:12,00", termina: "1:40,00", empiezaActiva: true, terminaActiva: true, transicion: 0.5,
+        try igual(filaDe(.camara(1)), .camara(FilaCamara(duracion: "69,25 s", posicion: .esquina(.inferiorDerecha),
+            empieza: "0:12,00", termina: "1:21,25", empiezaActiva: true, terminaActiva: true, transicion: 0.5,
             ayuda: "También puedes arrastrar la cámara en la vista previa")))
         guard case .camara(let primero) = filaDe(.camara(0)), case .camara(let ultimo) = filaDe(.camara(2)) else {
             throw Falla(description: "no es una cámara")
@@ -166,7 +168,7 @@ func pruebasFila() {
 
     prueba("fila: el rango gana y la de 3A sigue igual") {
         let rango = RangoMarcado(barra: .contenido, inicio: 43.2, fin: 45.6)
-        let esperado = ContenidoFila.rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:43,20 a 0:45,60"))
+        let esperado = ContenidoFila.rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:35,20 a 0:37,60"))
         try igual(filaDe(.zoom(0), rango: rango), esperado)
         try igual(filaDe(.camara(1), rango: rango), esperado)
         try igual(filaDe(nil), .atajos)
@@ -202,11 +204,11 @@ func pruebasFila() {
         p.audio.apps = [TramoAudio(inicio: 20, fin: 60, volumen: 0.4)]
         let mapa = MapaTiempo(contenido: p.contenido, duracion: 125)
         func f(_ s: Seleccion) -> ContenidoFila { contenidoFila(proyecto: p, seleccion: s, rango: nil, mapa: mapa) }
-        try igual(f(.tramo(.voz, 0)), .tramo(FilaTramo(titulo: "Volumen de voz", duracion: "0,70 s", empieza: "0:41,15", termina: "0:41,85",
+        try igual(f(.tramo(.voz, 0)), .tramo(FilaTramo(titulo: "Volumen de voz", duracion: "0,70 s", empieza: "0:33,15", termina: "0:33,85",
             volumen: 0, botonSilencio: "Devolver al 100 %", ayuda: "0 % es silencio; 100 % es el volumen grabado")))
         guard case .tramo(let a) = f(.tramo(.apps, 0)) else { throw Falla(description: "no es un tramo") }
         try igual(a.titulo, "Volumen de apps"); try igual(a.volumen, 40); try igual(a.botonSilencio, "Silenciar")
-        try igual(a.duracion, "40,00 s")
+        try igual(a.duracion, "28,00 s")                         // 20 cae en el corte (unión 0:18) y 60 en el ×2 (0:46)
         try igual(f(.tramo(.voz, 5)), .atajos)                  // un índice que ya no existe
         p.audio.voz[0].volumen = 1.5
         guard case .tramo(let b) = f(.tramo(.voz, 0)) else { throw Falla(description: "no es un tramo") }
@@ -216,9 +218,9 @@ func pruebasFila() {
     prueba("fila: rango en audio") {
         let p = muestra(), mapa = MapaTiempo(contenido: p.contenido, duracion: 125)
         try igual(contenidoFila(proyecto: p, seleccion: nil, rango: RangoMarcado(barra: .audio(.voz), inicio: 43.2, fin: 45.6), mapa: mapa),
-                  .rangoAudio(FilaRango(duracion: "2,40 s", desdeHasta: "0:43,20 a 0:45,60"), .voz))
+                  .rangoAudio(FilaRango(duracion: "2,40 s", desdeHasta: "0:35,20 a 0:37,60"), .voz))
         try igual(contenidoFila(proyecto: p, seleccion: nil, rango: RangoMarcado(barra: .contenido, inicio: 43.2, fin: 45.6), mapa: mapa),
-                  .rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:43,20 a 0:45,60")))
+                  .rango(FilaRango(duracion: "2,40 s", desdeHasta: "0:35,20 a 0:37,60")))
     }
 
     prueba("campos: porcentaje") {

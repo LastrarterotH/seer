@@ -213,8 +213,8 @@ final class BarraContenido: BarraLinea {
             let ancla = (alIzquierda ? a : b).ancla
             let borde = alIzquierda ? ra : rb
             c.linea?.mostrarGuia(en: ancla == nil ? nil : borde)
-            c.linea?.mostrarPunta(en: borde, texto: "\(formatoTiempo(ra)) a \(formatoTiempo(rb))", detalle: formatoSegundos(rb - ra),
-                                  arrastre: ancla != nil)
+            let punta = textoDesdeHasta(ra, rb, vista: c.vista)                    // en el video final, como la regla
+            c.linea?.mostrarPunta(en: borde, texto: punta.texto, detalle: punta.detalle, arrastre: ancla != nil)
             m.arrastre = borde
         }
     }
@@ -222,7 +222,7 @@ final class BarraContenido: BarraLinea {
     /// La guía y la punta de un límite o un recorte; decisión 7: la vista previa muestra el cuadro quieto del borde.
     private func mostrar(en t: Double, pedido s: Pegado, _ c: ContextoLinea, prefijo: String? = nil) {
         let pegado = s.ancla != nil && abs(s.t - t) < 1e-6          // un tope del pedazo mínimo desengancha el imán
-        let (texto, detalle) = textoPunta(t, fps: c.fps, pegado: pegado ? s.ancla : nil, prefijo: prefijo)
+        let (texto, detalle) = textoPunta(t, vista: c.vista, fps: c.fps, pegado: pegado ? s.ancla : nil, prefijo: prefijo)
         c.linea?.mostrarGuia(en: pegado ? t : nil)
         c.linea?.mostrarPunta(en: t, texto: texto, detalle: detalle, arrastre: pegado)
         c.modelo.arrastre = t
@@ -296,7 +296,7 @@ final class BarraContenido: BarraLinea {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(ItemAccion("Dividir aquí", activo: tiempo != nil) { if let tiempo { m.dividirAqui(tiempo) } })
-        menu.addItem(ItemAccion(p.cortado ? "Recuperar" : "Cortar") { m.alternarCorte(i) })
+        menu.addItem(ItemAccion(p.cortado ? "Recuperar" : "Cortar") { m.cortarORecuperar(i) })
         menu.addItem(.separator())
         menu.addItem(submenu("Velocidad", velocidadesRapidas.map { v in
             ItemAccion(formatoVelocidad(v), marcado: abs(p.velocidad - v) < 1e-9) { m.cambiarVelocidad(pedazo: i, v) }
@@ -387,6 +387,12 @@ extension ModeloEditor {
         guard proyecto.contenido.indices.contains(i) else { return }
         cambiar { $0.alternarCorte(i) }
         avisar(proyecto.contenido.indices.contains(i) && proyecto.contenido[i].cortado ? .cortado : .recuperado)
+    }
+
+    /// Cortar o Recuperar el pedazo i (la fila, ⌫ y el menú): uno cortado se recupera con toda su costura, en un paso de
+    /// deshacer, igual que desde la marca; si no, `alternarCorte`.
+    func cortarORecuperar(_ i: Int) {
+        if let c = costuraDe(i, contenido: proyecto.contenido, mapa: mapa) { recuperarCorte(c) } else { alternarCorte(i) }
     }
 
     /// "Recuperar corte" de una costura: con un pedazo es Recuperar ese pedazo (`alternarCorte`); con varios, todos en un
@@ -546,7 +552,7 @@ func pintarRango(_ ctx: CGContext, _ r: (inicio: Double, fin: Double), _ v: Vist
     rellenar(ctx, PaletaEditor.acentoSuave, CGRect(x: a, y: 1, width: b - a, height: size.height - 1))
     rellenar(ctx, PaletaEditor.acento, CGRect(x: a.rounded(), y: 1, width: 1, height: size.height - 1))
     rellenar(ctx, PaletaEditor.acento, CGRect(x: b.rounded() - 1, y: 1, width: 1, height: size.height - 1))
-    let texto = formatoSegundos(r.fin - r.inicio)
+    let texto = formatoSegundos(v.aFinal(r.fin) - v.aFinal(r.inicio))      // lo que dura en el video final, como la regla
     let f = tipografia(11, .semibold)
     let ancho = anchoDeTexto(texto, f)
     guard b - a > ancho + 16 else { return }

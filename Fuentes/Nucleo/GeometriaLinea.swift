@@ -147,16 +147,20 @@ func porcionVisible(_ v: VistaLinea, duracion: Double) -> (x: Double, ancho: Dou
 }
 
 /// ← → (`.cuadros(n)`) y ⇧← ⇧→ (`.segundos(n)`): el cabezal al cuadro más cercano más n cuadros o n segundos, dentro de
-/// [0, duración]. Otras acciones: nil.
-func moverCabezal(_ t: Double, _ a: AccionTecla, fps: Int, duracion: Double) -> Double? {
+/// [0, duración]. Otras acciones: nil. Con `mapa` los cuadros y los segundos son del video final, como la regla y el reloj:
+/// el paso se da en ese tiempo y vuelve a la grabación con `aGrabacion`, así el cabezal cruza una unión de un paso y nunca
+/// se queda quieto sobre lo cortado.
+func moverCabezal(_ t: Double, _ a: AccionTecla, fps: Int, duracion: Double, mapa: MapaTiempo? = nil) -> Double? {
     let paso: Int
     switch a {
     case .cuadros(let n): paso = n
     case .segundos(let n): paso = n * fps
     default: return nil
     }
-    let cuadro = (t * Double(fps)).rounded() + Double(paso)
-    return min(max(cuadro / Double(fps), 0), duracion)
+    let f = Double(fps)
+    guard let mapa else { return min(max(((t * f).rounded() + Double(paso)) / f, 0), duracion) }
+    let cuadro = (mapa.aFinal(t) * f).rounded() + Double(paso)
+    return min(mapa.aGrabacion(min(max(cuadro / f, 0), mapa.duracionFinal)), duracion)
 }
 
 /// El pedazo que contiene el tiempo de `x`, sin umbral de borde (el doble clic y el menú actúan sobre el pedazo bajo el

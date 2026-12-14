@@ -559,8 +559,8 @@ func pruebasTextos() {
         try igual(t.nombre, "e"); try igual(t.detalle, "· Hoy, 22:41 · Zona · 2:05")
         let sinTipo = tituloEditor(graba("e", tipo: nil), ahora: ahora, zona: zona)
         try igual(sinTipo.nombre, "e"); try igual(sinTipo.detalle, "· Hoy, 22:41 · 2:05")
-        try igual(textoGrabados(125), "de 2:05,00 grabados")
-        try igual(textoVideoFinal(104), "1:44,00")
+        try igual(textoDuracionFinal(104), "de 1:44,00")            // 1.2: el reloj va en el video final
+        try igual(textoGrabacion(125), "Grabación 2:05,00")
         let nueva = textoAperturaFallida(ErrorModelos.versionNueva(3))
         try igual(nueva.texto, ErrorModelos.versionNueva(3).errorDescription ?? "")
         try esperar(nueva.texto.contains("versión más nueva"))

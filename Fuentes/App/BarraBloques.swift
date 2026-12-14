@@ -97,14 +97,15 @@ final class ArrastreBloque {
         case .borde(let alInicio):
             let borde = alInicio ? inicio : fin
             let pegado = ancla != nil && abs(borde - pedido) < 1e-6      // un tope (vecino, mínimo) desengancha el imán
-            let (texto, detalle) = textoPunta(borde, fps: c.fps, pegado: pegado ? ancla : nil, prefijo: prefijos ? (alInicio ? "Empieza" : "Termina") : nil)
+            let (texto, detalle) = textoPunta(borde, vista: c.vista, fps: c.fps, pegado: pegado ? ancla : nil,
+                                              prefijo: prefijos ? (alInicio ? "Empieza" : "Termina") : nil)
             mostrar(en: borde, guia: pegado, texto: texto, detalle: detalle, c)
         case .cuerpo:
             let borde = alFin ? fin : inicio
             let pegado = ancla != nil && abs(inicio - pedido) < 1e-6
-            let detalle = pegado ? "pegado" : formatoSegundos(fin - inicio)
-            mostrar(en: pegado ? borde : (inicio + fin) / 2, guia: pegado, texto: "\(formatoTiempo(inicio)) a \(formatoTiempo(fin))",
-                    detalle: detalle, c, cuadroQuieto: inicio)
+            let punta = textoDesdeHasta(inicio, fin, vista: c.vista)               // en el video final, como la regla
+            mostrar(en: pegado ? borde : (inicio + fin) / 2, guia: pegado, texto: punta.texto,
+                    detalle: pegado ? "pegado" : punta.detalle, c, cuadroQuieto: inicio)
         }
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// `.transporte` de la maqueta (diseño 3.3): reproducir, el reloj de la grabación, las duraciones, deshacer y rehacer,
-/// la lupa y el imán. 66 pt de alto con el filete de arriba dentro.
+/// `.transporte` de la maqueta (diseño 3.3): reproducir, el reloj, las duraciones, deshacer y rehacer, la lupa y el imán.
+/// Desde 1.2 el reloj marca el tiempo del video final, como la regla de la línea (decisión 1). 66 pt de alto con el filete de arriba dentro.
 struct TransporteEditor: View {
     let modelo: ModeloEditor
     @Environment(\.accessibilityReduceMotion) private var sinMovimiento
@@ -63,9 +63,11 @@ struct TransporteEditor: View {
         .accessibilityLabel(modelo.reproduciendo ? "Pausar" : "Reproducir")
     }
 
-    /// `.reloj`: 42 pt semibold, centésimas en gris2, ancho mínimo 178.
+    /// `.reloj`: 42 pt semibold, centésimas en gris2, ancho mínimo 178. El cabezal en el video final: sobre una unión
+    /// marca lo mismo que la regla bajo él.
     private var reloj: some View {
-        let p = partesTiempo(modelo.cabezal)
+        let final = modelo.mapa.aFinal(modelo.cabezal)
+        let p = partesTiempo(final)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(p.minutosSegundos)
             Text(",\(p.centesimas)").foregroundStyle(PaletaEditor.gris2.color)
@@ -77,21 +79,19 @@ struct TransporteEditor: View {
         .fixedSize()
         .frame(minWidth: 178, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(formatoTiempo(modelo.cabezal))
+        .accessibilityLabel(formatoTiempo(final))
     }
 
-    /// `.duracion`: "de 2:05,00 grabados" y "Video final 1:44,00" (destello de acento al cambiar).
+    /// `.duracion`: "de 1:44,00", el largo del video final que mide el reloj (con destello de acento al cambiar), y abajo
+    /// "Grabación 2:05,00".
     private var duraciones: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(textoGrabados(modelo.eventos.duracion))
+            Text(textoDuracionFinal(modelo.mapa.duracionFinal))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(destello ? PaletaEditor.acento.color : PaletaEditor.texto.color)
                 .frame(height: 12 * 1.45)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("Video final")
-                Text(textoVideoFinal(modelo.mapa.duracionFinal))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(destello ? PaletaEditor.acento.color : PaletaEditor.texto.color)
-            }
-            .frame(height: 12 * 1.45)
+            Text(textoGrabacion(modelo.eventos.duracion))
+                .frame(height: 12 * 1.45)
         }
         .font(.system(size: 12))
         .monospacedDigit()

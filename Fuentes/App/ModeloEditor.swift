@@ -794,7 +794,8 @@ final class ModeloEditor {
         default: return false
         }
         reproductor?.pausar()
-        guard let t = moverCabezal(cabezal, a, fps: fps, duracion: eventos.duracion) else { return false }
+        // En cuadros y segundos del video final (decisión 1 de 1.2): cruza una unión de un paso, como se ve en la regla.
+        guard let t = moverCabezal(cabezal, a, fps: fps, duracion: eventos.duracion, mapa: mapa) else { return false }
         recorrido = nil
         cabezal = t
         vista.mostrar(t, duracion: eventos.duracion, fps: fps)

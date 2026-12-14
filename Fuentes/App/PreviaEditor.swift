@@ -660,7 +660,7 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
             }
         case .quieto(let t):
             let conNota = (modelo.recorrido != nil || modelo.arrastre != nil) && hayNotaViendo(viendo: t, cabezal: modelo.cabezal, fps: fps)
-            vista.nota = conNota ? textoRecorrido(viendo: t, cabezal: modelo.cabezal) : nil
+            vista.nota = conNota ? textoRecorrido(viendo: modelo.mapa.aFinal(t), cabezal: modelo.mapa.aFinal(modelo.cabezal)) : nil
             mostrarRecuadro(modelo, t: t, en: vista)
             guard let motor = armado?.motor, quietoPedido != t else { return }
             quietoPedido = t

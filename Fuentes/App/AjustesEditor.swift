@@ -164,10 +164,13 @@ struct Campo<Contenido: View>: View {
 
 // MARK: Campos de tiempo y de velocidad
 
-/// Empieza y Termina: un tiempo en m:ss,cc. Lo escrito se limita a la grabación (`confirmarCampoTiempo` con su duración) y
-/// va al cuadro; `aplicar` lo lleva al modelo (donde `fijarInicio` y `fijarFin` lo limitan a sus vecinos) y devuelve el
-/// valor que quedó; su segundo parámetro dice si va dentro de una ráfaga de flechas (un gesto). Escribir y confirmar es un
-/// solo paso de deshacer; una ráfaga de flechas también, y Esc la abandona.
+/// Empieza y Termina: un tiempo en m:ss,cc del video final (decisión 1 de 1.2), como la regla y el reloj. `valor` y lo
+/// que recibe y devuelve `aplicar` son segundos de la grabación, lo que guardan los bloques: el campo muestra
+/// `aFinal(valor)` y lo escrito se limita al video final, va a su cuadro y vuelve con `campoAGrabacion` (un Termina en
+/// una unión se queda antes de lo cortado). `aplicar` lo lleva al modelo (donde `fijarInicio` y `fijarFin` lo limitan a
+/// sus vecinos) y devuelve el valor que quedó; su segundo parámetro dice si va dentro de una ráfaga de flechas (un gesto).
+/// Escribir y confirmar es un solo paso de deshacer; una ráfaga de flechas también, y Esc la abandona. `duracion` es la
+/// de la grabación.
 struct CampoTiempoEditor: View {
     let modelo: ModeloEditor
     let etiqueta: String
@@ -181,22 +184,33 @@ struct CampoTiempoEditor: View {
 
     var body: some View {
         Campo(etiqueta: mostrarEtiqueta ? etiqueta : nil) {
-            CajaCampo(etiqueta: etiqueta, texto: formatoTiempo(valor), ancho: 60, activa: activo, dibujada: dibujada,
+            CajaCampo(etiqueta: etiqueta, texto: formatoTiempo(modelo.mapa.aFinal(valor)), ancho: 60, activa: activo, dibujada: dibujada,
                       confirmar: confirmar, paso: paso, cancelar: { modelo.cerrarCampo(cancelando: true) })
         }
     }
 
-    private func nuevo(_ t: Double) -> Double { cuadroMasCercano(min(t, duracion), fps: fps) }
+    /// Termina es un fin: en una unión manda lo de antes.
+    private var esFin: Bool { etiqueta == "Termina" }
+
+    /// Un tiempo del video final, al cuadro, de vuelta a la grabación. El mapa se lee cada vez: en una ráfaga de flechas
+    /// cada paso puede cambiarlo.
+    private func nuevo(_ tf: Double) -> Double {
+        let mapa = modelo.mapa
+        return min(campoAGrabacion(cuadroMasCercano(min(tf, mapa.duracionFinal), fps: fps), mapa: mapa, esFin: esFin), duracion)
+    }
 
     private func confirmar(_ s: String) {
-        let t = nuevo(confirmarCampoTiempo(s, actual: valor, duracion: duracion))
-        if abs(t - valor) > 1e-9 { _ = aplicar(t, modelo.gestoDeCampoAbierto) }
+        let mapa = modelo.mapa
+        let t = nuevo(confirmarCampoTiempo(s, actual: mapa.aFinal(valor), duracion: mapa.duracionFinal))
+        if abs(mapa.aFinal(t) - mapa.aFinal(valor)) > 1e-9 { _ = aplicar(t, modelo.gestoDeCampoAbierto) }
         modelo.cerrarCampo(cancelando: false)
     }
 
     private func paso(_ flecha: Int, _ mayusculas: Bool, _ s: String, _ enRafaga: Bool) -> String {
-        let base = confirmarCampoTiempo(s, actual: valor, duracion: duracion)
-        return formatoTiempo(aplicar(nuevo(pasoCampoTiempo(base, flecha: flecha, mayusculas: mayusculas, fps: fps)), enRafaga))
+        let mapa = modelo.mapa
+        let base = confirmarCampoTiempo(s, actual: mapa.aFinal(valor), duracion: mapa.duracionFinal)
+        let quedo = aplicar(nuevo(pasoCampoTiempo(base, flecha: flecha, mayusculas: mayusculas, fps: fps)), enRafaga)
+        return formatoTiempo(modelo.mapa.aFinal(quedo))
     }
 }
 
@@ -394,7 +408,7 @@ struct FilaAjustesEditor: View {
             .fixedSize()
             // Dividir a la vista junto a Cortar: en la primera prueba no se encontraba cómo separar un pedazo (solo estaba la tecla C y el clic derecho).
             BotonFila(titulo: "Dividir", tecla: "C") { modelo.dividirAqui(modelo.cabezal) }
-            BotonFila(titulo: f.botonCorte, tecla: "⌫") { modelo.alternarCorte(i) }
+            BotonFila(titulo: f.botonCorte, tecla: "⌫") { modelo.cortarORecuperar(i) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }

@@ -50,6 +50,13 @@ func costuraBajo(x: Double, costuras: [Costura], vista: VistaLinea, umbral: Doub
     return mejor?.i
 }
 
+/// La costura de la que es parte el pedazo cortado `i` (con toda su tanda de cortados seguidos); nil si `i` no existe o
+/// no está cortado. "Recuperar" de la fila y ⌫ recuperan esa costura entera, como el menú de la marca.
+func costuraDe(_ i: Int, contenido: [Pedazo], mapa: MapaTiempo) -> Costura? {
+    guard contenido.indices.contains(i), contenido[i].cortado else { return nil }
+    return costuras(contenido: contenido, mapa: mapa).first { $0.pedazos.contains(i) }
+}
+
 extension Proyecto {
     /// Recupera todos los pedazos de la costura en un solo cambio (un paso de deshacer). No une pedazos: los índices de
     /// la selección siguen valiendo.

@@ -33,12 +33,16 @@ enum ContenidoFila: Equatable {
     case tramo(FilaTramo), rangoAudio(FilaRango, Carril)
 }
 
-/// El rango gana; después lo elegido; sin nada (o con un bloque que ya no existe), `.atajos`. `mapa` queda en la firma por si la fila llega a mostrar algo del video final; hoy la duración de un
-/// bloque sale de su propio tramo.
+/// El rango gana; después lo elegido; sin nada (o con un bloque que ya no existe), `.atajos`. Los tiempos y las duraciones
+/// son del video final (`mapa`), como la regla y el reloj (decisión 1 de 1.2): los bloques guardan segundos de la
+/// grabación y aquí se traducen. La excepción es el rótulo de un pedazo, que dice lo que dura en la grabación (el de uno
+/// cortado no dura nada en el video final); su "En el video final dura" ya da lo otro. Un pedazo cortado muestra los dos
+/// campos en su unión e inactivos: no ocupa lugar y se recupera, no se recorta.
 func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcado?, mapa: MapaTiempo) -> ContenidoFila {
+    func tf(_ t: Double) -> String { formatoTiempo(mapa.aFinal(t)) }
+    func dura(_ a: Double, _ b: Double) -> String { formatoSegundos(mapa.aFinal(b) - mapa.aFinal(a)) }
     if let r = rango {
-        let f = FilaRango(duracion: formatoSegundos(r.fin - r.inicio),
-                          desdeHasta: "\(formatoTiempo(r.inicio)) a \(formatoTiempo(r.fin))")
+        let f = FilaRango(duracion: dura(r.inicio, r.fin), desdeHasta: "\(tf(r.inicio)) a \(tf(r.fin))")
         if case .audio(let carril) = r.barra { return .rangoAudio(f, carril) }
         return .rango(f)
     }
@@ -49,8 +53,8 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         let p = c[i]
         return .pedazo(FilaPedazo(
             duracion: formatoSegundos(p.fin - p.inicio),
-            empieza: formatoTiempo(p.inicio), termina: formatoTiempo(p.fin),
-            empiezaActiva: i > 0, terminaActiva: i < c.count - 1,
+            empieza: tf(p.inicio), termina: tf(p.fin),
+            empiezaActiva: i > 0 && !p.cortado, terminaActiva: i < c.count - 1 && !p.cortado,
             velocidad: p.velocidad,
             sonidoActivo: p.velocidad != 1,
             sonidoEfectivo: p.suena ? .acelerado : .silencio,
@@ -63,17 +67,17 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         var sigue = true
         if case .fijo = z.modo { sigue = false }
         return .zoom(FilaZoom(
-            titulo: "Zoom \(i + 1)", duracion: formatoSegundos(z.fin - z.inicio),
+            titulo: "Zoom \(i + 1)", duracion: dura(z.inicio, z.fin),
             nivel: z.nivel, sigueMouse: sigue,
-            empieza: formatoTiempo(z.inicio), termina: formatoTiempo(z.fin), transicion: z.transicion,
+            empieza: tf(z.inicio), termina: tf(z.fin), transicion: z.transicion,
             ayuda: "En la vista previa: arrastra el recuadro o estira una esquina"))
     case .camara(let i)?:
         let c = proyecto.camara
         guard c.indices.contains(i) else { return .atajos }
         let b = c[i]
         return .camara(FilaCamara(
-            duracion: formatoSegundos(b.fin - b.inicio), posicion: b.posicion,
-            empieza: formatoTiempo(b.inicio), termina: formatoTiempo(b.fin),
+            duracion: dura(b.inicio, b.fin), posicion: b.posicion,
+            empieza: tf(b.inicio), termina: tf(b.fin),
             empiezaActiva: i > 0, terminaActiva: i < c.count - 1,
             transicion: b.transicion,
             ayuda: "También puedes arrastrar la cámara en la vista previa"))
@@ -82,8 +86,8 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         guard tramos.indices.contains(i) else { return .atajos }
         let t = tramos[i]
         return .tramo(FilaTramo(
-            titulo: "Volumen de \(carril == .voz ? "voz" : "apps")", duracion: formatoSegundos(t.fin - t.inicio),
-            empieza: formatoTiempo(t.inicio), termina: formatoTiempo(t.fin),
+            titulo: "Volumen de \(carril == .voz ? "voz" : "apps")", duracion: dura(t.inicio, t.fin),
+            empieza: tf(t.inicio), termina: tf(t.fin),
             volumen: Int((t.volumen * 100).rounded()),
             botonSilencio: t.volumen == 0 ? "Devolver al 100 %" : "Silenciar",
             ayuda: "0 % es silencio; 100 % es el volumen grabado"))
@@ -100,6 +104,16 @@ func contenidoFila(proyecto: Proyecto, pedazo: Int?, rango: ClosedRange<Double>?
 
 /// Un décimo exacto: 1,3 + 0,1 da 1,4 y no 1,4000000000000001.
 private func alDecimo(_ x: Double) -> Double { (x * 10).rounded() / 10 }
+
+/// Lo escrito en Empieza o Termina (tiempo del video final) de vuelta a la grabación, que es lo que guardan los bloques.
+/// En una unión el tramo que manda depende del campo: para un inicio, el que sigue (como `aGrabacion`); para un fin
+/// (`esFin`), el de antes, así un Termina escrito justo en la unión no salta por encima de lo cortado.
+func campoAGrabacion(_ tf: Double, mapa: MapaTiempo, esFin: Bool) -> Double {
+    guard esFin else { return mapa.aGrabacion(tf) }
+    let tf = min(max(tf, 0), mapa.duracionFinal)
+    guard let tr = mapa.tramos.last(where: { $0.inicioFinal < tf }) ?? mapa.tramos.first else { return 0 }
+    return min(tr.inicio + (tf - tr.inicioFinal) * tr.velocidad, tr.fin)
+}
 
 /// El cuadro más cercano a `t`, nunca antes de 0.
 func cuadroMasCercano(_ t: Double, fps: Int) -> Double {

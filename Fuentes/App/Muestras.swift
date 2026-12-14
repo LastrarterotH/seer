@@ -702,7 +702,7 @@ enum Muestras {
         }
         let cuadro = motor.cuadro(en: t, pantalla: CIImage(cgImage: pantallaPintada()), camara: camaraPintada().map { CIImage(cgImage: $0) })
         v.mostrarQuieto(Motor.imagen(cuadro, en: CGRect(origin: .zero, size: motor.lienzo)))
-        v.nota = (m.recorrido ?? m.arrastre).map { textoRecorrido(viendo: $0, cabezal: m.cabezal) }
+        v.nota = (m.recorrido ?? m.arrastre).map { textoRecorrido(viendo: m.mapa.aFinal($0), cabezal: m.mapa.aFinal(m.cabezal)) }
         guard let img = v.instantanea(escala: 2) else { throw Falla.dibujo("la vista previa") }
         return img
     }

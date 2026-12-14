@@ -199,4 +199,87 @@ func pruebasLineaFinal() {
         try esperar(p.contenido.allSatisfy { !$0.cortado })
         try igual(p.contenido.count, 4)                                                     // no une: los índices siguen
     }
+
+    // Arreglos de la revisión: todo tiempo junto a la línea es del video final.
+
+    prueba("línea final: las flechas avanzan cuadros del video final y cruzan la unión") {
+        let mapa = mapaFinal
+        func paso(_ t: Double, _ a: AccionTecla) -> Double? { moverCabezal(t, a, fps: 30, duracion: 30, mapa: mapa) }
+        // Desde la unión (10 de la grabación es 10 del video final) un cuadro adelante cae en el ×2: dos cuadros de grabación.
+        try cerca(paso(10, .cuadros(1)) ?? -1, 14 + 2.0 / 30, 1e-9)
+        try cerca(paso(14, .cuadros(1)) ?? -1, 14 + 2.0 / 30, 1e-9)
+        // Un cuadro antes de la unión y uno atrás desde ella: nunca se queda quieto.
+        try cerca(paso(10, .cuadros(-1)) ?? -1, 10 - 1.0 / 30, 1e-9)
+        try cerca(paso(14, .cuadros(-1)) ?? -1, 10 - 1.0 / 30, 1e-9)
+        try cerca(paso(10 - 1.0 / 30, .cuadros(1)) ?? -1, 14, 1e-9)                      // en la unión manda lo que sigue
+        // Un segundo del video final: de 9,5 a 10,5 final, que en el ×2 es 15 de la grabación.
+        try cerca(paso(9.5, .segundos(1)) ?? -1, 15, 1e-9)
+        try cerca(paso(29, .segundos(5)) ?? -1, 30, 1e-9)                               // tope: el final
+        try cerca(paso(0.5, .segundos(-5)) ?? -1, 0, 1e-9)
+        try igual(paso(5, .reproducir), nil)
+        // Sin mapa, como antes.
+        try cerca(moverCabezal(10, .cuadros(1), fps: 30, duracion: 30) ?? -1, 10 + 1.0 / 30, 1e-9)
+    }
+
+    prueba("línea final: la costura de un pedazo cortado") {
+        try igual(costuraDe(1, contenido: contenidoFinal, mapa: mapaFinal), Costura(tFinal: 10, pedazos: [1], duracion: 4))
+        try igual(costuraDe(0, contenido: contenidoFinal, mapa: mapaFinal), nil)                // no está cortado
+        try igual(costuraDe(9, contenido: contenidoFinal, mapa: mapaFinal), nil)
+        let dos = [Pedazo(inicio: 0, fin: 10), Pedazo(inicio: 10, fin: 12, cortado: true),
+                   Pedazo(inicio: 12, fin: 14, cortado: true), Pedazo(inicio: 14, fin: 30)]
+        let c = costuraDe(2, contenido: dos, mapa: MapaTiempo(contenido: dos, duracion: 30))
+        try igual(c?.pedazos, [1, 2])                                                       // el segundo trae la tanda entera
+        try igual(c?.duracion, 4)
+    }
+
+    prueba("línea final: un campo de tiempo vuelve a la grabación") {
+        try cerca(campoAGrabacion(10, mapa: mapaFinal, esFin: false), 14, 1e-9)              // Empieza en la unión: lo que sigue
+        try cerca(campoAGrabacion(10, mapa: mapaFinal, esFin: true), 10, 1e-9)               // Termina en la unión: lo de antes
+        try cerca(campoAGrabacion(12, mapa: mapaFinal, esFin: false), 18, 1e-9)              // ×2
+        try cerca(campoAGrabacion(12, mapa: mapaFinal, esFin: true), 18, 1e-9)
+        try cerca(campoAGrabacion(0, mapa: mapaFinal, esFin: true), 0, 1e-9)
+        try cerca(campoAGrabacion(99, mapa: mapaFinal, esFin: true), 30, 1e-9)
+    }
+
+    prueba("línea final: la fila muestra tiempos del video final") {
+        var p = Proyecto.inicial(eventos: Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 30,
+                                                  pantallaInicio: 0, muestras: [], clics: []))
+        p.contenido = contenidoFinal
+        p.zooms = [BloqueZoom(inicio: 14, fin: 20, nivel: 2, modo: .sigueMouse)]
+        guard case .pedazo(let cortado) = contenidoFila(proyecto: p, seleccion: .pedazo(1), rango: nil, mapa: mapaFinal),
+              case .pedazo(let rapido) = contenidoFila(proyecto: p, seleccion: .pedazo(2), rango: nil, mapa: mapaFinal),
+              case .rango(let rango) = contenidoFila(proyecto: p, seleccion: nil,
+                                                     rango: RangoMarcado(barra: .contenido, inicio: 16, fin: 24), mapa: mapaFinal),
+              case .zoom(let zoom) = contenidoFila(proyecto: p, seleccion: .zoom(0), rango: nil, mapa: mapaFinal)
+        else { throw Falla(description: "fila inesperada") }
+        // Un pedazo cortado: los dos campos en su unión e inactivos; el rótulo sigue con lo que dura en la grabación.
+        try igual(cortado.empieza, "0:10,00")
+        try igual(cortado.termina, "0:10,00")
+        try esperar(!cortado.empiezaActiva && !cortado.terminaActiva)
+        try igual(cortado.duracion, "4,00 s")
+        try igual(cortado.botonCorte, "Recuperar")
+        try igual(rapido.empieza, "0:10,00")
+        try igual(rapido.termina, "0:13,00")
+        try igual(rango.desdeHasta, "0:11,00 a 0:17,00")
+        try igual(rango.duracion, "6,00 s")
+        try igual(zoom.empieza, "0:10,00")
+        try igual(zoom.termina, "0:13,00")
+        try igual(zoom.duracion, "3,00 s")
+    }
+
+    prueba("línea final: las puntas dicen el tiempo del video final") {
+        let v = vistaFinal()
+        try igual(textoPunta(16, vista: v, fps: 30, pegado: nil).texto, "0:11,00")          // 16 de la grabación, en el ×2
+        try igual(textoPunta(16.2, vista: v, fps: 30, pegado: nil).detalle, "cuadro 3")     // 11,1 final: el cuadro 3 de su segundo
+        try igual(textoPunta(24, vista: v, fps: 30, pegado: nil, prefijo: "Termina").texto, "Termina 0:17,00")
+        let r = textoDesdeHasta(16, 24, vista: v)
+        try igual(r.texto, "0:11,00 a 0:17,00")
+        try igual(r.detalle, "6,00 s")
+        try igual(textoDesdeHasta(16, 24, vista: vistaFinal(mapa: .identidad(duracion: 30))).detalle, "8,00 s")
+    }
+
+    prueba("línea final: el reloj dice el largo final y lo grabado") {
+        try igual(textoDuracionFinal(104), "de 1:44,00")
+        try igual(textoGrabacion(125), "Grabación 2:05,00")
+    }
 }

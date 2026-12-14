@@ -456,7 +456,7 @@ final class LineaTiempo: NSView {
         let contenido: (t: Double, texto: String, detalle: String, arrastre: Bool)?
         if let p = puntaManual { contenido = p }
         else if let r = modelo.recorrido {
-            let (texto, detalle) = textoPunta(r, fps: modelo.fps, pegado: nil)
+            let (texto, detalle) = textoPunta(r, vista: modelo.vista, fps: modelo.fps, pegado: nil)
             contenido = (r, texto, detalle, false)
         } else { contenido = nil }
         guard let c = contenido else { capaPunta.isHidden = true; puntaPintada = nil; return }

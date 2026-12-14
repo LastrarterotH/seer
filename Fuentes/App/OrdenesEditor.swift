@@ -14,7 +14,7 @@ extension ModeloEditor {
         case .dividirCamara:
             dividirCamara(en: cabezal)
         case .alternarCorte(let i):
-            alternarCorte(i)
+            cortarORecuperar(i)                     // ⌫ en un pedazo cortado recupera su costura entera
         case .cortarRango(let r):
             cortarElRango(r)
         case .silenciarRango(let r):

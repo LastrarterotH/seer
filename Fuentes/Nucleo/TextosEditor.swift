@@ -121,6 +121,17 @@ func textoPunta(_ t: Double, fps: Int, pegado: Ancla?, prefijo: String? = nil) -
     return (tiempo, "cuadro \(cuadroDe(t, fps: fps))")
 }
 
+/// La punta sobre la línea con `t` de la grabación: dice el tiempo del video final, como la regla y el reloj, y su cuadro.
+func textoPunta(_ t: Double, vista: VistaLinea, fps: Int, pegado: Ancla?, prefijo: String? = nil) -> (texto: String, detalle: String) {
+    textoPunta(vista.aFinal(t), fps: fps, pegado: pegado, prefijo: prefijo)
+}
+
+/// La punta de un rango o de un bloque que se arrastra del cuerpo: "0:11,00 a 0:17,00" y lo que dura en el video final.
+func textoDesdeHasta(_ a: Double, _ b: Double, vista: VistaLinea) -> (texto: String, detalle: String) {
+    let fa = vista.aFinal(a), fb = vista.aFinal(b)
+    return ("\(formatoTiempo(fa)) a \(formatoTiempo(fb))", formatoSegundos(fb - fa))
+}
+
 func nombre(_ t: TipoAncla) -> String {
     switch t {
     case .cabezal: return "el cabezal"
@@ -306,11 +317,11 @@ enum TextoTitulo {
     static let ayudaNombre = "Cambiar el nombre del proyecto"
 }
 
-/// "de 2:05,00 grabados".
-func textoGrabados(_ duracion: Double) -> String { "de \(formatoTiempo(duracion)) grabados" }
+/// La primera línea junto al reloj: "de 1:44,00", el largo del video final (el reloj marca ese tiempo).
+func textoDuracionFinal(_ d: Double) -> String { "de \(formatoTiempo(d))" }
 
-/// La cifra de "Video final 1:44,00".
-func textoVideoFinal(_ d: Double) -> String { formatoTiempo(d) }
+/// La segunda línea: "Grabación 2:05,00", lo que dura la grabación entera.
+func textoGrabacion(_ duracion: Double) -> String { "Grabación \(formatoTiempo(duracion))" }
 
 /// Decisión 20. Una versión más nueva: su mensaje, sin detalle. Otro error: "No se pudo abrir esta grabación." y el
 /// texto técnico, que solo se ve detrás de "Detalles".
