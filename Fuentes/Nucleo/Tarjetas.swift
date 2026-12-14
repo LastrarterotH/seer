@@ -19,7 +19,7 @@ enum TipoTarjeta: Equatable {
     case noGuardada(detalle: String)
     case errorAlEmpezar(CausaInicio, detalle: String, ajustesAbiertos: Bool)
     case exportando(nombre: String, progreso: Double, restante: String?, pausada: Bool)
-    case videoListo(destino: URL, duracion: Double, bytes: Int64, faltas: [Falta])
+    case videoListo(destino: URL, duracion: Double, bytes: Int64, faltas: [Falta], previoSinBorrar: Bool = false)
     case errorAlExportar(incompleta: Bool, detalle: String)
     case exportacionVacia(detalle: String)
 }
@@ -112,9 +112,10 @@ func contenido(_ t: TipoTarjeta, ahora: Date, zona: TimeZone = .current) -> Cont
     case .exportando(let nombre, let progreso, let restante, let pausada):
         return ContenidoTarjeta(titulo: "Exportando \"\(nombre)\"", cuerpo: pausada ? "En pausa mientras grabas" : restante,
                                 valor: "\(Int((progreso * 100).rounded())) %", acciones: [.cancelar], progreso: progreso)
-    case .videoListo(_, let duracion, let bytes, let faltas):
+    case .videoListo(_, let duracion, let bytes, let faltas, let previoSinBorrar):
+        let aviso = previoSinBorrar ? ["El video anterior no se pudo mandar a la Papelera."] : []
         return ContenidoTarjeta(titulo: "Video listo", cuerpo: "\(formatoDuracion(duracion)), \(formatoBytes(bytes))",
-                                lineas: faltas.map(textoFalta), acciones: [.mostrarEnFinder, .abrir])
+                                lineas: faltas.map(textoFalta) + aviso, acciones: [.mostrarEnFinder, .abrir])
     case .errorAlExportar(let incompleta, let detalle):
         return ContenidoTarjeta(titulo: "No se pudo exportar",
                                 cuerpo: incompleta ? "Esta grabación está incompleta." : "Cierra apps pesadas y vuelve a intentarlo.",

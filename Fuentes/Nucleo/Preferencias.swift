@@ -59,6 +59,7 @@ struct Preferencias: Codable, Equatable {
     var atajo = Atajo.porDefecto
     var cuentaRegresiva = 3                       // segundos: 0, 3 o 5
     var carpeta: String? = nil                    // ruta elegida en Ajustes; nil = "Seer" dentro de Películas
+    var carpetaExportados: String? = nil          // ruta elegida en Ajustes para los videos; nil = "Videos exportados" en la carpeta de Seer
     var primerUsoVisto = false
     var estiloMusica: String? = nil               // el último estilo de música elegido (id del catálogo)
 
@@ -79,6 +80,7 @@ struct Preferencias: Codable, Equatable {
         atajo = (try? c.decodeIfPresent(Atajo.self, forKey: .atajo)) ?? atajo
         cuentaRegresiva = (try? c.decodeIfPresent(Int.self, forKey: .cuentaRegresiva)) ?? cuentaRegresiva
         carpeta = (try? c.decodeIfPresent(String.self, forKey: .carpeta)) ?? carpeta
+        carpetaExportados = (try? c.decodeIfPresent(String.self, forKey: .carpetaExportados)) ?? carpetaExportados
         primerUsoVisto = (try? c.decodeIfPresent(Bool.self, forKey: .primerUsoVisto)) ?? primerUsoVisto
         estiloMusica = (try? c.decodeIfPresent(String.self, forKey: .estiloMusica)) ?? estiloMusica
     }

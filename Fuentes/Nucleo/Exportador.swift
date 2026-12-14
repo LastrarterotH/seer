@@ -10,6 +10,7 @@ struct ResultadoExportacion {
     var velocidad: Double       // duracionVideo / segundosExportando
     var avisos: [Aviso] = []   // pistas que no se pudieron incluir
     var cuadrosLeidos = 0       // cuadros decodificados de la pantalla
+    var previoSinBorrar = false // el video anterior no se pudo mandar a la Papelera: el nuevo igual quedó
 }
 
 /// Tramos lógicos de un archivo cuyo tiempo es el de la grabación más `desfase`: por cada tramo del mapa,
@@ -413,6 +414,8 @@ final class Exportador {
     let carpeta: URL
     let eventos: Eventos
     let proyecto: Proyecto
+    /// Manda un archivo a la Papelera. Las pruebas la reemplazan para no ensuciar la del usuario o para simular una falla.
+    var papelera: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     /// Arma la composición del audio (solo audio). Las pruebas la reemplazan para simular una falla técnica.
     var armarAudio: (Proyecto, Eventos, URL, MapaTiempo, PistaMusica?) throws -> ComposicionEditada = { p, e, c, m, musica in
         try ComposicionEditada(proyecto: p, eventos: e, carpeta: c, mapa: m, conVideo: false, musica: musica)
@@ -481,12 +484,14 @@ final class Exportador {
         pantalla < grabacion - 0.5 / Double(max(fps, 1)) ? max(pantalla, 0) : grabacion
     }
 
-    func exportar(a destino: URL, ajustes: Salida? = nil, control: ControlExportacion? = nil,
+    /// Con `previo`, el video anterior del mismo proyecto va a la Papelera justo antes de dejar el nuevo en su lugar. Si
+    /// la Papelera falla, el nuevo igual queda y `previoSinBorrar` lo dice.
+    func exportar(a destino: URL, reemplaza previo: URL? = nil, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
-        try autoreleasepool { try exportarInterno(a: destino, ajustes: ajustes, control: control, progreso: progreso) }
+        try autoreleasepool { try exportarInterno(a: destino, previo: previo, ajustes: ajustes, control: control, progreso: progreso) }
     }
 
-    private func exportarInterno(a destino: URL, ajustes: Salida?, control: ControlExportacion?, progreso: (Double) -> Void) throws -> ResultadoExportacion {
+    private func exportarInterno(a destino: URL, previo: URL?, ajustes: Salida?, control: ControlExportacion?, progreso: (Double) -> Void) throws -> ResultadoExportacion {
         // El archivo sale con las medidas reales del cuadro (con "Como la grabación" el ancho sale de la grabación).
         let ajustes = salidaReal(ajustes ?? proyecto.salida, proporcion: proyecto.estilo.proporcion, grabacion: eventos.tamanoPuntos)
         let carpetaDestino = destino.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
@@ -764,6 +769,10 @@ final class Exportador {
             _ = fallar("")
             throw ErrorExportador.cancelada
         }
+        var previoSinBorrar = false
+        if let previo, FileManager.default.fileExists(atPath: previo.path) {
+            do { try papelera(previo) } catch { previoSinBorrar = true }
+        }
         do {
             if FileManager.default.fileExists(atPath: destino.path) {
                 _ = try FileManager.default.replaceItemAt(destino, withItemAt: salida)
@@ -777,7 +786,7 @@ final class Exportador {
         let segundos = Date().timeIntervalSince(inicio)
         return ResultadoExportacion(duracionVideo: duracionVideo, segundosExportando: segundos, cuadros: n,
                                     velocidad: duracionVideo / max(segundos, 1e-9), avisos: avisos,
-                                    cuadrosLeidos: pantalla.cuadrosLeidos)
+                                    cuadrosLeidos: pantalla.cuadrosLeidos, previoSinBorrar: previoSinBorrar)
     }
 
     /// Compone el cuadro del segundo `t` y lo guarda como PNG (con `AVAssetImageGenerator`, tolerancia cero).

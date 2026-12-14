@@ -45,6 +45,13 @@ final class Editores {
 
     func guardarAhora(_ carpeta: URL) { ventana(de: carpeta)?.guardarAhora() }
 
+    /// Anota el video exportado en el editor abierto de ese paquete; false si no hay (o aún no termina de cargar).
+    func recordarVideo(_ video: URL, en carpeta: URL) -> Bool {
+        guard let m = ventana(de: carpeta)?.modelo else { return false }
+        m.fijarUltimoVideo(video)
+        return true
+    }
+
     /// La carpeta se va a la Papelera: su editor, si está abierto, se cierra sin guardar nada (si no, el guardado la
     /// revive con un proyecto.json suelto).
     func cerrarSinGuardar(_ carpeta: URL) { ventana(de: carpeta)?.cerrarSinGuardar() }

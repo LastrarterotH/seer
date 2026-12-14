@@ -26,6 +26,9 @@ final class Exportaciones {
 
     /// Escribe lo pendiente del editor de esa carpeta, si está abierto. Lo pone Principal (decisión 25).
     var guardarPendiente: (URL) -> Void = { _ in }
+    /// Pasa el video recién exportado al editor abierto de ese paquete, que lo guarda con su proyecto. Devuelve false si no
+    /// hay editor abierto. Lo pone Principal.
+    var recordarVideoEnEditor: (URL, URL) -> Bool = { _, _ in false }
     /// Cierra sin guardar el editor de esa carpeta, si está abierto: se va a la Papelera. Lo pone Principal.
     var cerrarEditorSinGuardar: (URL) -> Void = { _ in }
 
@@ -54,8 +57,9 @@ final class Exportaciones {
         guard modelo.exportacion == nil, !modelo.grabando else { return }
         guardarPendiente(carpeta)
         modelo.videosExportados[carpeta.path] = nil      // el "Mostrar en el Finder" es del video anterior
-        let ahora = Date()
-        let nombre = fechaCorta(grabacion(de: carpeta)?.fecha ?? ahora, ahora: ahora)
+        let ubicacion = UbicacionPaquete(carpeta)
+        let nombre = ubicacion.nombre
+        let carpetaVideos = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
         let control = ControlExportacion()
         self.control = control
         self.nombre = nombre
@@ -71,8 +75,11 @@ final class Exportaciones {
                 let fm = FileManager.default
                 _ = try Grabaciones.recuperarSiFalta(carpeta, estilo: estiloNuevas)
                 let exportador = try Exportador(carpeta: carpeta, proyecto: proyecto)
-                let destino = carpeta.appendingPathComponent("Grabación \(Exportaciones.sello(Date())).mp4")
-                let r = try exportador.exportar(a: destino, ajustes: salida, control: control) { p in
+                try fm.createDirectory(at: carpetaVideos, withIntermediateDirectories: true)
+                // El video anterior solo cuenta si sigue siendo el que Seer dejó (misma ruta, tamaño y fecha).
+                let previo = Exportados.previo(de: exportador.proyecto)
+                let destino = Exportados.destino(nombre: ubicacion.nombre, en: carpetaVideos, previo: previo)
+                let r = try exportador.exportar(a: destino, reemplaza: previo, ajustes: salida, control: control) { p in
                     // Como mucho una actualización por punto porcentual.
                     let pct = Int(max(0, min(1, p)) * 100)
                     guard pct != ultimo else { return }
@@ -82,21 +89,15 @@ final class Exportaciones {
                 let bytes = (try? fm.attributesOfItem(atPath: destino.path)[.size] as? NSNumber)?.int64Value ?? 0
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        self?.termino(id, carpeta: carpeta, nombre: nombre, destino: destino,
-                                      duracion: r.duracionVideo, bytes: bytes, faltas: faltas(de: r.avisos))
+                        self?.termino(id, carpeta: carpeta, ubicacion: ubicacion, nombre: ubicacion.nombre, destino: destino,
+                                      duracion: r.duracionVideo, bytes: bytes, faltas: faltas(de: r.avisos),
+                                      previoSinBorrar: r.previoSinBorrar)
                     }
                 }
             } catch {
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.fallo(id, carpeta: carpeta, control: control, error) } }
             }
         }
-    }
-
-    nonisolated private static func sello(_ fecha: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd HH-mm"
-        return f.string(from: fecha)
     }
 
     /// Detiene la exportación y quita su tarjeta; el exportador borra el archivo a medias.
@@ -140,12 +141,21 @@ final class Exportaciones {
     }
 
     /// El archivo ya está en su lugar: eso es el punto sin retorno. Si el cancelar llegó justo entonces, igual hay video.
-    private func termino(_ id: Int, carpeta: URL, nombre: String, destino: URL, duracion: Double, bytes: Int64, faltas: [Falta]) {
+    private func termino(_ id: Int, carpeta: URL, ubicacion: UbicacionPaquete, nombre: String, destino: URL, duracion: Double,
+                         bytes: Int64, faltas: [Falta], previoSinBorrar: Bool) {
         if modelo.exportacion?.idTarjeta == id { modelo.exportacion = nil; control = nil }
+        // El paquete pudo moverse mientras exportaba: se busca donde está hoy.
+        let paquete = ubicacion.url
+        if !recordarVideoEnEditor(paquete, destino) {
+            do { try Exportados.recordar(destino, en: paquete) }
+            catch { Principal.anotar(paquete, "No pude recordar el video exportado: \(detalleTecnico(error))") }
+        }
         modelo.videosExportados[carpeta.path] = destino
-        modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas),
+        modelo.videosExportados[paquete.path] = destino
+        modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas, previoSinBorrar: previoSinBorrar),
                                 carpeta: carpeta, panelAbierto: modelo.panelAbierto)
-        modelo.refrescarGrabaciones()      // la fila de la ventana Grabaciones vuelve a su peso, ya con el video
+        modelo.refrescarGrabaciones()
+        NSWorkspace.shared.activateFileViewerSelecting([destino])
         if !modelo.panelAbierto && !modelo.grabando {
             Notificaciones.notificar(.videoListo(nombre: nombre, duracion: duracion), mostrar: destino)
         }

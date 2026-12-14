@@ -96,6 +96,18 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d), p)
     }
 
+    prueba("Preferencias sin carpetaExportados la lee como nil y la guarda ida y vuelta") {
+        let p = try JSONDecoder().decode(Preferencias.self, from: Data(jsonDeHoy.utf8))
+        try igual(p.carpetaExportados, nil)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var q = Preferencias()
+        q.carpetaExportados = "/tmp/videos"
+        q.guardar(en: d)
+        try igual(Preferencias.cargar(de: d).carpetaExportados, "/tmp/videos")
+    }
+
     prueba("preferencias: estilo de la música") {
         func leer(_ json: String) throws -> Preferencias { try JSONDecoder().decode(Preferencias.self, from: Data(json.utf8)) }
         try igual(try leer("{}").estiloMusica, nil)

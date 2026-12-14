@@ -343,6 +343,11 @@ struct Proyecto: Codable, Equatable {
     var camara: [BloqueCamara]
     var salida: Salida
     var audio = AudioProyecto()
+    /// El último video exportado de este proyecto: su ruta absoluta y la huella con que quedó (tamaño en bytes y fecha de
+    /// modificación en segundos desde 1970). Al reexportar, solo un archivo con esa huella se manda a la Papelera.
+    var ultimoVideo: String? = nil
+    var ultimoVideoBytes: Int64? = nil
+    var ultimoVideoFecha: Double? = nil
 
     /// Lee v1 (y la migra) o v2; rechaza una versión mayor con `ErrorModelos.versionNueva`. Normaliza el contenido.
     static func cargar(_ url: URL, eventos: Eventos) throws -> Proyecto {

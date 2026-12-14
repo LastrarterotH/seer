@@ -706,6 +706,64 @@ func pruebasExportador() {
         try sinParciales(c)
         try igual(ErrorExportador.sinContenido.description, "No queda nada que exportar: todo el contenido está cortado.")
     }
+    prueba("reemplaza previo: manda el video anterior a la papelera y respeta el de otro proyecto") {
+        let c = try prepararCarpeta("reemplaza-1", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("reemplaza-1-d")
+        let ajeno = d.appendingPathComponent("Clase 2.mp4")
+        try Data(count: 10).write(to: ajeno)
+        let e = try Exportador(carpeta: c)
+        _ = try e.exportar(a: d.appendingPathComponent("Clase 1.mp4"))
+        var enviados: [URL] = []
+        e.papelera = { enviados.append($0); try FileManager.default.removeItem(at: $0) }
+        let r = try e.exportar(a: d.appendingPathComponent("Clase 2 2.mp4"), reemplaza: d.appendingPathComponent("Clase 1.mp4"))
+        try igual(enviados.map(\.lastPathComponent), ["Clase 1.mp4"])
+        try cerca(duracionDe(d.appendingPathComponent("Clase 2 2.mp4")), 1, 0.05)
+        try igual(try Data(contentsOf: ajeno).count, 10)
+        try esperar(!r.previoSinBorrar, "no debía avisar")
+        try sinParciales(d)
+    }
+    prueba("reemplaza previo en la misma ruta: el anterior va a la papelera y queda el nuevo") {
+        let c = try prepararCarpeta("reemplaza-2", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("reemplaza-2-d")
+        let destino = d.appendingPathComponent("Clase 1.mp4")
+        let e = try Exportador(carpeta: c)
+        _ = try e.exportar(a: destino)
+        var enviados: [URL] = []
+        e.papelera = { enviados.append($0); try FileManager.default.removeItem(at: $0) }
+        _ = try e.exportar(a: destino, reemplaza: destino)
+        try igual(enviados, [destino])
+        try esperar(FileManager.default.fileExists(atPath: destino.path), "falta el video nuevo")
+        try cerca(duracionDe(destino), 1, 0.05)
+        try sinParciales(d)
+    }
+    prueba("si la papelera falla el video nuevo igual queda y se avisa") {
+        let c = try prepararCarpeta("reemplaza-3", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("reemplaza-3-d")
+        let previo = d.appendingPathComponent("Clase 1.mp4")
+        let nuevo = d.appendingPathComponent("Clase 1 2.mp4")
+        let e = try Exportador(carpeta: c)
+        _ = try e.exportar(a: previo)
+        e.papelera = { _ in throw CocoaError(.fileWriteNoPermission) }
+        let r = try e.exportar(a: nuevo, reemplaza: previo)
+        try esperar(r.previoSinBorrar, "debía avisar que el anterior quedó")
+        try esperar(FileManager.default.fileExists(atPath: nuevo.path), "falta el video nuevo")
+        try esperar(FileManager.default.fileExists(atPath: previo.path), "el anterior no debía tocarse")
+        // Y en la misma ruta: el nuevo reemplaza al anterior aunque la papelera falle.
+        let r2 = try e.exportar(a: previo, reemplaza: previo)
+        try esperar(r2.previoSinBorrar, "debía avisar también en la misma ruta")
+        try cerca(duracionDe(previo), 1, 0.05)
+        try sinParciales(d)
+    }
+    prueba("un previo que ya no existe no llama a la papelera") {
+        let c = try prepararCarpeta("reemplaza-4", pantalla: [(0, azul)], duracion: 1)
+        let d = try carpetaNueva("reemplaza-4-d")
+        let e = try Exportador(carpeta: c)
+        var enviados: [URL] = []
+        e.papelera = { enviados.append($0) }
+        let r = try e.exportar(a: d.appendingPathComponent("Clase 1.mp4"), reemplaza: d.appendingPathComponent("Fantasma.mp4"))
+        try igual(enviados, [])
+        try esperar(!r.previoSinBorrar)
+    }
     prueba("se exporta el proyecto recibido") {
         let c = try prepararCarpeta("recibido", pantalla: tresColores, duracion: 6)
         let e = try Eventos.cargar(c.appendingPathComponent("eventos.json"))

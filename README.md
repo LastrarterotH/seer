@@ -92,7 +92,7 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 - **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics.
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
-- **Exportar:** video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo.
+- **Exportar:** video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo. El video no queda dentro del proyecto: va a la carpeta "Videos exportados" (dentro de la carpeta de Seer, o la que elijas en Ajustes) con el nombre del proyecto, y el Finder se abre con él seleccionado. Si exportas de nuevo el mismo proyecto, el video anterior va a la Papelera y queda el nuevo; si otro proyecto ya usa ese nombre, el video queda como "Nombre 2.mp4".
 
 ## Desde la terminal
 
@@ -109,6 +109,8 @@ Seer --dispositivos           # cámaras, micrófonos y apps abiertas con su id
 Seer --preparar <carpeta>     # escribe un proyecto.json inicial
 Seer --recuperar <carpeta>    # reconstruye eventos y proyecto de una grabación cortada
 ```
+
+Sin `--salida`, `--exportar` sigue la misma regla que la app (carpeta "Videos exportados", nombre del proyecto, reemplazo del video anterior), no abre el Finder e imprime la ruta del video.
 
 El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
 `--grabar` agrega la extensión `.seer` si falta. Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --grabar …`, así macOS le da el permiso de pantalla a la app.

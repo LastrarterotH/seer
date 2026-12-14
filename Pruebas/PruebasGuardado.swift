@@ -212,6 +212,20 @@ func pruebasGuardado() {
         try esperar(!f.puedeDeshacer)
     }
 
+    prueba("fijarUltimoVideo no se deshace y sobrevive a deshacer y rehacer") {
+        let e = estadoSinDisco()
+        e.cambiar { $0.alternarCorte(0) }
+        e.fijarUltimoVideo("/v.mp4", bytes: 7, fecha: 5)
+        try igual(e.proyecto.ultimoVideo, "/v.mp4")
+        try esperar(e.deshacer(), "debía deshacer el corte")
+        try igual(e.proyecto.ultimoVideo, "/v.mp4")
+        try igual(e.proyecto.ultimoVideoBytes, 7)
+        try igual(e.proyecto.ultimoVideoFecha, 5)
+        try esperar(e.rehacer(), "debía rehacer el corte")
+        try igual(e.proyecto.ultimoVideo, "/v.mp4")
+        try igual(e.proyecto.ultimoVideoBytes, 7)
+    }
+
     prueba("edición: hay gesto entre empezar y terminar; cambiar, deshacer, rehacer y cerrar lo terminan") {
         let e = estadoSinDisco()
         try esperar(!e.hayGesto, "sin gesto al empezar")

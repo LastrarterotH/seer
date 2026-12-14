@@ -118,6 +118,22 @@ func pruebasProyecto() {
         try esperar(texto.contains("\"contenido\""), "contenido en el JSON")
     }
 
+    prueba("Proyecto sin ultimoVideo se lee como nil y con él ida y vuelta") {
+        let dir = try carpetaProyecto()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ev = eventosDe(duracion: 20)
+        let url = dir.appendingPathComponent("proyecto.json")
+        var p = Proyecto.inicial(eventos: ev)
+        try p.guardar(url)
+        let q = try Proyecto.cargar(url, eventos: ev)
+        try igual(q.ultimoVideo, nil)
+        try igual(q.ultimoVideoBytes, nil)
+        try igual(q.ultimoVideoFecha, nil)
+        p.ultimoVideo = "/v.mp4"; p.ultimoVideoBytes = 9; p.ultimoVideoFecha = 12.5
+        try p.guardar(url)
+        try igual(try Proyecto.cargar(url, eventos: ev), p)
+    }
+
     prueba("contenido se normaliza al cargar") {
         let dir = try carpetaProyecto()
         defer { try? FileManager.default.removeItem(at: dir) }

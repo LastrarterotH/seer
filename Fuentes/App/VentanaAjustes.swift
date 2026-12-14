@@ -22,6 +22,9 @@ final class EstadoAjustes {
     var notificaciones = EstadoPermiso.sinPedir
     var iniciaSesion = false
     var carpeta = ""
+    var carpetaExportados = ""
+    /// La carpeta de videos que eligió la persona (de las preferencias); nil = la de siempre. La conecta `VentanaAjustes`.
+    var elegidaExportados: @MainActor () -> String? = { nil }
     var grabandoAtajo = false
     var enfocarAtajo = false
     /// Lo que se dice bajo la fila del atajo: que otra app lo usa, o que hacen falta dos teclas. Gana el último.
@@ -47,6 +50,9 @@ final class EstadoAjustes {
         let fm = FileManager.default
         carpeta = textoCarpeta(nombre: fm.displayName(atPath: raiz.path),
                                madre: fm.displayName(atPath: raiz.deletingLastPathComponent().path))
+        let videos = Exportados.carpeta(elegida: elegidaExportados(), raiz: raiz)
+        carpetaExportados = textoCarpeta(nombre: fm.displayName(atPath: videos.path),
+                                         madre: fm.displayName(atPath: videos.deletingLastPathComponent().path))
         Task { notificaciones = await Notificaciones.estado() }
     }
 }
@@ -55,6 +61,7 @@ final class EstadoAjustes {
 struct AccionesAjustes {
     var cambiarAtajo: (Atajo) -> Bool = { _ in true }
     var elegirCarpeta: () -> Void = {}
+    var elegirCarpetaExportados: () -> Void = {}
     var alternarInicio: (Bool) -> Void = { _ in }
     var permiso: (Permiso) -> Void = { _ in }
 }
@@ -74,6 +81,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         self.modelo = modelo
         self.cambiarAtajo = cambiarAtajo
         super.init()
+        estado.elegidaExportados = { [weak modelo] in modelo?.preferencias.carpetaExportados }
     }
 
     /// Abre la ventana (o la trae al frente). Con `enAtajo`, deja el grabador de teclas esperando.
@@ -106,6 +114,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         let acciones = AccionesAjustes(
             cambiarAtajo: cambiarAtajo,
             elegirCarpeta: { [weak self] in self?.elegirCarpeta() },
+            elegirCarpetaExportados: { [weak self] in self?.elegirCarpetaExportados() },
             alternarInicio: { [weak self] on in self?.alternarInicio(on) },
             permiso: { [weak self] p in self?.atender(p) })
         let vista = VistaAjustes(modelo: modelo, estado: estado, acciones: acciones) { [weak self] h in
@@ -160,16 +169,29 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
     // MARK: Acciones
 
     private func elegirCarpeta() {
+        elegirUnaCarpeta(inicial: Grabaciones.raiz.deletingLastPathComponent()) { [weak self] url in self?.usarCarpeta(url) }
+    }
+
+    private func elegirCarpetaExportados() {
+        let actual = Exportados.carpeta(elegida: modelo.preferencias.carpetaExportados, raiz: Grabaciones.raiz)
+        elegirUnaCarpeta(inicial: actual.deletingLastPathComponent()) { [weak self] url in
+            guard let self else { return }
+            self.modelo.preferencias.carpetaExportados = url.path
+            self.estado.leer()
+        }
+    }
+
+    private func elegirUnaCarpeta(inicial: URL, alElegir usar: @escaping @MainActor (URL) -> Void) {
         let p = NSOpenPanel()
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.canCreateDirectories = true
         p.allowsMultipleSelection = false
         p.prompt = "Elegir"
-        p.directoryURL = Grabaciones.raiz.deletingLastPathComponent()
-        let alElegir: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+        p.directoryURL = inicial
+        let alElegir: (NSApplication.ModalResponse) -> Void = { r in
             guard r == .OK, let url = p.url else { return }
-            MainActor.assumeIsolated { self?.usarCarpeta(url) }
+            MainActor.assumeIsolated { usar(url) }
         }
         if let w = ventana { p.beginSheetModal(for: w, completionHandler: alElegir) } else { p.begin(completionHandler: alElegir) }
     }
@@ -319,6 +341,14 @@ struct VistaAjustes: View {
                     .padding(.top, 4)
                     .foregroundStyle(Diseno.tinta)
                 }) { BotonS("Cambiar…") { acciones.elegirCarpeta() } }
+                FilaAjuste("Carpeta de videos exportados", detalle: {
+                    HStack(spacing: 8) {
+                        Icono(glifo: .carpeta, tamano: 16)
+                        Text(estado.carpetaExportados).font(Diseno.letra(13, .medium)).lineaCSS(13)
+                    }
+                    .padding(.top, 4)
+                    .foregroundStyle(Diseno.tinta)
+                }) { BotonS("Cambiar…") { acciones.elegirCarpetaExportados() } }
             }
             Seccion("General") {
                 FilaAjuste("Abrir al iniciar sesión", nota: "\(Marca.nombre) queda en la barra de menús, listo para grabar.") {
