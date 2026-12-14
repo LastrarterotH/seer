@@ -211,6 +211,33 @@ func pruebasPrecision() {
         try esperar(k("s", cmd: true) == nil); try esperar(k("s", opt: true) == nil)
     }
 
+    prueba("atajos de la fila: cada tecla sabe qué hace") {
+        func k(_ c: String, _ cod: UInt16, cmd: Bool = false, opt: Bool = false, may: Bool = false) -> AccionAtajo? {
+            accionTecla(caracteres: c, codigo: cod, comando: cmd, opcion: opt, control: false, mayusculas: may).map { .tecla($0) }
+        }
+        func de(_ t: String) -> AtajoEditor { atajosFila.first { $0.texto == t }! }
+        for a in atajosFila { try igual(a.acciones.count, a.teclas.count) }
+        try igual(de("Reproducir").acciones, [.tecla(.reproducir)])
+        try igual(de("Un cuadro").acciones, [.tecla(.cuadros(-1)), .tecla(.cuadros(1))])
+        try igual(de("Un segundo").acciones, [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))])
+        try igual(de("Dividir").acciones, [.tecla(.dividir)])
+        try igual(de("Quitar").acciones, [.tecla(.quitar)])
+        try igual(de("Zoom").acciones, [.tecla(.zoom)])
+        try igual(de("Silenciar").acciones, [.tecla(.silenciar)])
+        try igual(de("Mover bloque").acciones, [nil, .tecla(.moverElegido(-1)), .tecla(.moverElegido(1))])
+        try igual(de("Deshacer").acciones, [.deshacer])
+        try igual(de("Lupa").acciones, [.tecla(.lupa(1)), .tecla(.lupa(-1))])
+        // Y cada una es lo que el teclado produce con esa tecla.
+        try igual(de("Reproducir").acciones[0], k(" ", 49))
+        try igual(de("Un cuadro").acciones, [k("", 123), k("", 124)])
+        try igual(de("Un segundo").acciones, [nil, k("", 123, may: true), k("", 124, may: true)])
+        try igual(de("Mover bloque").acciones, [nil, k("", 123, opt: true), k("", 124, opt: true)])
+        try igual(de("Dividir").acciones[0], k("c", 8)); try igual(de("Quitar").acciones[0], k("", 51))
+        try igual(de("Zoom").acciones[0], k("z", 6)); try igual(de("Silenciar").acciones[0], k("s", 1))
+        try igual(de("Lupa").acciones, [k("+", 24, cmd: true), k("-", 27, cmd: true)])
+        try esperar(atajosCompletos.allSatisfy { $0.acciones.allSatisfy { $0 == nil } })
+    }
+
     prueba("atajos de la fila y de la hoja") {
         try igual(atajosFila.count, 10)
         try igual(atajosFila.first, AtajoEditor(teclas: ["Espacio"], texto: "Reproducir"))

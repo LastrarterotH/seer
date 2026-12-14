@@ -325,6 +325,24 @@ final class ModeloEditor {
         }
     }
 
+    /// Lo que hace una tecla del editor, venga del teclado (`VistaRaizEditor`) o de un botón de la fila de atajos: un solo camino,
+    /// así los avisos ("Elige algo primero") son los mismos. Devuelve false si la tecla no se usa todavía.
+    func atenderTecla(_ a: AccionTecla) -> Bool {
+        switch a {
+        case .lupa(let paso): lupa(paso); return true
+        case .cuadros, .segundos: return avanzarCabezal(a)
+        case .reproducir, .atras, .pausar, .adelante: return reproductor?.tecla(a) ?? false
+        default: return atenderEdicion(a)
+        }
+    }
+
+    func atenderAtajo(_ a: AccionAtajo) {
+        switch a {
+        case .tecla(let t): _ = atenderTecla(t)
+        case .deshacer: deshacer()
+        }
+    }
+
     func deshacer() {
         avisar(estado.deshacer() ? .deshecho : .nadaQueDeshacer)
         reflejar()

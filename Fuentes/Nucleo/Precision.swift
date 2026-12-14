@@ -239,20 +239,37 @@ func accionTecla(caracteres: String, codigo: UInt16, comando: Bool, opcion: Bool
     }
 }
 
-struct AtajoEditor: Equatable { var teclas: [String]; var texto: String }
+/// Lo que hace una tecla de la fila de abajo al tocarla. ⌘Z no es una `AccionTecla` (el teclado lo atiende el menú), por eso `deshacer`.
+enum AccionAtajo: Equatable { case tecla(AccionTecla), deshacer }
+
+/// `acciones` va tecla por tecla (mismo largo que `teclas`); nil = no es botón (⇧ y ⌥ solo son modificadores). La hoja de "?"
+/// no las lleva: allí las teclas son solo informativas.
+struct AtajoEditor: Equatable {
+    var teclas: [String]
+    var texto: String
+    var acciones: [AccionAtajo?]
+
+    init(teclas: [String], texto: String, acciones: [AccionAtajo?]? = nil) {
+        self.teclas = teclas; self.texto = texto
+        self.acciones = acciones ?? Array(repeating: nil, count: teclas.count)
+    }
+
+    /// Dos atajos son el mismo si dicen lo mismo: las acciones son comportamiento, no contenido (la hoja y las pruebas comparan por texto).
+    static func == (a: AtajoEditor, b: AtajoEditor) -> Bool { a.teclas == b.teclas && a.texto == b.texto }
+}
 
 /// La fila de la maqueta.
 let atajosFila: [AtajoEditor] = [
-    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir"),
-    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro"),
-    AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo"),
-    AtajoEditor(teclas: ["C"], texto: "Dividir"),
-    AtajoEditor(teclas: ["⌫"], texto: "Quitar"),
-    AtajoEditor(teclas: ["Z"], texto: "Zoom"),
-    AtajoEditor(teclas: ["S"], texto: "Silenciar"),
-    AtajoEditor(teclas: ["⌥", "←", "→"], texto: "Mover bloque"),
-    AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer"),
-    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa"),
+    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir", acciones: [.tecla(.reproducir)]),
+    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro", acciones: [.tecla(.cuadros(-1)), .tecla(.cuadros(1))]),
+    AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo", acciones: [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))]),
+    AtajoEditor(teclas: ["C"], texto: "Dividir", acciones: [.tecla(.dividir)]),
+    AtajoEditor(teclas: ["⌫"], texto: "Quitar", acciones: [.tecla(.quitar)]),
+    AtajoEditor(teclas: ["Z"], texto: "Zoom", acciones: [.tecla(.zoom)]),
+    AtajoEditor(teclas: ["S"], texto: "Silenciar", acciones: [.tecla(.silenciar)]),
+    AtajoEditor(teclas: ["⌥", "←", "→"], texto: "Mover bloque", acciones: [nil, .tecla(.moverElegido(-1)), .tecla(.moverElegido(1))]),
+    AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer", acciones: [.deshacer]),
+    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa", acciones: [.tecla(.lupa(1)), .tecla(.lupa(-1))]),
 ]
 
 /// Las velocidades de `velocidadesRapidas` que caben en una tecla (un dígito entero).

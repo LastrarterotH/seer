@@ -445,17 +445,8 @@ final class VistaRaizEditor: NSView, NSMenuItemValidation {
         return MainActor.assumeIsolated { atender(accion) }
     }
 
-    /// Cada tarea conecta sus teclas aquí: la lupa, las flechas del cabezal, Espacio, J, K y L (tarea 8) y las de edición (tarea 10, `atenderEdicion`). Devuelve false si la tecla no
-    /// se usa todavía.
-    @MainActor private func atender(_ a: AccionTecla) -> Bool {
-        guard let m = carga.modelo else { return false }
-        switch a {
-        case .lupa(let paso): m.lupa(paso); return true
-        case .cuadros, .segundos: return m.avanzarCabezal(a)
-        case .reproducir, .atras, .pausar, .adelante: return m.reproductor?.tecla(a) ?? false
-        default: return m.atenderEdicion(a)
-        }
-    }
+    /// El teclado y los botones de la fila de abajo comparten un solo camino: `ModeloEditor.atenderTecla`.
+    @MainActor private func atender(_ a: AccionTecla) -> Bool { carga.modelo?.atenderTecla(a) ?? false }
 }
 
 // MARK: Contenido (SwiftUI)

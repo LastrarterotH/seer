@@ -31,13 +31,56 @@ private struct Tecla: View {
     }
 }
 
-/// `.atajo`: sus teclas y su texto, a 6 pt unas de otras.
+/// Una tecla de la fila que se toca: igual que `Tecla` en reposo; con el mouse encima se le pone un fondo suave. Al tocarla,
+/// el teclado vuelve a la raíz del editor para que las teclas sigan funcionando.
+private struct TeclaBoton: View {
+    let texto: String
+    let ayuda: String
+    let accion: () -> Void
+    @State private var encima = false
+
+    var body: some View {
+        Button {
+            accion()
+            devolverTecladoAlEditor()
+        } label: {
+            Tecla(texto: texto)
+                .background(RoundedRectangle(cornerRadius: 5).fill(PaletaEditor.texto.color.opacity(encima ? 0.1 : 0)))
+                .contentShape(RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .onHover { encima = $0 }
+        .help(ayuda)
+        .accessibilityLabel(ayuda)
+    }
+}
+
+/// El teclado vuelve a la vista raíz de la ventana en primer plano (el botón vive en SwiftUI y no tiene una NSView a mano).
+@MainActor private func devolverTecladoAlEditor() {
+    guard let w = NSApp.keyWindow, let raiz = w.contentView.flatMap(buscarRaiz) else { return }
+    w.makeFirstResponder(raiz)
+}
+
+@MainActor private func buscarRaiz(_ v: NSView) -> VistaRaizEditor? {
+    if let r = v as? VistaRaizEditor { return r }
+    for h in v.subviews { if let r = buscarRaiz(h) { return r } }
+    return nil
+}
+
+/// `.atajo`: sus teclas y su texto, a 6 pt unas de otras. Las que tienen acción son botones.
 private struct AtajoVista: View {
     let atajo: AtajoEditor
+    var alTocar: (AccionAtajo) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Array(atajo.teclas.enumerated()), id: \.offset) { _, t in Tecla(texto: t) }
+            ForEach(Array(atajo.teclas.enumerated()), id: \.offset) { i, t in
+                if let a = i < atajo.acciones.count ? atajo.acciones[i] : nil {
+                    TeclaBoton(texto: t, ayuda: "\(atajo.texto) (\(t))") { alTocar(a) }
+                } else {
+                    Tecla(texto: t)
+                }
+            }
             Text(atajo.texto).font(.system(size: 12)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
         }
         .fixedSize()
@@ -465,7 +508,7 @@ private struct AtajosDeLaFila: View {
         HStack(spacing: 0) {
             GeometryReader { g in
                 let caben = atajosQueCaben(atajosFila, ancho: Double(g.size.width), anchoDe: AtajoVista.ancho)
-                HStack(spacing: 16) { ForEach(Array(caben.enumerated()), id: \.offset) { _, a in AtajoVista(atajo: a) } }
+                HStack(spacing: 16) { ForEach(Array(caben.enumerated()), id: \.offset) { _, a in AtajoVista(atajo: a, alTocar: modelo.atenderAtajo) } }
                     .frame(width: g.size.width, height: g.size.height, alignment: .leading)
             }
             Button { modelo.hojaAtajos.toggle() } label: {
