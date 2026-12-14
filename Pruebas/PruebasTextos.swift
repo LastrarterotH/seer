@@ -343,7 +343,7 @@ func pruebasTextos() {
                 textos.append(textoFalta(Falta(pieza: p, motivo: m)))
             }
         }
-        textos += [TextoPausa.pausar, TextoPausa.reanudar, TextoPausa.enPausa, TextoPausa.filaAjustes, TextoPausa.atajoRepetido]
+        textos += [TextoPausa.pausar, TextoPausa.reanudar, TextoPausa.enPausa, TextoPausa.filaAjustes, TextoPausa.atajoRepetido, TextoMarcador.filaAjustes]
         textos += [texto(NotaFila.zonaFuera), texto(NotaFila.camaraAusente("FaceTime HD")), texto(NotaFila.sinPermiso), texto(NotaFila.appCerrada),
                    texto(NotaFila.atajoOcupado("⌘⇧2")), textoCancelarCuenta(atajo: "⌘⇧2"), texto(NoDisponible.grabando),
                    texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g, ahora: ahora, zona: zona),

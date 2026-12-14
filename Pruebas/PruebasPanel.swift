@@ -121,6 +121,11 @@ func pruebasPanel() {
         try esperar(!atajosChocan(Atajo.porDefectoPausa, Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R")))
     }
 
+    prueba("atajo de marcador por defecto ⌥⌘M y no choca con grabar ni pausar") {
+        try igual(Atajo.porDefectoMarcador, Atajo(tecla: 46, modificadores: 2304, texto: "⌥⌘M"))
+        try esperar(!atajosChocan(Atajo.porDefectoMarcador, Atajo.porDefectoPausa) && !atajosChocan(Atajo.porDefectoMarcador, Atajo.porDefecto))
+    }
+
     prueba("accionPausa: solo se pausa y se reanuda mientras se graba, y el tiempo tiene que avanzar") {
         try igual(accionPausa(fase: .grabando, enPausa: false, ahora: 10, ultimoCambio: nil), .pausar)
         try igual(accionPausa(fase: .grabando, enPausa: true, ahora: 20, ultimoCambio: 10), .reanudar)

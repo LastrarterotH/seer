@@ -64,6 +64,7 @@ enum LineaDiario: Codable, Equatable {
     case marcos([MarcoEnTiempo])
     case pista(nombre: String, inicio: Double)   // "camara", "apps", "microfono", "microfono-2", ...
     case empalme(Double)                   // fin de una pausa: el empalme en tiempo corrido del reloj del sistema
+    case marcador(Marcador)                // un momento marcado, t en tiempo corrido del reloj del sistema
 }
 
 enum ErrorDiario: LocalizedError, Equatable {
@@ -145,6 +146,7 @@ func armarEventos(diario: String, duracion: Double) throws -> Eventos {
     var marcos: [MarcoEnTiempo] = []
     var pistas: [String: Double] = [:]
     var empalmes: [Double] = []
+    var marcadores: [Marcador] = []
     for linea in diario.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
         guard let l = try? decodificador.decode(LineaDiario.self, from: Data(linea.utf8)) else { continue }
         switch l {
@@ -155,6 +157,7 @@ func armarEventos(diario: String, duracion: Double) throws -> Eventos {
         case .marcos(let m): marcos += m
         case .pista(let n, let t): if pistas[n] == nil { pistas[n] = t }
         case .empalme(let e): empalmes.append(e)
+        case .marcador(let m): marcadores.append(m)
         }
     }
     guard let ini = inicio else { throw ErrorDiario.sinInicio }
@@ -170,11 +173,13 @@ func armarEventos(diario: String, duracion: Double) throws -> Eventos {
     let m = relativo(Coordenadas.aArea(muestras, marcos: marcos), { $0.t }) { $0.t = $1 }
     let d = relativo(Coordenadas.aArea(desplazamientos, marcos: marcos), { $0.t }) { $0.t = $1 }
     let e = relativo(empalmes, { $0 }) { $0 = $1 }.sorted()
+    let marcas = relativo(marcadores, { $0.t }) { $0.t = $1 }.sorted { ($0.t, $0.id) < ($1.t, $1.id) }
     // Un botón apretado antes de una pausa y soltado durante ella se suelta en el empalme.
     let c = cerrarClicsEnEmpalmes(relativo(Coordenadas.aArea(clics, marcos: marcos), { $0.t }) { $0.t = $1 }, empalmes: e)
     return Eventos(anchoPixeles: ini.anchoPixeles, altoPixeles: ini.altoPixeles, escala: ini.escala,
                    duracion: duracion, pantallaInicio: ini.pantallaInicio,
                    camaraInicio: pistas["camara"], appsInicio: pistas["apps"], microfonoInicio: pistas["microfono"],
                    microfonoSegmentos: segmentosDeMicrofono(pistas),
-                   fuente: ini.fuente, desplazamientos: d, muestras: m, clics: c, empalmes: e.isEmpty ? nil : e)
+                   fuente: ini.fuente, desplazamientos: d, muestras: m, clics: c, empalmes: e.isEmpty ? nil : e,
+                   marcadores: marcas.isEmpty ? nil : marcas)
 }

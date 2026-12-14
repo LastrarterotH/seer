@@ -103,6 +103,18 @@ final class RelojPausa: @unchecked Sendable {
     }
 }
 
+/// Numera los marcadores de una grabación (desde 1). Uno puesto durante una pausa no se guarda y no gasta número.
+struct ContadorMarcadores {
+    private var ultimo = 0
+
+    /// El marcador de `t` (reloj del sistema) en tiempo corrido, o nil si `t` cae en una pausa.
+    mutating func marcar(en t: Double, reloj: RelojPausa) -> Marcador? {
+        guard let c = reloj.corrido(t) else { return nil }
+        ultimo += 1
+        return Marcador(id: ultimo, t: c)
+    }
+}
+
 /// Suelta en cada empalme los botones que quedaron apretados antes de él: la subida pudo caer en la pausa y el cursor
 /// no puede quedar apretado el resto del video. La subida va en el empalme, en la posición de la bajada. `clics` y
 /// `empalmes` en el mismo tiempo (relativo o corrido).

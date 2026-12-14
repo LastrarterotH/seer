@@ -14,9 +14,10 @@ import CoreAudio
 final class Sesion: NSObject, SCContentSharingPickerObserver {
     private let modelo: ModeloApp
     private let atajo = AtajoGlobal(id: IdAtajo.grabar)
-    /// Los atajos que solo viven mientras se graba (pausa; la Tarea 8 suma el del marcador): se registran al entrar a
+    /// Los atajos que solo viven mientras se graba (pausa y marcador): se registran al entrar a
     /// `.grabando` y se sueltan al salir por cualquier camino, para no quitarle la tecla a otras apps fuera de la grabación.
     private let atajoPausa = AtajoGlobal(id: IdAtajo.pausa)
+    private let atajoMarcador = AtajoGlobal(id: IdAtajo.marcador)
     private let cuenta = CuentaRegresiva()
     private let selector = SelectorZona()
     private let marco = MarcoZona()
@@ -112,18 +113,53 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         if !atajoPausa.registrar(a, alPulsar: { [weak self] in MainActor.assumeIsolated { self?.alternarPausa() } }) {
             NSLog("\(Marca.nombre): no pude registrar el atajo de pausa \(a.texto); la pausa sigue en el panel.")
         }
+        let m = modelo.preferencias.atajoMarcador
+        if !atajoMarcador.registrar(m, alPulsar: { [weak self] in MainActor.assumeIsolated { self?.marcarMomento() } }) {
+            NSLog("\(Marca.nombre): no pude registrar el atajo de marcador \(m.texto); no habrá marcadores en esta grabación.")
+        }
     }
 
     /// Al salir de `.grabando` (parar, caída o falla): la tecla vuelve a las demás apps.
     private func soltarAtajosDeGrabacion() {
         atajoPausa.desregistrar()
+        atajoMarcador.desregistrar()
     }
 
     /// Ajustes: cambia el atajo de pausa. Falso si otra app ya usa esa combinación (queda el anterior).
+    /// Con una grabación en curso la tecla nueva se registra en el acto y la vieja se suelta.
     func cambiarAtajoPausa(a nuevo: Atajo) -> Bool {
-        if !atajosChocan(nuevo, modelo.preferencias.atajoPausa), !AtajoGlobal.probar(nuevo) { return false }
+        let actual = modelo.preferencias.atajoPausa
+        if !atajosChocan(nuevo, actual) {
+            if fase == .grabando {
+                let ok = atajoPausa.cambiar(a: nuevo, anterior: actual) { [weak self] in
+                    MainActor.assumeIsolated { self?.alternarPausa() }
+                }
+                if !ok { return false }
+            } else if !AtajoGlobal.probar(nuevo) { return false }
+        }
         modelo.preferencias.atajoPausa = nuevo
         return true
+    }
+
+    /// Ajustes: cambia el atajo de marcador, igual que el de pausa.
+    func cambiarAtajoMarcador(a nuevo: Atajo) -> Bool {
+        let actual = modelo.preferencias.atajoMarcador
+        if !atajosChocan(nuevo, actual) {
+            if fase == .grabando {
+                let ok = atajoMarcador.cambiar(a: nuevo, anterior: actual) { [weak self] in
+                    MainActor.assumeIsolated { self?.marcarMomento() }
+                }
+                if !ok { return false }
+            } else if !AtajoGlobal.probar(nuevo) { return false }
+        }
+        modelo.preferencias.atajoMarcador = nuevo
+        return true
+    }
+
+    /// Atajo de marcador: deja un marcador en este instante. En pausa o fuera de la grabación no hace nada.
+    func marcarMomento() {
+        guard fase == .grabando, let c = captura else { return }
+        _ = c.marcar(en: CACurrentMediaTime())
     }
 
     /// Pausa o reanuda la grabación (atajo o panel). Cada cambio toma `CACurrentMediaTime()` en este momento y solo vale

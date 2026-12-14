@@ -32,6 +32,9 @@ final class EstadoAjustes {
     var grabandoAtajoPausa = false
     /// Lo que se dice bajo la fila del atajo de pausa (repetido, ocupado o dos teclas).
     var mensajePausa: String? = nil
+    var grabandoAtajoMarcador = false
+    /// Lo que se dice bajo la fila del atajo de marcador (repetido, ocupado o dos teclas).
+    var mensajeMarcador: String? = nil
     static let avisoOcupado = "Esa combinación la usa otra app."
 
     func estado(_ p: Permiso) -> EstadoPermiso {
@@ -64,6 +67,7 @@ final class EstadoAjustes {
 struct AccionesAjustes {
     var cambiarAtajo: (Atajo) -> Bool = { _ in true }
     var cambiarAtajoPausa: (Atajo) -> Bool = { _ in true }
+    var cambiarAtajoMarcador: (Atajo) -> Bool = { _ in true }
     var elegirCarpeta: () -> Void = {}
     var elegirCarpetaExportados: () -> Void = {}
     var alternarInicio: (Bool) -> Void = { _ in }
@@ -78,14 +82,17 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
     private let modelo: ModeloApp
     private let cambiarAtajo: (Atajo) -> Bool
     private let cambiarAtajoPausa: (Atajo) -> Bool
+    private let cambiarAtajoMarcador: (Atajo) -> Bool
     private let estado = EstadoAjustes()
     private var ventana: NSWindow?
     private var observador: NSObjectProtocol?
 
-    init(modelo: ModeloApp, cambiarAtajo: @escaping (Atajo) -> Bool, cambiarAtajoPausa: @escaping (Atajo) -> Bool) {
+    init(modelo: ModeloApp, cambiarAtajo: @escaping (Atajo) -> Bool, cambiarAtajoPausa: @escaping (Atajo) -> Bool,
+         cambiarAtajoMarcador: @escaping (Atajo) -> Bool) {
         self.modelo = modelo
         self.cambiarAtajo = cambiarAtajo
         self.cambiarAtajoPausa = cambiarAtajoPausa
+        self.cambiarAtajoMarcador = cambiarAtajoMarcador
         super.init()
         estado.elegidaExportados = { [weak modelo] in modelo?.preferencias.carpetaExportados }
     }
@@ -97,6 +104,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         estado.leer()
         estado.mensajeAtajo = nil
         estado.mensajePausa = nil
+        estado.mensajeMarcador = nil
         let w = ventana ?? crear()
         ventana = w
         // Al volver de Ajustes del Sistema se relee lo que la persona haya cambiado.
@@ -112,6 +120,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
             estado.enfocarAtajo = false
             estado.grabandoAtajo = false
             estado.grabandoAtajoPausa = false
+            estado.grabandoAtajoMarcador = false
         }
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
@@ -122,6 +131,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         let acciones = AccionesAjustes(
             cambiarAtajo: cambiarAtajo,
             cambiarAtajoPausa: cambiarAtajoPausa,
+            cambiarAtajoMarcador: cambiarAtajoMarcador,
             elegirCarpeta: { [weak self] in self?.elegirCarpeta() },
             elegirCarpetaExportados: { [weak self] in self?.elegirCarpetaExportados() },
             alternarInicio: { [weak self] on in self?.alternarInicio(on) },
@@ -337,7 +347,7 @@ struct VistaAjustes: View {
                                   alUnaSola: { estado.mensajeAtajo = Atajo.avisoDosTeclas },
                                   enfocar: Binding(get: { estado.enfocarAtajo }, set: { estado.enfocarAtajo = $0 }),
                                   capaNativa: capaNativa) { nuevo in
-                        if atajosChocan(nuevo, p.atajoPausa) { estado.mensajeAtajo = TextoPausa.atajoRepetido }
+                        if atajosChocan(nuevo, p.atajoPausa) || atajosChocan(nuevo, p.atajoMarcador) { estado.mensajeAtajo = TextoPausa.atajoRepetido }
                         else { estado.mensajeAtajo = acciones.cambiarAtajo(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
@@ -352,8 +362,23 @@ struct VistaAjustes: View {
                                   alUnaSola: { estado.mensajePausa = Atajo.avisoDosTeclas },
                                   enfocar: .constant(false),
                                   capaNativa: capaNativa, etiqueta: TextoPausa.filaAjustes) { nuevo in
-                        if atajosChocan(nuevo, p.atajo) { estado.mensajePausa = TextoPausa.atajoRepetido }
+                        if atajosChocan(nuevo, p.atajo) || atajosChocan(nuevo, p.atajoMarcador) { estado.mensajePausa = TextoPausa.atajoRepetido }
                         else { estado.mensajePausa = acciones.cambiarAtajoPausa(nuevo) ? nil : EstadoAjustes.avisoOcupado }
+                    }
+                }
+                FilaAjuste(TextoMarcador.filaAjustes, nota: "Haz clic en el campo y presiona las teclas nuevas.", primera: false,
+                           extra: estado.mensajeMarcador) {
+                    GrabadorAtajo(atajo: p.atajoMarcador,
+                                  grabando: Binding(get: { estado.grabandoAtajoMarcador }, set: { nuevo in
+                                      estado.grabandoAtajoMarcador = nuevo
+                                      if !nuevo && estado.mensajeMarcador == Atajo.avisoDosTeclas { estado.mensajeMarcador = nil }
+                                  }),
+                                  aviso: estado.mensajeMarcador == Atajo.avisoDosTeclas ? Atajo.avisoDosTeclas : nil,
+                                  alUnaSola: { estado.mensajeMarcador = Atajo.avisoDosTeclas },
+                                  enfocar: .constant(false),
+                                  capaNativa: capaNativa, etiqueta: TextoMarcador.filaAjustes) { nuevo in
+                        if atajosChocan(nuevo, p.atajo) || atajosChocan(nuevo, p.atajoPausa) { estado.mensajeMarcador = TextoPausa.atajoRepetido }
+                        else { estado.mensajeMarcador = acciones.cambiarAtajoMarcador(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
             }

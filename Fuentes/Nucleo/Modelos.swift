@@ -44,6 +44,10 @@ struct SegmentoAudio: Codable, Equatable {
     var inicio: Double       // reloj del sistema, primer buffer del segmento
 }
 
+/// Un momento que la persona marcó mientras grababa. `id` va de 1 en 1 en orden de marca; `t` son segundos desde el
+/// primer cuadro (en el diario, tiempo corrido del reloj del sistema).
+struct Marcador: Codable, Equatable { var id: Int; var t: Double }
+
 struct Eventos: Codable, Equatable {
     static let versionActual = 3
     var version = Eventos.versionActual
@@ -61,6 +65,8 @@ struct Eventos: Codable, Equatable {
     var clics: [Clic]
     /// Dónde se pegó lo grabado tras cada pausa, en segundos desde el primer cuadro (versión 3). Nil si no hubo pausas.
     var empalmes: [Double]? = nil
+    /// Los marcadores puestos al grabar, en orden. Nil si no hubo.
+    var marcadores: [Marcador]? = nil
 
     /// Tamaño de la pantalla en puntos (píxeles / escala). No se guarda en el JSON.
     var tamanoPuntos: CGSize {

@@ -59,7 +59,8 @@ enum Principal {
             let sesion = Sesion(modelo: modelo)
             let exportaciones = Exportaciones(modelo: modelo)
             let ajustes = VentanaAjustes(modelo: modelo, cambiarAtajo: { sesion.cambiarAtajo(a: $0) },
-                                   cambiarAtajoPausa: { sesion.cambiarAtajoPausa(a: $0) })
+                                   cambiarAtajoPausa: { sesion.cambiarAtajoPausa(a: $0) },
+                                   cambiarAtajoMarcador: { sesion.cambiarAtajoMarcador(a: $0) })
             let grabaciones = VentanaGrabaciones(modelo: modelo, ajustes: ajustes)
             let editores = Editores(modelo: modelo, exportaciones: exportaciones, ajustes: ajustes)
             let icono = IconoBarra(modelo: modelo) { marco in

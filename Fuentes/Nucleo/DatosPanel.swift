@@ -234,6 +234,11 @@ enum TextoPausa {
     static let atajoRepetido = "Ese atajo ya lo usa otra acción de Seer."
 }
 
+/// Textos de los marcadores de la grabación.
+enum TextoMarcador {
+    static let filaAjustes = "Atajo para marcar un momento"
+}
+
 enum AccionPausa: Equatable { case pausar, reanudar, ignorar }
 
 /// Qué hace el pedido de pausar o reanudar. Solo mientras se graba (`.grabando`): en `.parando` reanudar escribiría el

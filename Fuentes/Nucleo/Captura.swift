@@ -387,6 +387,7 @@ final class Captura {
     private let cajaFallos = CajaFallos()
     /// El reloj de las pausas: lo comparten todos los escritores y el registro del mouse.
     let reloj = RelojPausa()
+    private var contadorMarcadores = ContadorMarcadores()
     /// Cambiar de micrófono sin parar: cada micrófono nuevo se escribe en su propio archivo (`microfono-2.mov`, ...).
     static let puedeCambiarMicrofono = true
 
@@ -512,6 +513,14 @@ final class Captura {
         escritorPantalla?.reanudar(empalme: e)
         diario?.anotar(.empalme(e))
         return e
+    }
+
+    /// Marca un momento en `t` (reloj del sistema). Nil si se pulsó en una pausa: ahí no queda nada. El marcador va al
+    /// diario en tiempo corrido; uno puesto justo al reanudar queda en el empalme.
+    func marcar(en t: Double) -> Marcador? {
+        guard let m = contadorMarcadores.marcar(en: t, reloj: reloj) else { return nil }
+        diario?.anotar(.marcador(m))
+        return m
     }
 
     /// `horaDeParada`: `CACurrentMediaTime()` en el instante en que se pidió parar (antes de detener nada). Si se para

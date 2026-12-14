@@ -163,6 +163,24 @@ func pruebasModelos() {
         try igual(leido.empalmes, [2.5, 6])
     }
 
+    prueba("Eventos sin marcadores se lee como nil; con marcadores ida y vuelta") {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("grabadora-prueba-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let u = dir.appendingPathComponent("sin.json")
+        try "{\"version\":3,\"anchoPixeles\":100,\"altoPixeles\":50,\"escala\":2,\"duracion\":3,\"pantallaInicio\":0.1,\"muestras\":[],\"clics\":[]}"
+            .write(to: u, atomically: true, encoding: .utf8)
+        try igual(try Eventos.cargar(u).marcadores, nil)
+        let con = Eventos(anchoPixeles: 100, altoPixeles: 50, escala: 2, duracion: 9, pantallaInicio: 0.1,
+                          muestras: [], clics: [], marcadores: [Marcador(id: 1, t: 2.5), Marcador(id: 2, t: 6)])
+        let u2 = dir.appendingPathComponent("con.json")
+        try con.guardar(u2)
+        let leido = try Eventos.cargar(u2)
+        try igual(leido, con)
+        try igual(leido.version, 3)
+        try igual(leido.marcadores, [Marcador(id: 1, t: 2.5), Marcador(id: 2, t: 6)])
+    }
+
     prueba("proyecto: audio opcional e ida y vuelta") {
         var p = Proyecto.inicial(eventos: Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 1, pantallaInicio: 0, muestras: [], clics: []))
         try igual(p.version, 2)

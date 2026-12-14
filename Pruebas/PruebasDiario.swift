@@ -105,6 +105,26 @@ func pruebasDiario() {
         try igual(e.clics.last, Clic(t: 3, x: 300, y: 100, boton: .izquierdo, baja: false))
     }
 
+    prueba("el diario guarda marcadores y armarEventos los deja en tiempo relativo dentro de la duración") {
+        let dir = carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("eventos.diario")
+        let d = try DiarioEventos(url: url)
+        d.anotar(.marcos([MarcoEnTiempo(t: 0, marco: CGRect(x: 0, y: 0, width: 1000, height: 800))]))
+        d.anotar(.inicio(InicioDiario(pantallaInicio: 1000, anchoPixeles: 2000, altoPixeles: 1600, escala: 2, fuente: "pantalla")))
+        d.anotar(.marcador(Marcador(id: 1, t: 1003)))
+        d.anotar(.marcador(Marcador(id: 2, t: 2000)))     // fuera de la duración: se descarta
+        d.cerrar()
+        let e = try armarEventos(diario: try String(contentsOf: url, encoding: .utf8), duracion: 10)
+        try igual(e.marcadores, [Marcador(id: 1, t: 3)])
+        // Sin marcadores en el diario, nil.
+        let d2 = try DiarioEventos(url: dir.appendingPathComponent("otro.diario"))
+        d2.anotar(.marcos([MarcoEnTiempo(t: 0, marco: CGRect(x: 0, y: 0, width: 1000, height: 800))]))
+        d2.anotar(.inicio(InicioDiario(pantallaInicio: 1000, anchoPixeles: 2000, altoPixeles: 1600, escala: 2, fuente: "pantalla")))
+        d2.cerrar()
+        try igual(try armarEventos(diario: try String(contentsOf: dir.appendingPathComponent("otro.diario"), encoding: .utf8), duracion: 10).marcadores, nil)
+    }
+
     prueba("armarEventos no depende del orden de las líneas") {
         let dir = carpetaTemporal()
         defer { try? FileManager.default.removeItem(at: dir) }

@@ -118,6 +118,16 @@ private func grabarConTresPausas(entrelazado: Bool) throws -> (url: URL, empalme
 }
 
 func pruebasPausa() {
+    prueba("marcar da ids seguidos y tiempos corridos; en pausa no marca") {
+        let r = RelojPausa(); var c = ContadorMarcadores()
+        try igual(c.marcar(en: 5, reloj: r), Marcador(id: 1, t: 5))
+        _ = r.pausar(en: 10); try igual(c.marcar(en: 12, reloj: r), nil); _ = r.reanudar(en: 14)
+        try igual(c.marcar(en: 20, reloj: r), Marcador(id: 2, t: 16))
+        // Justo al reanudar queda en el empalme (tiempo corrido).
+        _ = r.pausar(en: 30); _ = r.reanudar(en: 33)
+        try igual(c.marcar(en: 33, reloj: r), Marcador(id: 3, t: 26))
+    }
+
     prueba("RelojPausa: una pausa de 10 a 14") {
         let r = RelojPausa(); _ = r.pausar(en: 10); try igual(r.reanudar(en: 14), 10)
         try igual(r.corrido(9), 9); try igual(r.corrido(12), nil); try igual(r.corrido(14), 10); try igual(r.corrido(15), 11)
