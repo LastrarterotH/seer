@@ -590,6 +590,22 @@ func pruebasTextos() {
         try esperar(!cuentaComoVista(limpia, panelAbierto: false, abreEditor: false))
     }
 
+    prueba("al parar: si no se pudo guardar donde se pidió, la tarjeta lo dice y queda sin ver") {
+        let g = graba("p")
+        let t = tarjetaAlParar(grabacion: g, motivo: nil, avisos: [], silencio: nil, noSeGuardoAhi: true, detalle: "")
+        try igual(t, .lista(ResumenGrabacion(grabacion: g, noSeGuardoAhi: true)))
+        try igual(contenido(t, ahora: Date()).lineas, ["No pude guardarla ahí: queda en la carpeta de Seer."])
+        try esperar(quedaSinVer(t, abreEditor: true))
+        try esperar(!cuentaComoVista(t, panelAbierto: false, abreEditor: true))
+        // Con el micrófono mudo, la línea del silencio sigue al final (la de "Escuchar").
+        let mudo = tarjetaAlParar(grabacion: g, motivo: nil, avisos: [], silencio: .todo, noSeGuardoAhi: true, detalle: "")
+        try igual(contenido(mudo, ahora: Date()).lineas,
+                  ["No pude guardarla ahí: queda en la carpeta de Seer.", "El micrófono no captó sonido"])
+        // Sin el aviso, la tarjeta es la de siempre.
+        try igual(tarjetaAlParar(grabacion: g, motivo: nil, avisos: [], silencio: nil, detalle: ""),
+                  .lista(ResumenGrabacion(grabacion: g)))
+    }
+
     prueba("nombreCorto: quita Microphone, Mic y Camera al final y Micrófono de, Cámara al comienzo") {
         try igual(nombreCorto("MacBook Air Microphone"), "MacBook Air")
         try igual(nombreCorto("FaceTime HD Camera"), "FaceTime HD")

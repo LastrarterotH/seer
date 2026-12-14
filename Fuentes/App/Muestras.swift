@@ -14,7 +14,7 @@ enum Muestras {
         var errorDescription: String? { if case .dibujo(let q) = self { return "No pude dibujar \(q)." }; return nil }
     }
 
-    /// Escribe listo, listo-microfono (el recuadro del micrófono encendido), guardado (y guardado-mudo, la variante con el micrófono mudo), exportando, rescatada, error,
+    /// Escribe listo, listo-microfono (el recuadro del micrófono encendido), guardado (y guardado-mudo, la variante con el micrófono mudo, y guardado-no-se-movio, con el aviso de que no se pudo guardar donde se eligió), exportando, rescatada, error,
     /// grabando, barra, ajustes, zona (el selector con una zona previa) y cuenta (la tarjeta con el marco),
     /// grabaciones (la ventana con cuatro, una exportándose, cada una con "Editar") y grabaciones-vacia, editor-inicial (la ventana del editor con la vista previa y la fila de atajos), editor-contenido y editor-rango (con su fila de ajustes), editor-chico, editor-chico-pedazo y editor-chico-rango (1100 × 720), editor-aviso y editor-atajos (la hoja del "?"), editor-estilos, editor-estilos-1280, editor-estilos-chico, estilos-cursor, estilos-cursor-formas, estilos-cursor-color, estilos-cursor-onda, editor-estilos-cursor-1280, cursores-lamina, estilos-lista, estilos-guardar, estilos-sin-guardar, editor-estilos-chico-lista, estilos-aviso, estilos-fondo-noche, estilos-fondo-favoritos, estilos-fondo-degradado, estilos-fondo-desde, estilos-fondo-color, estilos-fondo-imagen, estilos-fondo-quitar, estilos-camara y estilos-sin-camara (el panel de estilos) y editor-recorrido (la nota "Viendo…"), editor-exportar (la hoja de Exportar) y editor-exportar-monitor (con una grabación de un monitor sin Retina a 1440p: el aviso de que se agranda), editor-exportando (el botón al 45 %) y editor-otra-exportacion (el botón inactivo con su ayuda), y aviso (el aviso en vivo del micrófono mudo sobre el marco de la zona) y primer-uso (la bienvenida de permisos) y bienvenida y bienvenida-brillo (la ventana de bienvenida al abrir la app, sin y con el brillo a mitad de su recorrido), todos .png, en `carpeta` y devuelve sus rutas.
     /// El medidor va encendido y la cámara es una imagen pintada: nunca se abre el micrófono ni la cámara.
@@ -66,6 +66,9 @@ enum Muestras {
         try panelEn("guardado")
         _ = conTarjeta(.lista(ResumenGrabacion(grabacion: nueva, silencio: .todo)), nueva)
         try panelEn("guardado-mudo")
+        // guardado-no-se-movio: se eligió otra carpeta al terminar y no se pudo mover (decisión 5), con el micrófono mudo.
+        _ = conTarjeta(.lista(ResumenGrabacion(grabacion: nueva, silencio: .todo, noSeGuardoAhi: true)), nueva)
+        try panelEn("guardado-no-se-movio")
 
         // #exportando: "Hoy, 22:15" al 68 %; la grabación de la tarjeta.
         let exportada = modelo.grabaciones[0]

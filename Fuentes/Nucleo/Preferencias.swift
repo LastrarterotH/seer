@@ -68,6 +68,8 @@ struct Preferencias: Codable, Equatable {
     var ocultarIconosEscritorio = true            // la pantalla y la zona se graban sin los íconos del escritorio
     var primerUsoVisto = false
     var estiloMusica: String? = nil               // el último estilo de música elegido (id del catálogo)
+    var preguntarAlGuardar = true                 // al terminar de grabar, el panel pide nombre y carpeta del proyecto
+    var carpetaUltimoProyecto: String? = nil      // la carpeta elegida en el último panel de guardar; ahí abre el siguiente
 
     static let clave = "preferencias"
 
@@ -93,6 +95,8 @@ struct Preferencias: Codable, Equatable {
         ocultarIconosEscritorio = (try? c.decodeIfPresent(Bool.self, forKey: .ocultarIconosEscritorio)) ?? ocultarIconosEscritorio
         primerUsoVisto = (try? c.decodeIfPresent(Bool.self, forKey: .primerUsoVisto)) ?? primerUsoVisto
         estiloMusica = (try? c.decodeIfPresent(String.self, forKey: .estiloMusica)) ?? estiloMusica
+        preguntarAlGuardar = (try? c.decodeIfPresent(Bool.self, forKey: .preguntarAlGuardar)) ?? preguntarAlGuardar
+        carpetaUltimoProyecto = (try? c.decodeIfPresent(String.self, forKey: .carpetaUltimoProyecto)) ?? carpetaUltimoProyecto
     }
 
     static func cargar(de d: UserDefaults) -> Preferencias {

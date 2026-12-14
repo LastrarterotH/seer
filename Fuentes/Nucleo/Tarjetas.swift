@@ -10,6 +10,8 @@ struct ResumenGrabacion: Equatable {
     var silencio: ResumenSilencio? = nil
     /// La pista del micrófono quedó guardada: solo entonces la tarjeta ofrece "Escuchar".
     var pistaMicrofono = true
+    /// Se eligió otra carpeta o nombre al terminar y no se pudo mover: el paquete sigue en la carpeta de Seer (decisión 5).
+    var noSeGuardoAhi = false
 }
 
 enum CausaInicio: Equatable { case permisoPantalla, ventanaCerrada, otra }
@@ -71,6 +73,8 @@ func contenido(_ t: TipoTarjeta, ahora: Date, zona: TimeZone = .current) -> Cont
         if let d = g.duracion { partes.append(formatoDuracion(d)) }
         partes.append(formatoBytes(g.bytes))
         var lineas = r.faltas.map(textoFalta)
+        // Antes que la del silencio: esa va última, junto a "Escuchar".
+        if r.noSeGuardoAhi { lineas.append(TextoGuardar.noSeGuardoAhi) }
         var acciones: [AccionTarjeta] = [.exportar, .mostrarEnFinder]
         if let s = r.silencio {
             lineas.append(textoSilencio(s))
@@ -134,10 +138,10 @@ func faltas(de avisos: [Aviso]) -> [Falta] {
 /// Qué tarjeta sale al parar. Sin grabación: `.noGuardada(detalle)`. `.sistema`: `.cortada`. `.discoLleno`:
 /// `.detenidaPorDisco`. Si no: `.lista`, con las faltas de los avisos y el silencio del micrófono.
 func tarjetaAlParar(grabacion: Grabacion?, motivo: CausaCaida?, avisos: [Aviso], silencio: ResumenSilencio?, pistaMicrofono: Bool = true,
-                   detalle: String) -> TipoTarjeta {
+                   noSeGuardoAhi: Bool = false, detalle: String) -> TipoTarjeta {
     guard let g = grabacion else { return .noGuardada(detalle: detalle) }
     let r = ResumenGrabacion(grabacion: g, faltas: faltas(de: avisos), silencio: silencio,
-                          pistaMicrofono: pistaMicrofono)
+                          pistaMicrofono: pistaMicrofono, noSeGuardoAhi: noSeGuardoAhi)
     switch motivo {
     case .sistema?: return .cortada(r)
     case .discoLleno?: return .detenidaPorDisco(r)
@@ -283,10 +287,11 @@ func abreEditorAlParar(hayGrabacion: Bool, caida: Bool, errorAlGuardar: Bool, sa
     hayGrabacion && !caida && !errorAlGuardar && !saliendo
 }
 
-/// Decisión 14: con el editor abierto, una "Grabación lista" sin faltas ni silencio ya se vio; las demás quedan sin ver.
+/// Decisión 14: con el editor abierto, una "Grabación lista" sin faltas, silencio ni aviso de guardado ya se vio; las
+/// demás quedan sin ver.
 func quedaSinVer(_ t: TipoTarjeta, abreEditor: Bool) -> Bool {
     guard abreEditor, case .lista(let r) = t else { return true }
-    return !r.faltas.isEmpty || r.silencio != nil
+    return !r.faltas.isEmpty || r.silencio != nil || r.noSeGuardoAhi
 }
 
 /// Lo que Sesion.parar pasa como `panelAbierto`: panelAbierto || !quedaSinVer(t, abreEditor:). Con el panel a la

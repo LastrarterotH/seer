@@ -4,6 +4,7 @@ import AVFoundation
 import ScreenCaptureKit
 import QuartzCore
 import CoreAudio
+import UniformTypeIdentifiers
 
 /// Dueña única del estado de la grabación:
 /// inactiva → eligiendo (ventana/zona/permisos) → cuentaRegresiva → empezando → grabando → parando → inactiva.
@@ -66,6 +67,9 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     var marcoDelIcono: () -> CGRect? = { nil }
     /// Principal lo conecta a los editores abiertos: al salir de la app, cada uno escribe lo pendiente.
     var guardarEditores: () -> Void = {}
+    /// Principal lo conecta al panel de la barra: lo cierra del todo y después llama. Está en nivel `.statusBar` y
+    /// taparía el panel de guardar del final de la grabación.
+    var cerrarPanelAntes: (@escaping () -> Void) -> Void = { $0() }
 
     // Avisos en vivo de la grabación en curso. Se muestra uno a la vez, el primero de `ClaveAviso.allCases`.
     private enum ClaveAviso: CaseIterable { case disco, microfonoSinGuardar, camara, microfono }
@@ -741,13 +745,25 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             }
             // La línea sale siempre que hubo micrófono (también si nunca llegó un buffer); "Escuchar" solo con la pista guardada.
             let silencio = huboMicrofono ? resumenSilencio(tramosSilencio, duracion: duracion) : nil
+            let pistaMicrofono = r.eventos?.microfonoInicio != nil || r.eventos?.microfonoSegmentos != nil
             // El editor se abre solo si la grabación terminó bien y la app no está saliendo (decisión 14).
             let abreEditor = abreEditorAlParar(hayGrabacion: grabacion != nil, caida: motivoCaida != nil,
                                                errorAlGuardar: errorGuardar != nil, saliendo: responderAlTerminar)
-            mostrarTarjetaAlParar(grabacion, motivoCaida: motivoCaida, avisos: avisos, silencio: silencio,
-                                  pistaMicrofono: r.eventos?.microfonoInicio != nil || r.eventos?.microfonoSegmentos != nil,
-                                  abreEditor: abreEditor)
-            if abreEditor { modelo.acciones.abrirEditor(carpeta) }
+            // La tarjeta y el editor van con la ubicación final del paquete: si se pregunta dónde guardarlo, después.
+            let terminar = { [self] (final: Grabacion?, noSeGuardoAhi: Bool) in
+                mostrarTarjetaAlParar(final, motivoCaida: motivoCaida, avisos: avisos, silencio: silencio,
+                                      pistaMicrofono: pistaMicrofono, abreEditor: abreEditor, noSeGuardoAhi: noSeGuardoAhi)
+                if abreEditor, let final { modelo.acciones.abrirEditor(final.carpeta) }
+            }
+            // Decisión 5: solo cuando se abre el editor (la grabación terminó bien y la app no está saliendo). El panel
+            // va en su propio turno: la exportación sigue y una salida pendiente se contesta sin esperarlo.
+            if abreEditor, modelo.preferencias.preguntarAlGuardar, let grabacion {
+                DispatchQueue.main.async { [self] in
+                    MainActor.assumeIsolated { preguntarDondeGuardar(grabacion, alTerminar: terminar) }
+                }
+            } else {
+                terminar(grabacion, false)
+            }
             alTerminarDeParar()
             responderSalida()
         }
@@ -772,15 +788,81 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     }
 
     /// La tarjeta del panel al parar. Lo técnico (el texto del sistema) va solo a "Detalles" y al registro.
-    /// Con el editor abierto, una "Grabación lista" sin faltas ni silencio cuenta como vista (decisión 14).
+    /// Con el editor abierto, una "Grabación lista" sin faltas, silencio ni aviso de guardado cuenta como vista (decisión 14).
     private func mostrarTarjetaAlParar(_ grabacion: Grabacion?, motivoCaida: CausaCaida?, avisos: [Aviso], silencio: ResumenSilencio?,
-                                      pistaMicrofono: Bool, abreEditor: Bool) {
+                                      pistaMicrofono: Bool, abreEditor: Bool, noSeGuardoAhi: Bool) {
         let detalle = [motivoCaida.map(textoRegistro), "No llegó ningún cuadro de la pantalla."].compactMap { $0 }.joined(separator: "\n")
-        let tarjeta = tarjetaAlParar(grabacion: grabacion, motivo: motivoCaida, avisos: avisos, silencio: silencio, pistaMicrofono: pistaMicrofono, detalle: detalle)
+        let tarjeta = tarjetaAlParar(grabacion: grabacion, motivo: motivoCaida, avisos: avisos, silencio: silencio,
+                                     pistaMicrofono: pistaMicrofono, noSeGuardoAhi: noSeGuardoAhi, detalle: detalle)
         modelo.tarjetas.mostrar(tarjeta, carpeta: grabacion?.carpeta,
                                 panelAbierto: cuentaComoVista(tarjeta, panelAbierto: modelo.panelAbierto, abreEditor: abreEditor))
         modelo.refrescarGrabaciones()      // que la ventana Grabaciones tenga la grabación nueva
         if modelo.panelAbierto { modelo.refrescar() }
+    }
+
+    /// Decisión 5: el panel de guardar de macOS, suelto y con la app al frente (todavía no hay ventana del editor),
+    /// propone el nombre del paquete y la última carpeta elegida (si ya no existe o nunca se eligió, la de Seer). Guardar
+    /// mueve el paquete; en otro disco eso copia un video quizás grande, así que va fuera del hilo principal y el editor
+    /// se abre al terminar. Si no se puede, el paquete queda donde se grabó y la tarjeta lo dice. Cancelar lo deja donde
+    /// se grabó, como antes. `alTerminar` recibe la grabación con su ubicación final y si no se pudo guardar donde se pidió.
+    private func preguntarDondeGuardar(_ g: Grabacion, alTerminar: @escaping (Grabacion, Bool) -> Void) {
+        cerrarPanelAntes { [self] in
+            let paquete = g.carpeta
+            let porDefecto = Grabaciones.raiz
+            let propuesta = Exportados.carpetaPropuesta(ultima: modelo.preferencias.carpetaUltimoProyecto, porDefecto: porDefecto) {
+                var esCarpeta: ObjCBool = false
+                return FileManager.default.fileExists(atPath: $0.path, isDirectory: &esCarpeta) && esCarpeta.boolValue
+            }
+            let panel = NSSavePanel()
+            let delegado = DelegadoGuardarProyecto(paquete: paquete)
+            panel.delegate = delegado
+            panel.nameFieldStringValue = g.nombre
+            panel.directoryURL = propuesta
+            // El tipo de documento que declara la app (un paquete): el campo muestra el nombre con ".seer".
+            panel.allowedContentTypes = [UTType(exportedAs: Grabaciones.tipoProyecto, conformingTo: .package)]
+            panel.isExtensionHidden = false
+            panel.prompt = "Guardar"
+            panel.canCreateDirectories = true
+            NSApp.activate(ignoringOtherApps: true)
+            let respuesta = panel.runModal()
+            if delegado.quedaDondeEsta {
+                // Confirmó el mismo nombre en la misma carpeta: ya está ahí. Vale como carpeta elegida.
+                modelo.preferencias.carpetaUltimoProyecto = paquete.deletingLastPathComponent().path
+                alTerminar(g, false)
+                return
+            }
+            guard respuesta == .OK, let url = panel.url else { alTerminar(g, false); return }
+            let destino = Grabaciones.conExtension(url)
+            let raices = [Grabaciones.raiz, Grabaciones.porDefecto]
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let r = Grabaciones.mover(paquete, a: destino)
+                // Fuera de la carpeta de Seer queda anotado antes de releer la lista, para que ya aparezca en ella.
+                if case .success(let nueva) = r { ProyectosFuera.compartidos.anotar(nueva, raices: raices) }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.terminarDeGuardar(g, en: destino, r, alTerminar: alTerminar) }
+                }
+            }
+        }
+    }
+
+    private func terminarDeGuardar(_ g: Grabacion, en destino: URL, _ r: Result<URL, ErrorMover>,
+                                   alTerminar: (Grabacion, Bool) -> Void) {
+        switch r {
+        case .success(let nueva):
+            modelo.preferencias.carpetaUltimoProyecto = nueva.deletingLastPathComponent().path
+            modelo.paqueteMovido(de: g.carpeta, a: nueva)
+            var final = g
+            final.carpeta = nueva
+            alTerminar(final, false)
+        case .failure(let e):
+            let detalle: String
+            switch e {
+            case .yaExiste: detalle = "ya hay algo con ese nombre y no se reemplaza"
+            case .fallo(let texto): detalle = texto
+            }
+            Principal.anotar(g.carpeta, "No pude guardar el proyecto en \(destino.path): \(detalle)")
+            alTerminar(g, true)
+        }
     }
 
     // MARK: Salir de la app
@@ -851,5 +933,26 @@ final class DelegadoApp: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated { sesion.alSalir() }
+    }
+}
+
+/// El delegado del panel de guardar del final de la grabación. La primera vez el panel propone el nombre del paquete en
+/// la carpeta de Seer, donde ya está: con Guardar, macOS preguntaría si reemplazar ese mismo paquete. Antes de esa
+/// pregunta (`userEnteredFilename`) se reconoce el caso, se anula el guardado y se cierra el panel: queda donde está.
+@MainActor
+private final class DelegadoGuardarProyecto: NSObject, NSOpenSavePanelDelegate {
+    let paquete: URL
+    private(set) var quedaDondeEsta = false
+    init(paquete: URL) { self.paquete = paquete }
+
+    func panel(_ sender: Any, userEnteredFilename filename: String, confirmed okFlag: Bool) -> String? {
+        guard okFlag, let panel = sender as? NSSavePanel, let carpeta = panel.directoryURL else { return filename }
+        guard mismoArchivo(Grabaciones.conExtension(carpeta.appendingPathComponent(filename)), paquete) else { return filename }
+        quedaDondeEsta = true
+        // Sin nombre el panel no guarda y sigue abierto; se cierra en el turno siguiente, ya fuera de este aviso.
+        DispatchQueue.main.async { [weak panel] in
+            MainActor.assumeIsolated { if let panel, panel.isVisible { panel.cancel(nil) } }
+        }
+        return nil
     }
 }

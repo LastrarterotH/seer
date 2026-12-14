@@ -216,7 +216,9 @@ final class Exportaciones {
     /// el panel antes: está en nivel `.statusBar` y taparía el cuadro.
     func mandarALaPapelera(_ carpeta: URL) {
         guard modelo.motivoSinPapelera(carpeta) == nil, !Grabaciones.enUso(carpeta),
-              let g = Grabaciones.listar(en: Grabaciones.raiz, maximo: .max).first(where: { $0.carpeta.path == carpeta.path })
+              // Un proyecto guardado fuera de la carpeta de Seer también está en la lista y se puede mandar a la Papelera.
+              let g = Grabaciones.listar(en: Grabaciones.raiz, fuera: ProyectosFuera.compartidos.alcanzables(), maximo: .max)
+                .first(where: { $0.carpeta.path == carpeta.path || mismoArchivo($0.carpeta, carpeta) })
         else { modelo.refrescarGrabaciones(); return }
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()

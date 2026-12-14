@@ -97,6 +97,7 @@ enum Principal {
             // Al empezar a grabar la exportación se pausa; al terminar de parar, sigue.
             sesion.alEmpezarAGrabar = { exportaciones.pausar(); bienvenidaViva?.cerrar(alInstante: true) }
             sesion.alTerminarDeParar = { exportaciones.reanudar() }
+            sesion.cerrarPanelAntes = { alTerminar in panel.cerrar(alTerminar: alTerminar) }
             sesion.marcoDelIcono = { icono.marco }
             // Al salir de la app, cada editor abierto escribe lo pendiente; al empezar a grabar, pausan la reproducción.
             sesion.guardarEditores = { for c in editores.carpetasAbiertas { editores.guardarAhora(c) } }
@@ -224,7 +225,8 @@ enum Principal {
                 catch { NSLog("No pude recuperar \(carpeta.path): \(error.localizedDescription)") }
             }
             guard !recuperadas.isEmpty,
-                  let g = Grabaciones.listar(en: Grabaciones.raiz, maximo: .max).first(where: { recuperadas.contains($0.carpeta.path) })
+                  // Las rescatadas son de la carpeta de Seer: no hace falta mirar las de afuera.
+                  let g = Grabaciones.listar(en: Grabaciones.raiz, fuera: [], maximo: .max).first(where: { recuperadas.contains($0.carpeta.path) })
             else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

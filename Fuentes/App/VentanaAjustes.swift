@@ -398,7 +398,15 @@ struct VistaAjustes: View {
                     .padding(.top, 4)
                     .foregroundStyle(Diseno.tinta)
                 }) { BotonS("Cambiar…") { acciones.elegirCarpeta() } }
-                FilaAjuste(TextoAjustes.carpetaExportados, detalle: {
+                // Junto a la carpeta de grabaciones: decide si cada grabación nueva se queda ahí o pide nombre y carpeta.
+                FilaAjuste(TextoGuardar.ajuste, nota: nil, primera: false) {
+                    Button { modelo.preferencias.preguntarAlGuardar.toggle() } label: { Interruptor(encendido: p.preguntarAlGuardar) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(TextoGuardar.ajuste)
+                        .accessibilityValue(TextoAjustes.interruptor(p.preguntarAlGuardar))
+                        .accessibilityAddTraits(.isToggle)
+                }
+                FilaAjuste(TextoAjustes.carpetaExportados, primera: false, detalle: {
                     HStack(spacing: 8) {
                         Icono(glifo: .carpeta, tamano: 16)
                         Text(estado.carpetaExportados).font(Diseno.letra(13, .medium)).lineaCSS(13)

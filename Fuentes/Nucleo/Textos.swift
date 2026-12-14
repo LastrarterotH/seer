@@ -179,6 +179,13 @@ enum TextoAjustes {
     static func interruptor(_ encendido: Bool) -> String { encendido ? "Activado" : "Desactivado" }
 }
 
+/// Guardar el proyecto con nombre y carpeta al terminar de grabar (decisión 5).
+enum TextoGuardar {
+    static let ajuste = "Preguntar nombre y carpeta al terminar de grabar"
+    /// La línea de la tarjeta "Grabación lista" cuando no se pudo mover a donde se eligió.
+    static let noSeGuardoAhi = "No pude guardarla ahí: queda en la carpeta de \(Marca.nombre)."
+}
+
 func textoCancelarCuenta(atajo: String) -> String { "Esc o \(atajo) para cancelar" }
 
 enum NoDisponible: Equatable { case grabando, exportandoEsta, otraExportacion }

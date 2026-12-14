@@ -61,6 +61,14 @@ final class BloqueoGrabacion {
 
 enum MigracionCarpeta: Equatable { case nada, movida, ambas, fallo(String) }
 
+/// Por qué no se pudo mover un paquete a donde pidió la persona. En los dos casos el paquete queda donde estaba.
+enum ErrorMover: Error, Equatable {
+    /// Ya hay algo con ese nombre ahí: Seer nunca lo reemplaza, aunque la persona lo haya confirmado en el panel.
+    case yaExiste
+    /// El detalle técnico, para el registro.
+    case fallo(String)
+}
+
 /// Paquetes `.seer` de grabaciones: uno por grabación, con pantalla.mov, eventos y proyecto.
 enum Grabaciones {
     /// Carpeta de siempre: Películas/Seer.
@@ -83,6 +91,8 @@ enum Grabaciones {
 
     /// Extensión de los paquetes de proyecto.
     static let extensionProyecto = "seer"
+    /// El tipo de documento de los paquetes, el que declara el Info.plist de la app (build.sh).
+    static let tipoProyecto = "local.grabadora-pantalla.proyecto"
 
     private static func formato(_ zona: TimeZone) -> DateFormatter {
         let f = DateFormatter()
@@ -194,9 +204,13 @@ enum Grabaciones {
     /// Tope de la lista completa de la ventana Grabaciones.
     static let maximoListadas = 500
 
-    static func listar(en raiz: URL, maximo: Int = 10) -> [Grabacion] {
+    /// Los paquetes de `raiz` y los guardados fuera de ella (`fuera`, de `ProyectosFuera.alcanzables`), los más nuevos
+    /// primero. Los de afuera que ya no existen o no son un proyecto con video se saltan, y un paquete que llega por los
+    /// dos lados (por ejemplo, uno que volvió a la carpeta de Seer) aparece una sola vez.
+    static func listar(en raiz: URL, fuera: [URL], maximo: Int = 10) -> [Grabacion] {
         // Lo barato primero (fecha); bytes y duración solo de las que se muestran.
-        let candidatas = subcarpetas(raiz).filter { existe($0, "pantalla.mov") && !enUso($0) }
+        let candidatas = sinRepetir(subcarpetas(raiz) + fuera.filter(esProyecto))
+            .filter { existe($0, "pantalla.mov") && !enUso($0) }
             .map { ($0, fechaDe($0)) }
             .sorted { $0.1 > $1.1 }
             .prefix(max(0, maximo))
@@ -205,6 +219,74 @@ enum Grabaciones {
             return Grabacion(carpeta: $0.0, fecha: $0.1, duracion: datos.duracion, bytes: bytesDe($0.0),
                              tipo: datos.tipo, rescatada: existe($0.0, ".rescatada"))
         }
+    }
+
+    /// Sin el mismo paquete dos veces, aunque su ruta se escriba distinto: se comparan por identidad en disco.
+    private static func sinRepetir(_ urls: [URL]) -> [URL] {
+        var vistas = Set<NSObject>()
+        return urls.filter { url in
+            guard let id = identidadDeArchivo(url) as? NSObject else { return true }
+            return vistas.insert(id).inserted
+        }
+    }
+
+    /// Mueve el paquete a `destino` (se le agrega `.seer` si falta) y devuelve dónde quedó. Nunca pisa lo que ya está
+    /// ahí: devuelve `.yaExiste` aunque la persona haya confirmado "Reemplazar" en el panel. Si `destino` es el mismo
+    /// paquete (el panel propone su nombre en la carpeta de Seer), no hace nada. En el mismo disco es un renombre (el
+    /// paquete conserva su identidad); en otro, se copia entero a un temporal oculto junto al destino, se le da el nombre
+    /// y solo entonces se borra el original. Si algo falla, el temporal se borra y el original queda donde estaba.
+    /// En otro disco puede tardar: llamar fuera del hilo principal.
+    static func mover(_ paquete: URL, a destino: URL) -> Result<URL, ErrorMover> {
+        mover(paquete, a: destino, renombrar: renombrarSinPisar, copiar: { try FileManager.default.copyItem(at: $0, to: $1) })
+    }
+
+    /// `mover` con el renombre y la copia a mano: las pruebas simulan otro disco (EXDEV) y una copia que falla a medias.
+    static func mover(_ paquete: URL, a destino: URL, renombrar: (URL, URL) -> Int32,
+                      copiar: (URL, URL) throws -> Void) -> Result<URL, ErrorMover> {
+        let fm = FileManager.default
+        let final = conExtension(destino)
+        if final.standardizedFileURL.path == paquete.standardizedFileURL.path || mismoArchivo(final, paquete) {
+            return .success(paquete)
+        }
+        guard fm.fileExists(atPath: paquete.path) else { return .failure(.fallo("No existe \(paquete.path).")) }
+        switch renombrar(paquete, final) {
+        case 0: return .success(final)
+        case EEXIST, ENOTEMPTY: return .failure(.yaExiste)
+        case EXDEV: break                                   // otro disco: se copia
+        case let e: return .failure(.fallo("No pude mover \(paquete.path) a \(final.path): \(String(cString: strerror(e)))."))
+        }
+        if fm.fileExists(atPath: final.path) { return .failure(.yaExiste) }
+        // El temporal va en la carpeta de destino (el mismo disco: después se renombra sin copiar) y oculto: si la app se
+        // cierra a mitad, no aparece como un proyecto a medias.
+        let temporal = final.deletingLastPathComponent()
+            .appendingPathComponent(".\(final.lastPathComponent).copiando-\(UUID().uuidString)")
+        do { try copiar(paquete, temporal) } catch {
+            try? fm.removeItem(at: temporal)
+            return .failure(.fallo("No pude copiar \(paquete.path) a \(final.path): \(error.localizedDescription)"))
+        }
+        switch renombrar(temporal, final) {
+        case 0: break
+        case let e:
+            try? fm.removeItem(at: temporal)
+            if e == EEXIST || e == ENOTEMPTY { return .failure(.yaExiste) }
+            return .failure(.fallo("No pude dejar la copia en \(final.path): \(String(cString: strerror(e)))."))
+        }
+        // La copia está completa en su lugar: recién ahora se borra el original. Si no se puede, quedan los dos; vale la copia.
+        do { try fm.removeItem(at: paquete) }
+        catch { NSLog("\(Marca.nombre): copié \(paquete.path) a \(final.path) pero no pude borrar el original: \(error.localizedDescription)") }
+        return .success(final)
+    }
+
+    /// `rename` que falla con EEXIST si el destino ya existe (en lugar de reemplazarlo). Devuelve 0 o el errno.
+    static func renombrarSinPisar(_ origen: URL, _ destino: URL) -> Int32 {
+        if renamex_np(origen.path, destino.path, UInt32(RENAME_EXCL)) == 0 { return 0 }
+        let e = errno
+        guard e == ENOTSUP || e == EINVAL else { return e }
+        // Hay discos sin RENAME_EXCL (el exFAT de un pendrive, algunos de red): se mira antes, con lstat para no
+        // tomar un enlace roto por un lugar libre, y se renombra.
+        var datos = stat()
+        if lstat(destino.path, &datos) == 0 { return EEXIST }
+        return rename(origen.path, destino.path) == 0 ? 0 : errno
     }
 
     static func pendientesDeRecuperar(en raiz: URL) -> [URL] {

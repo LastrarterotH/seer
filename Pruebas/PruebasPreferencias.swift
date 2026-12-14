@@ -188,6 +188,33 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d), q)
     }
 
+    prueba("preferencias: los campos nuevos tienen valor por defecto") {
+        func leer(_ json: String) throws -> Preferencias { try JSONDecoder().decode(Preferencias.self, from: Data(json.utf8)) }
+        // Un JSON de antes de la 1.2 no los tiene: preguntar viene encendido y no hay última carpeta.
+        for viejo in ["{}", jsonDeHoy] {
+            let p = try leer(viejo)
+            try igual(p.preguntarAlGuardar, true)
+            try igual(p.carpetaUltimoProyecto, nil)
+        }
+        try igual(Preferencias().preguntarAlGuardar, true)
+        let p = try leer(#"{"preguntarAlGuardar": false, "carpetaUltimoProyecto": "/u/Clases"}"#)
+        try igual(p.preguntarAlGuardar, false)
+        try igual(p.carpetaUltimoProyecto, "/u/Clases")
+        // Un valor que no se entiende no arrastra a los demás.
+        let roto = try leer(#"{"preguntarAlGuardar": "no", "carpetaUltimoProyecto": 5, "fps": 30}"#)
+        try igual(roto.preguntarAlGuardar, true)
+        try igual(roto.carpetaUltimoProyecto, nil)
+        try igual(roto.fps, 30)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var q = Preferencias()
+        q.preguntarAlGuardar = false
+        q.carpetaUltimoProyecto = "/u/Clases"
+        q.guardar(en: d)
+        try igual(Preferencias.cargar(de: d), q)
+    }
+
     prueba("Atajo.desde arma códigos y texto") {
         try igual(Atajo.desde(tecla: 15, caracter: "r", comando: true, opcion: true, control: false, mayusculas: false),
                   Atajo(tecla: 15, modificadores: 2304, texto: "⌥⌘R"))

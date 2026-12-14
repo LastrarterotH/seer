@@ -52,7 +52,7 @@ func pruebasGrabaciones() {
         try FileManager.default.moveItem(at: p, to: clase)
         let creada = Date(timeIntervalSince1970: 1_700_000_000)
         try FileManager.default.setAttributes([.creationDate: creada], ofItemAtPath: clase.path)
-        let l = Grabaciones.listar(en: raiz)
+        let l = Grabaciones.listar(en: raiz, fuera: [])
         try igual(l.count, 1)
         try igual(l[0].nombre, "Clase 1")
         try cerca(l[0].fecha.timeIntervalSince1970, creada.timeIntervalSince1970, 1)
@@ -105,7 +105,7 @@ func pruebasGrabaciones() {
         escribir(sinVideo.appendingPathComponent("camara.mov"), 10)
         try eventosPrueba(duracion: 7).guardar(nueva.appendingPathComponent("eventos.json"))
         let eventosBytes = (try FileManager.default.attributesOfItem(atPath: nueva.appendingPathComponent("eventos.json").path)[.size] as! NSNumber).int64Value
-        let l = Grabaciones.listar(en: raiz)
+        let l = Grabaciones.listar(en: raiz, fuera: [])
         try igual(l.count, 2)
         try igual(l[0].carpeta.lastPathComponent, nueva.lastPathComponent)
         try igual(l[1].carpeta.lastPathComponent, vieja.lastPathComponent)
@@ -113,7 +113,7 @@ func pruebasGrabaciones() {
         try igual(l[1].bytes, 1000)
         try igual(l[0].duracion, 7.0)
         try igual(l[1].duracion, nil)
-        try igual(Grabaciones.listar(en: raiz, maximo: 1).count, 1)
+        try igual(Grabaciones.listar(en: raiz, fuera: [], maximo: 1).count, 1)
     }
 
     prueba("listar solo mide las carpetas que muestra y recuerda las duraciones") {
@@ -127,14 +127,14 @@ func pruebasGrabaciones() {
         try eventosPrueba(duracion: 4).guardar(media.appendingPathComponent("eventos.json"))
         try eventosPrueba(duracion: 5).guardar(nueva.appendingPathComponent("eventos.json"))
         let antes = Grabaciones.mediciones
-        let l = Grabaciones.listar(en: raiz, maximo: 2)
+        let l = Grabaciones.listar(en: raiz, fuera: [], maximo: 2)
         try igual(l.map { $0.duracion }, [5.0, 4.0])
         try igual(Grabaciones.mediciones - antes, 2)   // la tercera (vieja) no se midió
-        _ = Grabaciones.listar(en: raiz, maximo: 2)
+        _ = Grabaciones.listar(en: raiz, fuera: [], maximo: 2)
         try igual(Grabaciones.mediciones - antes, 2)   // la segunda vez sale de la memoria
         // Un eventos.json cambiado se vuelve a medir.
         try eventosPrueba(duracion: 9).guardar(nueva.appendingPathComponent("eventos.json"))
-        try igual(Grabaciones.listar(en: raiz, maximo: 1)[0].duracion, 9.0)
+        try igual(Grabaciones.listar(en: raiz, fuera: [], maximo: 1)[0].duracion, 9.0)
     }
 
     prueba("pendientesDeRecuperar encuentra solo video con diario y sin eventos.json") {
@@ -292,7 +292,7 @@ func pruebasGrabaciones() {
         let b = try Grabaciones.bloquear(c)
         try esperar(Grabaciones.enUso(c))
         try igual(Grabaciones.pendientesDeRecuperar(en: raiz).count, 0)
-        try igual(Grabaciones.listar(en: raiz).count, 0)
+        try igual(Grabaciones.listar(en: raiz, fuera: []).count, 0)
         do { try Grabaciones.recuperar(c, estilo: .porDefecto); throw Falla(description: "no falló") }
         catch let e as ErrorGrabaciones { try igual(e.localizedDescription, "Esa grabación todavía se está grabando.") }
         try esperar(FileManager.default.fileExists(atPath: c.appendingPathComponent("eventos.diario").path))
@@ -300,7 +300,7 @@ func pruebasGrabaciones() {
         try esperar(!FileManager.default.fileExists(atPath: c.appendingPathComponent(".grabando").path))
         try esperar(!Grabaciones.enUso(c))
         try igual(Grabaciones.pendientesDeRecuperar(en: raiz).count, 1)
-        try igual(Grabaciones.listar(en: raiz).count, 1)
+        try igual(Grabaciones.listar(en: raiz, fuera: []).count, 1)
     }
 
     prueba("bloquear dos veces la misma carpeta falla la segunda") {
@@ -398,7 +398,7 @@ func pruebasGrabaciones() {
         escribir(a.appendingPathComponent(".rescatada"), 0)
         var v1 = eventosPrueba(); v1.version = 1; v1.fuente = nil
         try v1.guardar(b.appendingPathComponent("eventos.json"))
-        let l = Grabaciones.listar(en: raiz)
+        let l = Grabaciones.listar(en: raiz, fuera: [])
         try igual(l.count, 2)
         try igual(l[1].tipo, .zona)
         try igual(l[1].rescatada, true)
@@ -436,5 +436,168 @@ func pruebasGrabaciones() {
     prueba("miniatura sin video devuelve nil") {
         let dir = temporal(); defer { try? FileManager.default.removeItem(at: dir) }
         try igual(Grabaciones.miniatura(de: dir), nil)
+    }
+
+    // MARK: Guardar el proyecto con nombre y carpeta (decisión 5)
+
+    /// Un paquete `.seer` con video y eventos, como el que deja una grabación.
+    func paquete(_ url: URL, bytes: Int = 1000) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        escribir(url.appendingPathComponent("pantalla.mov"), bytes)
+        escribir(url.appendingPathComponent("eventos.json"), 10)
+    }
+    func archivos(_ url: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).sorted()
+    }
+
+    prueba("guardar: mover el paquete con su nombre") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let a = base.appendingPathComponent("A.seer")
+        try paquete(a)
+        let otra = base.appendingPathComponent("otra")
+        try FileManager.default.createDirectory(at: otra, withIntermediateDirectories: true)
+        let antes = identidadDeArchivo(a)
+        let r = Grabaciones.mover(a, a: otra.appendingPathComponent("Clase.seer"))
+        let clase = otra.appendingPathComponent("Clase.seer")
+        try igual(try r.get().path, clase.path)
+        try igual(archivos(clase), ["eventos.json", "pantalla.mov"])
+        try esperar(!FileManager.default.fileExists(atPath: a.path), "el origen debía quedar vacío")
+        // En el mismo disco es un renombre: el paquete conserva su identidad (UbicacionPaquete lo sigue).
+        try esperar(antes != nil && identidadDeArchivo(clase)?.isEqual(antes) == true, "debía ser el mismo archivo")
+        // Sin extensión se le agrega .seer.
+        let b = base.appendingPathComponent("B.seer")
+        try paquete(b)
+        try igual(try Grabaciones.mover(b, a: otra.appendingPathComponent("Clase 2")).get().path,
+                  otra.appendingPathComponent("Clase 2.seer").path)
+        try igual(archivos(otra.appendingPathComponent("Clase 2.seer")), ["eventos.json", "pantalla.mov"])
+        try esperar(!FileManager.default.fileExists(atPath: b.path))
+    }
+
+    prueba("guardar: si el destino existe no se pierde nada") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let a = base.appendingPathComponent("A.seer")
+        try paquete(a)
+        let otra = base.appendingPathComponent("otra")
+        let ocupado = otra.appendingPathComponent("Clase.seer")
+        try FileManager.default.createDirectory(at: ocupado, withIntermediateDirectories: true)
+        escribir(ocupado.appendingPathComponent("de-antes.txt"), 3)
+        // Aunque la persona haya confirmado "Reemplazar" en el panel, Seer no pisa nada.
+        try igual(Grabaciones.mover(a, a: ocupado), .failure(.yaExiste))
+        try igual(Grabaciones.mover(a, a: otra.appendingPathComponent("Clase")), .failure(.yaExiste))
+        try igual(archivos(a), ["eventos.json", "pantalla.mov"])
+        try igual(archivos(ocupado), ["de-antes.txt"])
+        // A una carpeta que no existe: falla y el paquete sigue donde estaba.
+        guard case .failure(.fallo) = Grabaciones.mover(a, a: base.appendingPathComponent("no-existe/Clase.seer")) else {
+            throw Falla(description: "debía fallar")
+        }
+        try igual(archivos(a), ["eventos.json", "pantalla.mov"])
+    }
+
+    prueba("guardar: al mismo paquete no hace nada") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let a = base.appendingPathComponent("Grabación 2026-12-14 10-30.seer")
+        try paquete(a)
+        // Lo que propone el panel la primera vez: el mismo nombre en la carpeta de Seer.
+        try igual(try Grabaciones.mover(a, a: base.appendingPathComponent("Grabación 2026-12-14 10-30")).get().path, a.path)
+        try igual(try Grabaciones.mover(a, a: a).get().path, a.path)
+        try igual(archivos(a), ["eventos.json", "pantalla.mov"])
+    }
+
+    prueba("guardar: en otro disco copia entero y solo después borra el original") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let a = base.appendingPathComponent("A.seer")
+        try paquete(a, bytes: 5000)
+        let otra = base.appendingPathComponent("otro disco")
+        try FileManager.default.createDirectory(at: otra, withIntermediateDirectories: true)
+        // Otro disco: renombrar el paquete da EXDEV; el temporal ya está en el disco de destino y sí se renombra.
+        let renombrar: (URL, URL) -> Int32 = { o, d in o.path == a.path ? EXDEV : Grabaciones.renombrarSinPisar(o, d) }
+        let r = Grabaciones.mover(a, a: otra.appendingPathComponent("Clase"), renombrar: renombrar,
+                                  copiar: { try FileManager.default.copyItem(at: $0, to: $1) })
+        let clase = otra.appendingPathComponent("Clase.seer")
+        try igual(try r.get().path, clase.path)
+        try igual(archivos(clase), ["eventos.json", "pantalla.mov"])
+        try igual(Grabaciones.bytesDe(clase), 5010)
+        try esperar(!FileManager.default.fileExists(atPath: a.path), "el original debía borrarse al terminar la copia")
+        try igual(archivos(otra), ["Clase.seer"])
+    }
+
+    prueba("guardar: una copia que falla a medias no deja nada en el destino") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let a = base.appendingPathComponent("A.seer")
+        try paquete(a)
+        let otra = base.appendingPathComponent("otro disco")
+        try FileManager.default.createDirectory(at: otra, withIntermediateDirectories: true)
+        let renombrar: (URL, URL) -> Int32 = { o, d in o.path == a.path ? EXDEV : Grabaciones.renombrarSinPisar(o, d) }
+        // El disco se llena a mitad: un archivo copiado y después el error.
+        let aMedias: (URL, URL) throws -> Void = { _, d in
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: false)
+            escribir(d.appendingPathComponent("pantalla.mov"), 10)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        guard case .failure(.fallo) = Grabaciones.mover(a, a: otra.appendingPathComponent("Clase.seer"),
+                                                        renombrar: renombrar, copiar: aMedias) else {
+            throw Falla(description: "debía fallar")
+        }
+        try igual(archivos(a), ["eventos.json", "pantalla.mov"])
+        try igual(archivos(otra), [])                       // ni el paquete ni el temporal (tampoco oculto)
+        // Si el destino aparece mientras se copiaba, no se pisa: se borra la copia y el original queda.
+        let intruso: (URL, URL) throws -> Void = { o, d in
+            try FileManager.default.copyItem(at: o, to: d)
+            try FileManager.default.createDirectory(at: otra.appendingPathComponent("Clase.seer"), withIntermediateDirectories: false)
+        }
+        try igual(Grabaciones.mover(a, a: otra.appendingPathComponent("Clase.seer"), renombrar: renombrar, copiar: intruso),
+                  .failure(.yaExiste))
+        try igual(archivos(a), ["eventos.json", "pantalla.mov"])
+        try igual(archivos(otra), ["Clase.seer"])
+        try igual(archivos(otra.appendingPathComponent("Clase.seer")), [])
+    }
+
+    prueba("lista: incluye los proyectos guardados fuera") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let raiz = base.appendingPathComponent("Seer")
+        let r = raiz.appendingPathComponent("En la raíz.seer")
+        try paquete(r)
+        creadaEl(r, Date(timeIntervalSince1970: 1_700_000_000))
+        let f = base.appendingPathComponent("Clases/Afuera.seer")
+        try paquete(f)
+        creadaEl(f, Date(timeIntervalSince1970: 1_800_000_000))
+        let viejo = base.appendingPathComponent("Clases/Viejo.seer")
+        try paquete(viejo)
+        creadaEl(viejo, Date(timeIntervalSince1970: 1_600_000_000))
+        let borrado = base.appendingPathComponent("Clases/Borrado.seer")
+        let sinVideo = base.appendingPathComponent("Clases/Sin video.seer")
+        try FileManager.default.createDirectory(at: sinVideo, withIntermediateDirectories: true)
+        // El de la raíz también puede venir en `fuera` (se movió de vuelta) y con otra escritura de la ruta: una sola vez.
+        let rOtraVez = URL(fileURLWithPath: raiz.path + "/./En la raíz.seer")
+        let l = Grabaciones.listar(en: raiz, fuera: [f, borrado, sinVideo, rOtraVez, f, viejo])
+        try igual(l.map(\.nombre), ["Afuera", "En la raíz", "Viejo"])
+        try igual(l[0].carpeta.path, f.path)
+        try igual(Grabaciones.listar(en: raiz, fuera: [f, viejo], maximo: 2).map(\.nombre), ["Afuera", "En la raíz"])
+        // Uno de afuera que se está grabando no aparece, igual que en la raíz.
+        let bloqueo = try Grabaciones.bloquear(f)
+        try igual(Grabaciones.listar(en: raiz, fuera: [f]).map(\.nombre), ["En la raíz"])
+        bloqueo.soltar()
+    }
+
+    prueba("lista: un disco desconectado no esconde los demás proyectos de afuera") {
+        let base = temporal(); defer { try? FileManager.default.removeItem(at: base) }
+        let raiz = base.appendingPathComponent("Seer")
+        let f = base.appendingPathComponent("Clases/Afuera.seer")
+        try paquete(f)
+        let archivo = base.appendingPathComponent("proyectos-fuera.json")
+        let anotados = ProyectosFuera(archivo: archivo)
+        anotados.anotar(f, raices: [raiz])
+        // Un bookmark que no se resuelve (como el de un disco desconectado) junto al que sí.
+        var lista = try JSONDecoder().decode([Data].self, from: Data(contentsOf: archivo))
+        lista.append(Data("no es un bookmark".utf8))
+        try JSONEncoder().encode(lista).write(to: archivo)
+        let fuera = ProyectosFuera(archivo: archivo)
+        try esperar(fuera.paquetes() == nil, "la Papelera de fondos sigue sin mandar nada")
+        try igual(fuera.alcanzables().map { $0.resolvingSymlinksInPath().path }, [f.resolvingSymlinksInPath().path])
+        try igual(Grabaciones.listar(en: raiz, fuera: fuera.alcanzables()).map(\.nombre), ["Afuera"])
+        // Sin archivo de anotaciones o con uno ilegible: ninguno, sin fallar.
+        try igual(ProyectosFuera(archivo: base.appendingPathComponent("no-existe.json")).alcanzables(), [])
+        try Data("{roto".utf8).write(to: archivo)
+        try igual(ProyectosFuera(archivo: archivo).alcanzables(), [])
     }
 }

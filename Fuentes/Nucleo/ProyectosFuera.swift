@@ -60,4 +60,11 @@ final class ProyectosFuera: @unchecked Sendable {
         if quedan.count != lista.count { escribir(quedan) }
         return urls
     }
+
+    /// Los paquetes anotados que se pueden ubicar ahora, para la lista de Grabaciones: a diferencia de `paquetes()`, un
+    /// disco desconectado solo esconde los suyos y no los demás. Sin anotaciones legibles, ninguno. No escribe nada.
+    func alcanzables() -> [URL] {
+        candado.lock(); defer { candado.unlock() }
+        return (leer() ?? []).compactMap(Self.resolver)
+    }
 }

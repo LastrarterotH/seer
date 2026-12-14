@@ -283,11 +283,13 @@ final class ModeloApp {
     }
 
     /// Relee la lista completa de grabaciones en una cola serial (el resultado más nuevo siempre llega último).
-    /// Las miniaturas no se generan aquí: cada fila visible pide la suya.
+    /// Las miniaturas no se generan aquí: cada fila visible pide la suya. También van los proyectos guardados fuera de
+    /// la carpeta de Seer que se pueden ubicar ahora (decisión 5): un disco desconectado solo esconde los suyos.
     func refrescarGrabaciones() {
         let raiz = Grabaciones.raiz
         colaLista.async { [weak self] in
-            let lista = Grabaciones.listar(en: raiz, maximo: Grabaciones.maximoListadas)
+            let fuera = ProyectosFuera.compartidos.alcanzables()
+            let lista = Grabaciones.listar(en: raiz, fuera: fuera, maximo: Grabaciones.maximoListadas)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.grabaciones = lista } }
         }
     }
