@@ -557,7 +557,7 @@ private struct BarraTituloEditor: View {
         enfocado = true
     }
 
-    /// Enter: renombra el paquete en disco. Con un nombre que no vale, avisa y deja el campo abierto.
+    /// Enter: renombra el paquete en disco. Si falla (nombre que no vale u otro error), avisa y deja el campo abierto con lo escrito.
     private func confirmar() {
         guard let m = modelo else { editando = false; return }
         do {
@@ -568,7 +568,7 @@ private struct BarraTituloEditor: View {
             m.avisar(.nombreNoValido(e))
         } catch {
             NSLog("\(Marca.nombre): no pude renombrar \(m.ubicacion.url.path): \(detalleTecnico(error))")
-            editando = false
+            m.avisar(.noSeCambioNombre)
         }
     }
 

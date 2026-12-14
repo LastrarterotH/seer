@@ -59,6 +59,17 @@ func pruebasUbicacion() {
         catch let e as ErrorNombre { try igual(e, .caracterNoValido) }
         try igual(u.nombre, "Clase 1")
     }
+    prueba("renombrar solo cambia mayúsculas: queda exactamente así y sin copias") {
+        let c = try carpetaNueva("ubic9")
+        let p = try crearPaquete(c, "clase.seer")
+        let u = UbicacionPaquete(p)
+        let nueva = try u.renombrar(a: "Clase")
+        let nombres = try fm.contentsOfDirectory(atPath: c.path)
+        try igual(nombres, ["Clase.seer"])
+        try igual(nueva.lastPathComponent, "Clase.seer")
+        try igual(u.nombre, "Clase")
+        try igual(u.url.lastPathComponent, "Clase.seer")
+    }
     prueba("validarNombreDeProyecto") {
         let c = try carpetaNueva("ubic5")
         let p = try crearPaquete(c, "P.seer")

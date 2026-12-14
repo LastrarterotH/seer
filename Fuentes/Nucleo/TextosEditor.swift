@@ -138,7 +138,7 @@ enum AvisoEditor: Equatable {
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
     case cursorOculto(Bool)
-    case nombreNoValido(ErrorNombre), renombrarExportando
+    case nombreNoValido(ErrorNombre), renombrarExportando, noSeCambioNombre
     case estiloAplicado(String), estiloGuardado(String), estiloParaNuevas(String), estiloBorrado(String), estiloActualizado(String), estilosNoGuardados
 }
 
@@ -228,6 +228,7 @@ func texto(_ e: ErrorNombre) -> String {
 func texto(_ a: AvisoEditor) -> String {
     switch a {
     case .nombreNoValido(let e): return texto(e)
+    case .noSeCambioNombre: return "No se pudo cambiar el nombre."
     case .renombrarExportando: return "Espera a que termine la exportación para cambiar el nombre."
     case .dividido(let t): return "Contenido dividido en \(formatoTiempo(t))"
     case .yaDividido: return "Ya hay una división en el cabezal"

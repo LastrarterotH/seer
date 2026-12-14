@@ -167,6 +167,7 @@ func pruebasTextos() {
         try igual(texto(ErrorNombre.yaExiste), "Ya hay un proyecto con ese nombre en esta carpeta.")
         try igual(texto(AvisoEditor.nombreNoValido(.vacio)), "El nombre no puede quedar vacío.")
         try igual(texto(AvisoEditor.renombrarExportando), "Espera a que termine la exportación para cambiar el nombre.")
+        try igual(texto(AvisoEditor.noSeCambioNombre), "No se pudo cambiar el nombre.")
     }
 
     prueba("avisos: cursor oculto") {
@@ -345,7 +346,7 @@ func pruebasTextos() {
                    contenido(Notificacion.rescatada(duracion: 14)).cuerpo, contenido(Notificacion.rescatada(duracion: nil)).cuerpo,
                    TextoPrimerUso.bienvenida, TextoPrimerUso.pie, TextoPrimerUso.entendido,
                    texto(ErrorNombre.vacio), texto(ErrorNombre.caracterNoValido), texto(ErrorNombre.empiezaConPunto), texto(ErrorNombre.yaExiste),
-                   texto(AvisoEditor.nombreNoValido(.yaExiste)), texto(AvisoEditor.renombrarExportando)]
+                   texto(AvisoEditor.nombreNoValido(.yaExiste)), texto(AvisoEditor.renombrarExportando), texto(AvisoEditor.noSeCambioNombre)]
         textos += TextoPrimerUso.pasos.flatMap { [$0.titulo, $0.detalle] }
         for t in textos {
             for malo in ["—", "«", "»", ".mov", "/Users"] { try esperar(!t.contains(malo), "\"\(t)\" contiene \(malo)") }
