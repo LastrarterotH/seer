@@ -60,6 +60,8 @@ struct Segmentos: View {
     var holgado = false
     /// `.seg.llena` del panel de estilos: ocupa todo el ancho y reparte los botones por igual.
     var lleno = false
+    /// 4 pt a cada lado: la fila de velocidades del pedazo ya lleva ocho botones (×0,5 y ×0,75 incluidos) y en el editor chico tiene que caber.
+    var estrecho = false
 
     var body: some View {
         (lleno ? AnyLayout(RepartoLleno()) : AnyLayout(HStackLayout(spacing: 0))) {
@@ -68,7 +70,7 @@ struct Segmentos: View {
                     Text(o.titulo)
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(o.encendida ? PaletaEditor.ventana.color : PaletaEditor.gris.color)
-                        .padding(.horizontal, compacto || lleno ? 6 : holgado ? 11 : 8)
+                        .padding(.horizontal, estrecho ? 4 : compacto || lleno ? 6 : holgado ? 11 : 8)
                         .frame(maxWidth: lleno ? .infinity : nil)
                         .frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: 6).fill(o.encendida ? PaletaEditor.texto.color : .clear))
@@ -379,7 +381,7 @@ struct FilaAjustesEditor: View {
 
     private func filaPedazo(_ f: FilaPedazo, _ i: Int, ayuda: Bool, etiquetas: Bool) -> some View {
         let duracion = modelo.eventos.duracion
-        return HStack(spacing: 12) {
+        return HStack(spacing: etiquetas ? 12 : 8) {
             CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].inicio,
                               activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, vuelta: .pedazo(i), dibujada: dibujada) { t, r in
                 modelo.fijarInicio(pedazo: i, t, enRafaga: r)
@@ -392,7 +394,7 @@ struct FilaAjustesEditor: View {
                 if etiquetas { Text("Velocidad").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
                 Segmentos(opciones: velocidadesRapidas.map { v in
                     .init(titulo: formatoVelocidad(v), encendida: abs(f.velocidad - v) < 1e-9) { modelo.cambiarVelocidad(pedazo: i, v) }
-                }, compacto: !etiquetas)
+                }, compacto: !etiquetas, estrecho: !etiquetas)
                 CampoVelocidad(modelo: modelo, valor: f.velocidad, dibujada: dibujada) { v, r in
                     modelo.cambiarDeCampo(enRafaga: r) { $0.cambiarVelocidad(i, v) }
                 }

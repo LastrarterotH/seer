@@ -95,9 +95,10 @@ func pruebasEdicion() {
         for q in [p, q, r, u] { try sinPedazosCortos(q) }
     }
     prueba("edición: velocidad de un rango") {
+        // Un pedazo cortado sigue cortado: la línea de tiempo muestra el video final y un corte oculto no debe reaparecer.
         var p = proyectoCon([ped(0, 2), ped(2, 5, cortado: true), ped(5, 10)])
         p.velocidadRango(desde: 2, hasta: 5, 4, fps: fps)
-        try esperarContenido(p, [ped(0, 2), ped(2, 5, 4), ped(5, 10)])
+        try esperarContenido(p, [ped(0, 2), ped(2, 5, 4, cortado: true), ped(5, 10)])
         var q = unico()
         q.velocidadRango(desde: 2, hasta: 5, 4, fps: fps)
         try esperarContenido(q, [ped(0, 2), ped(2, 5, 4), ped(5, 10)])
@@ -229,8 +230,30 @@ func pruebasEdicion() {
         try esperar(!cola.puedeDeshacer)
         try igual(cola.adelante.count, 1000)
     }
+    prueba("edición: velocidad de un rango divide en los bordes y cambia lo de adentro") {
+        var p = proyectoCon([ped(0, 30)])
+        p.velocidadRango(desde: 10, hasta: 20, 0.5, fps: 60)
+        try esperarContenido(p, [ped(0, 10), ped(10, 20, 0.5), ped(20, 30)])
+        try igual(MapaTiempo(contenido: p.contenido, duracion: 30).duracionFinal, 40)
+    }
+    prueba("edición: velocidad de un rango que cruza un corte no lo recupera") {
+        var p = proyectoCon([ped(0, 10), ped(10, 12, cortado: true), ped(12, 30)])
+        p.velocidadRango(desde: 5, hasta: 20, 0.5, fps: 60)
+        try esperarContenido(p, [ped(0, 5), ped(5, 10, 0.5), ped(10, 12, 0.5, cortado: true), ped(12, 20, 0.5), ped(20, 30)])
+    }
+    prueba("edición: velocidad de un rango muy corto no hace nada") {
+        // El mínimo real de `sobreRango` es medio cuadro; entre medio y seis cuadros los bordes se ajustan sin partir pedazos cortos.
+        var p = proyectoCon([ped(0, 30)])
+        let antes = p
+        p.velocidadRango(desde: 10, hasta: 10 + 0.4 / 60, 0.5, fps: 60)
+        try esperar(p == antes, "medio cuadro o menos no cambia nada")
+        p.velocidadRango(desde: 10, hasta: 10.05, 0.5, fps: 60)
+        try sinPedazosCortos(p)
+        try esperar(p.contenido.allSatisfy { $0.velocidad == 1 || $0.fin - $0.inicio >= 6.0 / 60 - 1e-9 }, "ningún pedazo lento bajo seis cuadros")
+    }
     prueba("edición: velocidades rápidas") {
-        try igual(velocidadesRapidas, [1, 1.5, 2, 4, 8, 16])
+        try igual(velocidadesRapidas, [0.5, 0.75, 1, 1.5, 2, 4, 8, 16])
+        try igual(velocidadesRapidas.map(formatoVelocidad), ["×0,5", "×0,75", "×1", "×1,5", "×2", "×4", "×8", "×16"])
         for v in velocidadesRapidas { try esperar(v >= Pedazo.velocidadMinima && v <= Pedazo.velocidadMaxima) }
     }
     prueba("edición: el resultado de cada operación ya está normalizado") {

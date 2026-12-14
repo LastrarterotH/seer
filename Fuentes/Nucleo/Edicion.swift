@@ -68,11 +68,12 @@ extension Proyecto {
         sobreRango(desde: a, hasta: b, fps: fps) { $0.cortado = true }
     }
 
-    /// Cambia la velocidad del rango y lo recupera si estaba cortado.
+    /// Cambia la velocidad del rango. Lo cortado sigue cortado: la línea de tiempo muestra el video final (el corte es una
+    /// costura) y un corte oculto no debe reaparecer porque el rango marcado lo cruce.
     mutating func velocidadRango(desde a: Double, hasta b: Double, _ v: Double, fps: Int) {
         guard v.isFinite else { return }
         let v = min(max(v, Pedazo.velocidadMinima), Pedazo.velocidadMaxima)
-        sobreRango(desde: a, hasta: b, fps: fps) { $0.velocidad = v; $0.cortado = false }
+        sobreRango(desde: a, hasta: b, fps: fps) { $0.velocidad = v }
     }
 
     /// Mueve el borde entre i e i+1; cada vecino conserva `minimo`.
@@ -170,7 +171,7 @@ extension Proyecto {
 }
 
 /// Las velocidades de un toque: el menú del pedazo (T10) y los botones de la fila (T11) usan esta lista y no otra.
-let velocidadesRapidas: [Double] = [1, 1.5, 2, 4, 8, 16]
+let velocidadesRapidas: [Double] = [0.5, 0.75, 1, 1.5, 2, 4, 8, 16]
 
 struct PilaDeshacer {
     private(set) var atras: [Proyecto] = [], adelante: [Proyecto] = []
