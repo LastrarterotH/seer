@@ -10,6 +10,11 @@ private func temporal() -> URL {
 
 private func escribir(_ url: URL, _ n: Int) { try? Data(count: n).write(to: url) }
 
+/// La fecha de un proyecto sale de su fecha de creación: las pruebas de orden la fijan.
+private func creadaEl(_ url: URL, _ fecha: Date) {
+    try? FileManager.default.setAttributes([.creationDate: fecha], ofItemAtPath: url.path)
+}
+
 private func eventosPrueba(duracion: Double = 5) -> Eventos {
     Eventos(anchoPixeles: 200, altoPixeles: 100, escala: 2, duracion: duracion, pantallaInicio: 1000,
             camaraInicio: 1000.1, appsInicio: 1000.2, microfonoInicio: 1000.3, fuente: "pantalla",
@@ -21,17 +26,71 @@ func pruebasGrabaciones() {
     // 2026-12-06 22:15:03 en UTC-3
     let fecha = Date(timeIntervalSince1970: 1_796_606_103)
 
-    prueba("nombreCarpeta usa la hora de la zona dada") {
-        try igual(Grabaciones.nombreCarpeta(fecha, zona: zonaPrueba), "2026-12-06 22-15-03")
+    prueba("nombreProyecto usa la hora y el minuto de la zona dada") {
+        try igual(Grabaciones.nombreProyecto(fecha, zona: zonaPrueba), "Grabación 2026-12-06 22-15")
     }
 
-    prueba("nueva dos veces en el mismo segundo agrega (2)") {
+    prueba("nueva crea un .seer y agrega 2 y 3 si el nombre existe") {
         let raiz = temporal(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let n = Grabaciones.nombreProyecto(fecha)
         let a = try Grabaciones.nueva(en: raiz, fecha: fecha)
         let b = try Grabaciones.nueva(en: raiz, fecha: fecha)
-        try esperar(!a.lastPathComponent.hasSuffix("(2)"))
-        try esperar(b.lastPathComponent == a.lastPathComponent + " (2)", b.lastPathComponent)
-        try esperar(FileManager.default.fileExists(atPath: b.path))
+        let c = try Grabaciones.nueva(en: raiz, fecha: fecha)
+        try igual([a, b, c].map(\.lastPathComponent), ["\(n).seer", "\(n) 2.seer", "\(n) 3.seer"])
+        try esperar([a, b, c].allSatisfy(Grabaciones.esProyecto))
+    }
+
+    prueba("listar solo ve los .seer y saca nombre y fecha del paquete") {
+        let raiz = temporal(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let p = try Grabaciones.nueva(en: raiz, fecha: fecha)
+        escribir(p.appendingPathComponent("pantalla.mov"), 1000)
+        let vieja = raiz.appendingPathComponent("2026-12-06 22-15-03")          // carpeta de la 1.0
+        try FileManager.default.createDirectory(at: vieja, withIntermediateDirectories: true)
+        escribir(vieja.appendingPathComponent("pantalla.mov"), 1000)
+        escribir(raiz.appendingPathComponent("suelto.seer"), 10)                 // archivo, no paquete
+        let clase = raiz.appendingPathComponent("Clase 1.seer")
+        try FileManager.default.moveItem(at: p, to: clase)
+        let creada = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.creationDate: creada], ofItemAtPath: clase.path)
+        let l = Grabaciones.listar(en: raiz)
+        try igual(l.count, 1)
+        try igual(l[0].nombre, "Clase 1")
+        try cerca(l[0].fecha.timeIntervalSince1970, creada.timeIntervalSince1970, 1)
+    }
+
+    prueba("pendientesDeRecuperar ignora las carpetas de la 1.0") {
+        let raiz = temporal(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let proyecto = try Grabaciones.nueva(en: raiz, fecha: fecha)
+        let vieja = raiz.appendingPathComponent("2026-12-06 22-15-03")
+        try FileManager.default.createDirectory(at: vieja, withIntermediateDirectories: true)
+        for d in [proyecto, vieja] {
+            escribir(d.appendingPathComponent("pantalla.mov"), 10)
+            escribir(d.appendingPathComponent("eventos.diario"), 10)
+        }
+        try igual(Grabaciones.pendientesDeRecuperar(en: raiz).map(\.lastPathComponent), [proyecto.lastPathComponent])
+    }
+
+    prueba("esProyecto pide directorio con extensión seer, sin distinguir mayúsculas") {
+        let raiz = temporal(); defer { try? FileManager.default.removeItem(at: raiz) }
+        let fm = FileManager.default
+        let a = raiz.appendingPathComponent("A.seer"), b = raiz.appendingPathComponent("B.SEER")
+        let c = raiz.appendingPathComponent("C"), d = raiz.appendingPathComponent("D.seer")
+        for u in [a, b, c] { try fm.createDirectory(at: u, withIntermediateDirectories: true) }
+        escribir(d, 10)
+        try igual([a, b, c, d].map(Grabaciones.esProyecto), [true, true, false, false])
+    }
+
+    prueba("conExtension agrega .seer solo si falta") {
+        try igual(Grabaciones.conExtension(URL(fileURLWithPath: "/a/Clase")).path, "/a/Clase.seer")
+        try igual(Grabaciones.conExtension(URL(fileURLWithPath: "/a/Clase.seer")).path, "/a/Clase.seer")
+        try igual(Grabaciones.conExtension(URL(fileURLWithPath: "/a/Clase.SEER")).path, "/a/Clase.SEER")
+    }
+
+    prueba("primerNombreLibre: base, base 2, base 3") {
+        let d = URL(fileURLWithPath: "/d")
+        let ocupados: Set<String> = ["/d/Clase 1.mp4", "/d/Clase 1 2.mp4"]
+        try igual(primerNombreLibre("Clase 1", ext: "mp4", en: d, ocupado: { ocupados.contains($0.path) }).lastPathComponent, "Clase 1 3.mp4")
+        try igual(primerNombreLibre("Otra", ext: "mp4", en: d, ocupado: { ocupados.contains($0.path) }).lastPathComponent, "Otra.mp4")
     }
 
     prueba("listar da las más nuevas primero, omite sin video y suma bytes") {
@@ -39,6 +98,7 @@ func pruebasGrabaciones() {
         let vieja = try Grabaciones.nueva(en: raiz, fecha: fecha)
         let nueva = try Grabaciones.nueva(en: raiz, fecha: fecha.addingTimeInterval(3600))
         let sinVideo = try Grabaciones.nueva(en: raiz, fecha: fecha.addingTimeInterval(7200))
+        creadaEl(vieja, fecha); creadaEl(nueva, fecha.addingTimeInterval(3600)); creadaEl(sinVideo, fecha.addingTimeInterval(7200))
         escribir(vieja.appendingPathComponent("pantalla.mov"), 1000)
         escribir(nueva.appendingPathComponent("pantalla.mov"), 2000)
         escribir(nueva.appendingPathComponent("camara.mov"), 500)
@@ -61,6 +121,7 @@ func pruebasGrabaciones() {
         let vieja = try Grabaciones.nueva(en: raiz, fecha: fecha)
         let media = try Grabaciones.nueva(en: raiz, fecha: fecha.addingTimeInterval(3600))
         let nueva = try Grabaciones.nueva(en: raiz, fecha: fecha.addingTimeInterval(7200))
+        creadaEl(vieja, fecha); creadaEl(media, fecha.addingTimeInterval(3600)); creadaEl(nueva, fecha.addingTimeInterval(7200))
         for c in [vieja, media, nueva] { escribir(c.appendingPathComponent("pantalla.mov"), 10) }
         try eventosPrueba(duracion: 3).guardar(vieja.appendingPathComponent("eventos.json"))
         try eventosPrueba(duracion: 4).guardar(media.appendingPathComponent("eventos.json"))

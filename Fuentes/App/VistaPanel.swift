@@ -957,7 +957,7 @@ struct FilaGrabacionVista: View {
                 miniatura
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 7) {
-                        Text(fila.fecha).font(Diseno.letra(13, .semibold)).lineaCSS(13)
+                        Text(fila.titulo).font(Diseno.letra(13, .semibold)).lineaCSS(13)
                         if fila.rescatada { etiquetaRescatada }
                     }
                     Text(fila.detalle).font(Diseno.letra(11.5)).lineaCSS(11.5).foregroundStyle(Diseno.gris)

@@ -239,7 +239,7 @@ enum Principal {
     static func usoYSalir(codigo: Int32 = 64) -> Never {
         print("""
         Uso: \(Marca.nombre) <opción>
-          --grabar <carpeta> [--segundos N | --hasta-parar] [--sin-camara] [--audio ninguno|sistema|<bundle,bundle>]
+          --grabar <proyecto.seer> [--segundos N | --hasta-parar] [--sin-camara] [--audio ninguno|sistema|<bundle,bundle>]
                              [--microfono ninguno|predeterminado|<id>] [--zona x,y,ancho,alto] [--fps 30|60]
                              [--cambiar-microfono-a <id> --a-los <segundos>]
                                          graba pantalla (sin cursor), mouse y cámara (N por defecto 10);
@@ -252,7 +252,7 @@ enum Principal {
           --recuperar <carpeta>          reconstruye eventos.json y proyecto.json desde eventos.diario
           --dispositivos                 lista cámaras, micrófonos y apps abiertas con su id
           --preparar <carpeta>           escribe proyecto.json inicial de una grabación
-          --exportar <carpeta> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
+          --exportar <proyecto.seer> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
                                          exporta una grabación a video
           --cuadro <carpeta> <segundo> <png>
                                          guarda un cuadro compuesto como imagen
@@ -311,6 +311,7 @@ enum Principal {
         }
         guard posicionales.count == 1 else { usoYSalir() }
         let carpeta = URL(fileURLWithPath: posicionales[0])
+        guard Grabaciones.esProyecto(carpeta) else { fallar("No encuentro el proyecto: \(posicionales[0])") }
         do {
             let exportador = try Exportador(carpeta: carpeta)
             var ajustes = exportador.proyecto.salida
@@ -457,7 +458,7 @@ enum Principal {
             }
             i += 1
         }
-        guard posicionales.count == 1 else { usoInvalido("--grabar necesita exactamente una carpeta.") }
+        guard posicionales.count == 1 else { usoInvalido("--grabar necesita exactamente un proyecto.") }
         guard (cambiarMicrofonoA == nil) == (cambiarALos == nil) else {
             usoInvalido("--cambiar-microfono-a y --a-los van juntos.")
         }
@@ -471,7 +472,7 @@ enum Principal {
             else { fallar("La zona no está en ninguna pantalla.") }
             fuente = .zona(z, pantalla: CGDirectDisplayID(id.uint32Value))
         }
-        let carpeta = URL(fileURLWithPath: (posicionales[0] as NSString).expandingTildeInPath)
+        let carpeta = Grabaciones.conExtension(URL(fileURLWithPath: (posicionales[0] as NSString).expandingTildeInPath))
         do { try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true) }
         catch { fallar("No pude crear \(carpeta.path): \(error)") }
         if FileManager.default.fileExists(atPath: carpeta.appendingPathComponent("pantalla.mov").path) {

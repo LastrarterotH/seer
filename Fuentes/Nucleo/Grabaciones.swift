@@ -7,6 +7,19 @@ struct Grabacion: Equatable {
     var carpeta: URL; var fecha: Date; var duracion: Double?; var bytes: Int64
     var tipo: TipoFuente? = nil        // de `fuente` en eventos.json; nil en las de versión 1
     var rescatada = false              // la carpeta tiene `.rescatada`
+    /// El nombre del paquete sin la extensión (lo que ve el usuario como título).
+    var nombre: String { carpeta.deletingPathExtension().lastPathComponent }
+}
+
+/// `base.ext`, y si está ocupado `base 2.ext`, `base 3.ext`… el primero que no lo esté.
+func primerNombreLibre(_ base: String, ext: String, en carpeta: URL, ocupado: (URL) -> Bool) -> URL {
+    var n = 1
+    while true {
+        let nombre = n == 1 ? base : "\(base) \(n)"
+        let url = carpeta.appendingPathComponent("\(nombre).\(ext)")
+        if !ocupado(url) { return url }
+        n += 1
+    }
 }
 
 /// "pantalla", "zona", "ventana: <app> - <título>" a su tipo; nil si no se reconoce.
@@ -48,7 +61,7 @@ final class BloqueoGrabacion {
 
 enum MigracionCarpeta: Equatable { case nada, movida, ambas, fallo(String) }
 
-/// Carpetas de grabaciones: una por grabación, con pantalla.mov, eventos y proyecto.
+/// Paquetes `.seer` de grabaciones: uno por grabación, con pantalla.mov, eventos y proyecto.
 enum Grabaciones {
     /// Carpeta de siempre: Películas/Seer.
     static var porDefecto: URL {
@@ -68,33 +81,40 @@ enum Grabaciones {
         do { try fm.moveItem(at: vieja, to: nueva); return .movida } catch { return .fallo(String(describing: error)) }
     }
 
+    /// Extensión de los paquetes de proyecto.
+    static let extensionProyecto = "seer"
+
     private static func formato(_ zona: TimeZone) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = zona
-        f.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        f.dateFormat = "'Grabación' yyyy-MM-dd HH-mm"
         return f
     }
 
-    static func nombreCarpeta(_ fecha: Date, zona: TimeZone = .current) -> String {
+    static func nombreProyecto(_ fecha: Date, zona: TimeZone = .current) -> String {
         formato(zona).string(from: fecha)
     }
 
-    /// Crea la carpeta de una grabación nueva; si el nombre ya existe agrega " (2)", " (3)"…
+    /// true si `url` es un directorio con extensión `seer` (sin distinguir mayúsculas).
+    static func esProyecto(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == extensionProyecto
+            && (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
+    /// `url` con `.seer` al final si no lo tiene.
+    static func conExtension(_ url: URL) -> URL {
+        url.pathExtension.lowercased() == extensionProyecto ? url : url.appendingPathExtension(extensionProyecto)
+    }
+
+    /// Crea el paquete `.seer` de una grabación nueva; si el nombre ya existe agrega " 2", " 3"…
     static func nueva(en raiz: URL, fecha: Date) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: raiz, withIntermediateDirectories: true)
-        let base = nombreCarpeta(fecha)
-        var n = 1
-        while true {
-            let nombre = n == 1 ? base : "\(base) (\(n))"
-            let url = raiz.appendingPathComponent(nombre, isDirectory: true)
-            if !fm.fileExists(atPath: url.path) {
-                try fm.createDirectory(at: url, withIntermediateDirectories: false)
-                return url
-            }
-            n += 1
-        }
+        let url = primerNombreLibre(nombreProyecto(fecha), ext: extensionProyecto, en: raiz,
+                                    ocupado: { fm.fileExists(atPath: $0.path) })
+        try fm.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
     }
 
     static func bloquear(_ carpeta: URL) throws -> BloqueoGrabacion {
@@ -123,7 +143,7 @@ enum Grabaciones {
         let claves: [URLResourceKey] = [.isDirectoryKey, .creationDateKey]
         let urls = (try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: claves,
                                                                 options: [.skipsHiddenFiles])) ?? []
-        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        return urls.filter(esProyecto)
     }
 
     private static func existe(_ carpeta: URL, _ nombre: String) -> Bool {
@@ -131,10 +151,7 @@ enum Grabaciones {
     }
 
     private static func fechaDe(_ carpeta: URL) -> Date {
-        var nombre = carpeta.lastPathComponent
-        if let r = nombre.range(of: #" \(\d+\)$"#, options: .regularExpression) { nombre.removeSubrange(r) }
-        if let f = formato(.current).date(from: nombre) { return f }
-        return (try? carpeta.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+        (try? carpeta.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
     }
 
     static func bytesDe(_ carpeta: URL) -> Int64 {

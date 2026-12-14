@@ -26,12 +26,12 @@ func nombreTipo(_ t: TipoFuente) -> String {
     }
 }
 
-struct FilaReciente: Equatable { var fecha: String; var detalle: String; var duracion: String?; var rescatada: Bool }
+struct FilaReciente: Equatable { var titulo: String; var detalle: String; var duracion: String?; var rescatada: Bool }
 
 /// Con `progreso` (la grabación se está exportando) el detalle dice el avance en lugar del peso.
 func filaReciente(_ g: Grabacion, ahora: Date, zona: TimeZone = .current, progreso: Double? = nil, pausada: Bool = false) -> FilaReciente {
     let detalle = subtituloGrabacion(tipo: g.tipo.map(nombreTipo) ?? "", peso: formatoBytes(g.bytes), progreso: progreso, pausada: pausada)
-    return FilaReciente(fecha: fechaCorta(g.fecha, ahora: ahora, zona: zona), detalle: detalle,
+    return FilaReciente(titulo: g.nombre, detalle: detalle,
                         duracion: g.duracion.map(formatoDuracion), rescatada: g.rescatada)
 }
 

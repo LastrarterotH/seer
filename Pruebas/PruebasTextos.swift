@@ -530,9 +530,9 @@ func pruebasTextos() {
     // MARK: Editor (tarea 7)
     prueba("textos del editor: título, grabados, video final y apertura fallida") {
         let t = tituloEditor(graba("e"), ahora: ahora, zona: zona)
-        try igual(t.nombre, "Hoy, 22:41"); try igual(t.detalle, "· Zona · 2:05")
+        try igual(t.nombre, "e"); try igual(t.detalle, "· Hoy, 22:41 · Zona · 2:05")
         let sinTipo = tituloEditor(graba("e", tipo: nil), ahora: ahora, zona: zona)
-        try igual(sinTipo.nombre, "Hoy, 22:41"); try igual(sinTipo.detalle, "· 2:05")
+        try igual(sinTipo.nombre, "e"); try igual(sinTipo.detalle, "· Hoy, 22:41 · 2:05")
         try igual(textoGrabados(125), "de 2:05,00 grabados")
         try igual(textoVideoFinal(104), "1:44,00")
         let nueva = textoAperturaFallida(ErrorModelos.versionNueva(3))

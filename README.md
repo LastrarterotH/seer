@@ -99,11 +99,11 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 Sin opciones, Seer abre la barra de menús. Con opciones, trabaja sin interfaz:
 
 ```
-Seer --grabar <carpeta> [--segundos N | --hasta-parar] [--sin-camara]
+Seer --grabar <proyecto.seer> [--segundos N | --hasta-parar] [--sin-camara]
      [--audio ninguno|sistema|<bundle,bundle>] [--microfono ninguno|predeterminado|<id>]
      [--zona x,y,ancho,alto] [--fps 30|60]
 Seer --parar                  # detiene la grabación en curso
-Seer --exportar <carpeta> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
+Seer --exportar <proyecto.seer> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
 Seer --cuadro <carpeta> <segundo> <png>   # guarda un cuadro compuesto
 Seer --dispositivos           # cámaras, micrófonos y apps abiertas con su id
 Seer --preparar <carpeta>     # escribe un proyecto.json inicial
@@ -111,12 +111,12 @@ Seer --recuperar <carpeta>    # reconstruye eventos y proyecto de una grabación
 ```
 
 El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
-Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --grabar …`, así macOS le da el permiso de pantalla a la app.
+`--grabar` agrega la extensión `.seer` si falta. Para `--grabar`, lánzalo con `open -n -W -a /Applications/Seer.app --args --grabar …`, así macOS le da el permiso de pantalla a la app.
 
 ## Desarrollo
 
 ```
-./probar.sh        # 853 pruebas del núcleo
+./probar.sh        # 858 pruebas del núcleo
 ./build.sh         # compila, firma e instala en /Applications
 ./build.sh --local # compila en .build/ sin instalar
 ```

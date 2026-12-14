@@ -277,10 +277,10 @@ func texto(_ a: AvisoEditor) -> String {
 
 // MARK: Ventana y transporte (tarea 7)
 
-/// La barra de título: ("Hoy, 22:41", "· Zona · 2:05"); sin tipo, "· 2:05".
+/// La barra de título: (nombre del proyecto, "· Hoy, 22:41 · Zona · 2:05"); sin tipo, "· Hoy, 22:41 · 2:05".
 func tituloEditor(_ g: Grabacion, ahora: Date, zona: TimeZone = .current) -> (nombre: String, detalle: String) {
-    let partes = [g.tipo.map(nombreTipo), g.duracion.map(formatoDuracion)].compactMap { $0 }
-    return (fechaCorta(g.fecha, ahora: ahora, zona: zona), partes.isEmpty ? "" : "· " + partes.joined(separator: " · "))
+    let partes = [fechaCorta(g.fecha, ahora: ahora, zona: zona), g.tipo.map(nombreTipo), g.duracion.map(formatoDuracion)].compactMap { $0 }
+    return (g.nombre, "· " + partes.joined(separator: " · "))
 }
 
 /// "de 2:05,00 grabados".

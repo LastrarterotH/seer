@@ -32,11 +32,11 @@ func pruebasPanel() {
     }
 
     prueba("filaReciente con y sin tipo") {
-        let carpeta = URL(fileURLWithPath: "/tmp/x")
+        let carpeta = URL(fileURLWithPath: "/tmp/Clase 1.seer")
         var g = Grabacion(carpeta: carpeta, fecha: fecha(2026, 12, 7, 22, 15), duracion: 83, bytes: 1_200_000_000)
         g.tipo = .zona
         try igual(filaReciente(g, ahora: ahora, zona: utc),
-                  FilaReciente(fecha: "Hoy, 22:15", detalle: "Zona, 1,2 GB", duracion: "1:23", rescatada: false))
+                  FilaReciente(titulo: "Clase 1", detalle: "Zona, 1,2 GB", duracion: "1:23", rescatada: false))
         g.tipo = nil
         try igual(filaReciente(g, ahora: ahora, zona: utc).detalle, "1,2 GB")
         g.duracion = nil; g.rescatada = true

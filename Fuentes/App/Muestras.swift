@@ -338,7 +338,7 @@ enum Muestras {
         let cal = Calendar.current
         let hoy = cal.startOfDay(for: Date())
         let fecha = cal.date(byAdding: DateComponents(day: dia, hour: h, minute: min), to: hoy) ?? hoy
-        return Grabacion(carpeta: URL(fileURLWithPath: "/muestra/\(nombre)"), fecha: fecha, duracion: duracion, bytes: bytes,
+        return Grabacion(carpeta: URL(fileURLWithPath: "/muestra/\(nombre).seer"), fecha: fecha, duracion: duracion, bytes: bytes,
                          tipo: tipo, rescatada: rescatada)
     }
 
