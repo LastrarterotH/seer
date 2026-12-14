@@ -214,8 +214,9 @@ final class Exportaciones {
         modelo.tarjetas.mostrar(.videoListo(destino: destino, duracion: duracion, bytes: bytes, faltas: faltas),
                                 carpeta: carpeta, panelAbierto: modelo.panelAbierto)
         modelo.refrescarGrabaciones()
-        // Con una grabación por empezar o en curso, el Finder no salta al frente: taparía lo que se graba.
-        if modelo.fase == .inactiva { NSWorkspace.shared.activateFileViewerSelecting([destino]) }
+        // Con una grabación por empezar o en curso, el Finder no salta al frente: taparía lo que se graba. Tampoco con
+        // un panel de guardar abierto: Seer no tiene ícono en el Dock y el panel quedaría escondido detrás del Finder.
+        if modelo.fase == .inactiva && NSApp.modalWindow == nil { NSWorkspace.shared.activateFileViewerSelecting([destino]) }
         if !modelo.panelAbierto && !modelo.grabando {
             Notificaciones.notificar(.videoListo(nombre: nombre, duracion: duracion), mostrar: destino)
         }
@@ -231,8 +232,8 @@ final class Exportaciones {
 
     // MARK: Papelera
 
-    /// Pide confirmación y manda la carpeta a la Papelera; es el único cuadro modal de la app. Quien llama cierra
-    /// el panel antes: está en nivel `.statusBar` y taparía el cuadro.
+    /// Pide confirmación y manda la carpeta a la Papelera. Quien llama cierra el panel antes: está en nivel
+    /// `.statusBar` y taparía el cuadro.
     func mandarALaPapelera(_ carpeta: URL) {
         guard modelo.motivoSinPapelera(carpeta) == nil, !Grabaciones.enUso(carpeta),
               // Un proyecto guardado fuera de la carpeta de Seer también está en la lista y se puede mandar a la Papelera.
