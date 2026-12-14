@@ -43,44 +43,70 @@ func pegar(_ t: Double, anclas: [Ancla], umbral: Double, fps: Int, activo: Bool 
     return Pegado(t: (t * Double(fps)).rounded() / Double(fps), ancla: nil)
 }
 
+/// La porción de la línea de tiempo que se ve. Con `mapa` el eje es el del video final (decisión 1 de Seer 1.2): lo cortado
+/// no ocupa lugar y un pedazo a ×2 mide la mitad. `t0`, `pps` y `visible` son de ese eje; `x(_:)` recibe tiempo de la
+/// grabación y `t(_:)` lo devuelve, así quien edita sigue hablando en segundos de la grabación. Sin mapa el eje es la
+/// grabación misma (la identidad): las pruebas y las cuentas viejas no cambian.
 struct VistaLinea: Equatable {
-    var t0: Double, pps: Double, ancho: Double          // segundo en el borde, puntos por segundo, ancho del área de barras
+    var t0: Double, pps: Double, ancho: Double          // segundo del eje en el borde, puntos por segundo, ancho del área de barras
+    var mapa: MapaTiempo? = nil
     static let margen = 14.0, factor = 1.6, puntosPorCuadroMaximo = 44.0, cuadroPorCuadroDesde = 5.0
 
     var visible: Double { max(ancho - 2 * VistaLinea.margen, 1) / max(pps, 1e-9) }
-    func x(_ t: Double) -> Double { VistaLinea.margen + (t - t0) * pps }
-    func t(_ x: Double) -> Double { t0 + (x - VistaLinea.margen) / pps }
-    func ppsAjuste(duracion: Double) -> Double { max(ancho - 2 * VistaLinea.margen, 1) / max(duracion, 1e-3) }
 
-    /// pps entre "todo a la vista" y 44 puntos por cuadro; t0 entre 0 y duracion − visible.
+    /// De la grabación al eje y vuelta. En una unión (lo cortado) manda el tramo siguiente, como en `MapaTiempo`.
+    func aFinal(_ t: Double) -> Double { mapa?.aFinal(t) ?? t }
+    func aGrabacion(_ tf: Double) -> Double { mapa?.aGrabacion(tf) ?? tf }
+    /// El largo del eje: el del video final con mapa; sin él, `duracion` (la de la grabación) tal cual.
+    func largo(_ duracion: Double) -> Double { mapa?.duracionFinal ?? duracion }
+
+    /// Puntos y eje sin pasar por el mapa: la regla marca el tiempo del video final y se ubica con estas.
+    func xFinal(_ tf: Double) -> Double { VistaLinea.margen + (tf - t0) * pps }
+    func tFinal(_ x: Double) -> Double { t0 + (x - VistaLinea.margen) / pps }
+
+    /// `t` en segundos de la grabación; lo que cae en un corte va a la unión.
+    func x(_ t: Double) -> Double { xFinal(aFinal(t)) }
+    /// Segundos de la grabación bajo `x`; con mapa nunca cae dentro de un corte y queda dentro de la grabación.
+    func t(_ x: Double) -> Double { aGrabacion(tFinal(x)) }
+
+    /// false si el bloque (segundos de la grabación) queda entero dentro de un corte: no se dibuja ni se toca.
+    func seVe(inicio: Double, fin: Double) -> Bool { mapa.map { bloqueVisible(inicio: inicio, fin: fin, mapa: $0) } ?? true }
+
+    func ppsAjuste(duracion: Double) -> Double { max(ancho - 2 * VistaLinea.margen, 1) / max(largo(duracion), 1e-3) }
+
+    /// pps entre "todo a la vista" y 44 puntos por cuadro; t0 entre 0 y largo − visible. Con mapa, el largo es el del video
+    /// final aunque `duracion` sea la de la grabación.
     mutating func limitar(duracion: Double, fps: Int) {
         let tope = VistaLinea.puntosPorCuadroMaximo * Double(max(fps, 1))
         let ajuste = ppsAjuste(duracion: duracion)
         pps = pps.isFinite ? max(min(pps, tope), ajuste) : ajuste
-        t0 = t0.isFinite ? min(max(t0, 0), max(duracion - visible, 0)) : 0
+        t0 = t0.isFinite ? min(max(t0, 0), max(largo(duracion) - visible, 0)) : 0
     }
 
-    /// El punto `ancla` no se mueve de la pantalla.
+    /// El punto `ancla` (segundos de la grabación) no se mueve de la pantalla.
     mutating func lupa(_ f: Double, ancla: Double, duracion: Double, fps: Int) {
         guard f.isFinite, f > 0, ancla.isFinite else { return }
-        let xa = x(ancla)
+        let a = aFinal(ancla)
+        let xa = xFinal(a)
         pps *= f
         limitar(duracion: duracion, fps: fps)      // fija el pps definitivo; el t0 se recalcula con él
-        t0 = ancla - (xa - VistaLinea.margen) / pps
+        t0 = a - (xa - VistaLinea.margen) / pps
         limitar(duracion: duracion, fps: fps)
     }
 
-    /// Si `t` no se ve, lo deja al 30 % de la vista.
+    /// Si `t` (segundos de la grabación) no se ve, lo deja al 30 % de la vista.
     mutating func mostrar(_ t: Double, duracion: Double, fps: Int) {
         guard t.isFinite else { return }
-        if t < t0 || t > t0 + visible { t0 = t - visible * 0.3 }
+        let tf = aFinal(t)
+        if tf < t0 || tf > t0 + visible { t0 = tf - visible * 0.3 }
         limitar(duracion: duracion, fps: fps)
     }
 
-    /// Durante la reproducción: si el cabezal pasa de `ancho − 30`, lo deja al 15 % de la vista.
+    /// Durante la reproducción: si el cabezal (segundos de la grabación) pasa de `ancho − 30`, lo deja al 15 % de la vista.
     mutating func seguir(_ t: Double, duracion: Double, fps: Int) {
         guard t.isFinite else { return }
-        if x(t) > ancho - 30 { t0 = t - visible * 0.15 }
+        let tf = aFinal(t)
+        if xFinal(tf) > ancho - 30 { t0 = tf - visible * 0.15 }
         limitar(duracion: duracion, fps: fps)
     }
 
@@ -93,10 +119,12 @@ struct VistaLinea: Equatable {
 
 struct MarcaRegla: Equatable { var t: Double; var mayor: Bool; var texto: String? }
 
-/// Con 5 o más puntos por cuadro, una marca por cuadro; si no, marcas por segundos. Solo entre 0 y la duración.
+/// Con 5 o más puntos por cuadro, una marca por cuadro; si no, marcas por segundos. Solo entre 0 y el largo del eje (el del
+/// video final si la vista tiene mapa). `t` es del eje: se ubica con `VistaLinea.xFinal`, no con `x`.
 func marcasRegla(_ v: VistaLinea, duracion: Double, fps: Int) -> [MarcaRegla] {
+    let duracion = v.largo(duracion)
     guard v.pps > 0, v.pps.isFinite, duracion > 0, fps > 0 else { return [] }
-    let tA = max(v.t(0), 0), tB = min(v.t(v.ancho), duracion)
+    let tA = max(v.tFinal(0), 0), tB = min(v.tFinal(v.ancho), duracion)
     guard tB >= tA else { return [] }
     var marcas: [MarcaRegla] = []
     let pxC = v.pps / Double(fps)

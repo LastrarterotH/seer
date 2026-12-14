@@ -91,12 +91,12 @@ final class BarraZoom: BarraLinea {
             }
             guard m.proyecto.zooms.indices.contains(i) else { return }
             let z = m.proyecto.zooms[i]
-            g.arrastre = ArrastreBloque(seleccion: .zoom(i), golpe: g.golpe, inicio: z.inicio, fin: z.fin, en: c.vista.t(Double(g.x0)), contexto: c)
+            g.arrastre = ArrastreBloque(seleccion: .zoom(i), golpe: g.golpe, inicio: z.inicio, fin: z.fin, en: Double(g.x0), contexto: c)
             gesto = g
         }
         guard let arrastre = g.arrastre else { return }
         let golpe = g.golpe
-        arrastre.mover(a: c.vista.t(Double(p.x)), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
+        arrastre.mover(x: Double(p.x), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
             switch golpe {
             case .borde(let i, let alInicio):
                 m.enGesto { $0.fijarBordeZoom(i, inicio: alInicio, a: alInicio ? inicio : fin, duracion: c.duracion, fps: c.fps) }
@@ -284,14 +284,15 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
     rellenar(ctx, PaletaEditor.carril, CGRect(origin: .zero, size: size))
     rellenar(ctx, PaletaEditor.linea, CGRect(x: 0, y: 0, width: size.width, height: 1))
     let y0 = margen, h = alto - 2 * margen
-    // Las líneas de los clics, detrás de los bloques.
-    for t in p.clics {
+    // Las líneas de los clics, detrás de los bloques. Un clic que cae en un corte no está en el video final: no se dibuja.
+    let clics = p.clics.filter { !(p.vista.mapa?.estaCortado($0) ?? false) }
+    for t in clics {
         let x = CGFloat(p.vista.x(t)).rounded()
         guard x >= -2, x <= size.width + 2 else { continue }
         rellenar(ctx, PaletaEditor.marca, CGRect(x: x, y: 4, width: 1, height: alto - 8))
     }
     let fuente = tipografia(12, .semibold)
-    for (i, z) in p.zooms.enumerated() {
+    for (i, z) in p.zooms.enumerated() where p.vista.seVe(inicio: z.inicio, fin: z.fin) {
         let xa = CGFloat(p.vista.x(z.inicio)), xb = CGFloat(p.vista.x(z.fin))
         guard xb > 0, xa < size.width, xb - xa >= 1 else { continue }
         let w = xb - xa
@@ -301,8 +302,10 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
         ctx.setStrokeColor(PaletaEditor.Zoom.l.cg)
         ctx.setLineWidth(1)
         ctx.drawPath(using: .fillStroke)
-        // La rampa de entrada y de salida: dos diagonales al 55 % si miden más de 5 pt.
-        let rampa = CGFloat(min(z.transicion, (z.fin - z.inicio) / 2) * p.vista.pps)
+        // La rampa de entrada y de salida: dos diagonales al 55 % si miden más de 5 pt. La transición dura lo mismo en el
+        // video final a cualquier velocidad (`Encuadre`), y el eje de la línea es ese: mide `transicion · pps` puntos, sin
+        // pasar de la mitad del bloque tal como se ve.
+        let rampa = min(CGFloat(z.transicion * p.vista.pps), w / 2)
         if rampa > 5 {
             ctx.saveGState()
             ctx.addPath(redondo(marco, 7))
@@ -337,7 +340,7 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
     }
     // Los triángulos de los clics, encima.
     ctx.setFillColor(PaletaEditor.gris.cg)
-    for t in p.clics {
+    for t in clics {
         let x = CGFloat(p.vista.x(t))
         guard x >= -4, x <= size.width + 4 else { continue }
         ctx.move(to: CGPoint(x: x - 3.5, y: 2)); ctx.addLine(to: CGPoint(x: x + 3.5, y: 2)); ctx.addLine(to: CGPoint(x: x, y: 6.5))

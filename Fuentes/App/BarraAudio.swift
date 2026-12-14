@@ -32,9 +32,16 @@ private struct PinturaAudio {
     var elegido: Int?
     var rango: (inicio: Double, fin: Double)?
     var cortes: [(inicio: Double, fin: Double)]
-    /// Las columnas de la onda: la primera en `x0`, cada una de `paso` pt, con su altura (0…1) ya con el volumen.
-    var x0: CGFloat
+    /// Las columnas de la onda, de `paso` pt, por tramo del video final (sin mapa, uno solo: la grabación entera).
     var paso: CGFloat
+    var ondas: [OndaTramo]
+}
+
+/// La onda de un tramo del video final: se dibuja entre `xa` y `xb`; la primera columna en `x0`, cada una con su altura
+/// (0…1) ya con el volumen.
+private struct OndaTramo {
+    var xa: CGFloat, xb: CGFloat
+    var x0: CGFloat
     var alturas: [Double]
 }
 
@@ -82,23 +89,24 @@ final class BarraAudio: BarraLinea {
         if case .tramo(let k, let i) = m.seleccion, k == carril { elegido = i }
         let rango = m.rango.flatMap { $0.barra == .audio(carril) ? ($0.inicio, $0.fin) : nil }
         let cortes = m.proyecto.contenido.filter(\.cortado).map { ($0.inicio, $0.fin) }
-        let (x0, paso, alturas) = columnas(c, tramos)
+        let (paso, ondas) = columnas(c, tramos)
         let pintura = PinturaAudio(carril: carril, tramos: tramos, vista: c.vista, duracion: c.duracion, elegido: elegido, rango: rango,
-                                   cortes: cortes, x0: x0, paso: paso, alturas: alturas)
+                                   cortes: cortes, paso: paso, ondas: ondas)
         capa.dibujar = { [alto, margenVertical] ctx, size in pintarAudio(ctx, size: size, alto: alto, margen: margenVertical, pintura) }
         capa.setNeedsDisplay()
     }
 
-    /// Las columnas de la onda sobre lo visible de la grabación. Los picos que faltan se piden una vez por archivo; al llegar,
-    /// la barra se vuelve a pintar.
-    private func columnas(_ c: ContextoLinea, _ tramos: [TramoAudio]) -> (CGFloat, CGFloat, [Double]) {
+    /// Las columnas de la onda sobre lo visible de la línea. Con mapa van por tramo del video final: dentro de un tramo el
+    /// tiempo de la grabación corre parejo (a su velocidad), entre uno y otro salta lo cortado. Los picos que faltan se
+    /// piden una vez por archivo; al llegar, la barra se vuelve a pintar.
+    private func columnas(_ c: ContextoLinea, _ tramos: [TramoAudio]) -> (CGFloat, [OndaTramo]) {
         let m = c.modelo
         let v = c.vista
         let paso = pasoColumnaOnda(pps: v.pps, fps: c.fps)
-        let xa = max(v.x(0), 0), xb = min(v.x(c.duracion), v.ancho)
-        guard xb > xa else { return (0, CGFloat(paso), []) }
-        let x0 = xa.rounded(.down)
-        let n = Int(((xb - x0) / paso).rounded(.up))
+        let partes = v.mapa.map { $0.tramos.map { (inicio: $0.inicio, fin: $0.fin, velocidad: $0.velocidad) } }
+            ?? [(inicio: 0, fin: c.duracion, velocidad: 1)]
+        let visibles = partes.filter { max(v.x($0.inicio), 0) < min(v.x($0.fin), v.ancho) }
+        guard !visibles.isEmpty else { return (CGFloat(paso), []) }
         for (archivo, _) in archivosDeCarril(carril, eventos: m.eventos) where ondas.picos(archivo) == nil && !pedidos.contains(archivo) {
             pedidos.insert(archivo)
             ondas.pedir(archivo) { [weak self] in
@@ -109,8 +117,17 @@ final class BarraAudio: BarraLinea {
         let audio = m.proyecto.audio
         let ganancias = carril == .voz && audio.emparejarVolumen ? audio.gananciasVoz : []
         let envolvente = Envolvente(tramos: tramos, ganancias: ganancias, mapa: .identidad(duracion: c.duracion))
-        let alturas = ondaConVolumen(fuentes, envolvente: envolvente, desde: v.t(x0), paso: paso / v.pps, columnas: n)
-        return (CGFloat(x0), CGFloat(paso), alturas)
+        let ondas = visibles.map { p -> OndaTramo in
+            let xa = max(v.x(p.inicio), 0), xb = min(v.x(p.fin), v.ancho)
+            let x0 = xa.rounded(.down)
+            let n = Int(((xb - x0) / paso).rounded(.up))
+            // La grabación bajo x0, contada desde el inicio del tramo a su velocidad (sin mapa, `v.t(x0)`): x0 puede quedar
+            // un poco antes del tramo y `v.t` la mandaría al tramo anterior.
+            let desde = p.inicio + (v.tFinal(x0) - v.aFinal(p.inicio)) * p.velocidad
+            let alturas = ondaConVolumen(fuentes, envolvente: envolvente, desde: desde, paso: paso / v.pps * p.velocidad, columnas: n)
+            return OndaTramo(xa: CGFloat(xa), xb: CGFloat(xb), x0: CGFloat(x0), alturas: alturas)
+        }
+        return (CGFloat(paso), ondas)
     }
 
     /// Llegaron unos picos: se vuelve a pintar, juntando los que lleguen en 50 ms.
@@ -185,7 +202,7 @@ final class BarraAudio: BarraLinea {
                 guard tramos.indices.contains(i) else { return }
                 g.modo = .arrastre
                 g.arrastre = ArrastreBloque(seleccion: .tramo(carril, i), golpe: g.golpe, inicio: tramos[i].inicio, fin: tramos[i].fin,
-                                            en: c.vista.t(Double(g.x0)), contexto: c)
+                                            en: Double(g.x0), contexto: c)
             case .bloque(let i):
                 guard tramos.indices.contains(i) else { return }
                 if abs(dy) > abs(dx) {
@@ -197,7 +214,7 @@ final class BarraAudio: BarraLinea {
                 } else {
                     g.modo = .arrastre
                     g.arrastre = ArrastreBloque(seleccion: .tramo(carril, i), golpe: g.golpe, inicio: tramos[i].inicio, fin: tramos[i].fin,
-                                                en: c.vista.t(Double(g.x0)), contexto: c)
+                                                en: Double(g.x0), contexto: c)
                 }
             case .nada:
                 g.modo = .rango
@@ -221,7 +238,7 @@ final class BarraAudio: BarraLinea {
     private func arrastrar(_ g: Gesto, _ p: CGPoint, _ e: NSEvent, _ c: ContextoLinea) {
         guard let arrastre = g.arrastre else { return }
         let m = c.modelo, carril = carril, golpe = g.golpe
-        arrastre.mover(a: c.vista.t(Double(p.x)), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
+        arrastre.mover(x: Double(p.x), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
             switch golpe {
             case .borde(let i, let alInicio):
                 m.enGesto { $0.fijarBordeTramo(carril, i, inicio: alInicio, a: alInicio ? inicio : fin, duracion: c.duracion, fps: c.fps) }
@@ -537,9 +554,14 @@ private func pintarAudio(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: 
     ctx.setFillColor(PaletaEditor.Audio.f.cg)
     ctx.fillPath()
     ctx.setFillColor(PaletaEditor.Audio.w.cg)
-    for (k, altura) in p.alturas.enumerated() {
-        let a = max(0.6, CGFloat(altura) * amplitud)
-        ctx.fill(CGRect(x: p.x0 + CGFloat(k) * p.paso, y: mid - a, width: p.paso - 1, height: a * 2))
+    for onda in p.ondas {
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: onda.xa, y: y0, width: onda.xb - onda.xa, height: h))    // la última columna no pisa el tramo vecino
+        for (k, altura) in onda.alturas.enumerated() {
+            let a = max(0.6, CGFloat(altura) * amplitud)
+            ctx.fill(CGRect(x: onda.x0 + CGFloat(k) * p.paso, y: mid - a, width: p.paso - 1, height: a * 2))
+        }
+        ctx.restoreGState()
     }
     // El velo de los cortes, como en Contenido.
     for c in p.cortes {
@@ -555,7 +577,9 @@ private func pintarAudio(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: 
         ctx.strokePath()
         ctx.restoreGState()
     }
-    for (i, t) in p.tramos.enumerated() { pintarTramo(ctx, t, elegido: p.elegido == i, p, y0: y0, h: h, mid: mid) }
+    for (i, t) in p.tramos.enumerated() where v.seVe(inicio: t.inicio, fin: t.fin) {   // uno entero en un corte no se ve
+        pintarTramo(ctx, t, elegido: p.elegido == i, p, y0: y0, h: h, mid: mid)
+    }
     if let r = p.rango { pintarRango(ctx, r, v, size: size) }
 }
 

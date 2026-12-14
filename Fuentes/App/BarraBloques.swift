@@ -38,6 +38,8 @@ func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)?
 /// entre dos bloques) rotula la punta solo con el tiempo, sin "Empieza" ni "Termina".
 @MainActor
 final class ArrastreBloque {
+    /// El agarre del cuerpo va en puntos (`inicioArrastrado`): con la línea en tiempo final un segundo de la grabación no mide
+    /// lo mismo en todas partes.
     private enum Modo { case cuerpo(agarre: Double), borde(inicio: Bool) }
 
     private let seleccion: Seleccion
@@ -46,14 +48,14 @@ final class ArrastreBloque {
     private let puntos: [Ancla]
     private let prefijos: Bool
 
-    /// `t` es el instante bajo el puntero al empezar: en el cuerpo, de ahí sale a qué distancia del inicio se agarró.
-    init(seleccion: Seleccion, golpe: GolpeBarra, inicio: Double, fin: Double, en t: Double, contexto c: ContextoLinea,
+    /// `x` es el puntero al empezar (puntos del área de barras): en el cuerpo, de ahí sale a cuántos puntos del inicio se agarró.
+    init(seleccion: Seleccion, golpe: GolpeBarra, inicio: Double, fin: Double, en x: Double, contexto c: ContextoLinea,
          prefijos: Bool = true) {
         self.seleccion = seleccion
         self.prefijos = prefijos
         inicio0 = inicio
         fin0 = fin
-        if case .borde(_, let alInicio) = golpe { modo = .borde(inicio: alInicio) } else { modo = .cuerpo(agarre: t - inicio) }
+        if case .borde(_, let alInicio) = golpe { modo = .borde(inicio: alInicio) } else { modo = .cuerpo(agarre: x - c.vista.x(inicio)) }
         let m = c.modelo
         var todas = anclas(proyecto: m.proyecto, clics: m.eventos.clics, cabezal: m.cabezal, excluir: seleccion)
         // El fin de un bloque de cámara que se mueve es el inicio del siguiente: tampoco es un ancla para él.
@@ -62,7 +64,8 @@ final class ArrastreBloque {
         m.empezarGesto()
     }
 
-    func mover(a t: Double, comando: Bool, _ c: ContextoLinea, aplicar: (_ inicio: Double, _ fin: Double) -> Void) {
+    /// `x` es el puntero ahora (puntos del área de barras).
+    func mover(x: Double, comando: Bool, _ c: ContextoLinea, aplicar: (_ inicio: Double, _ fin: Double) -> Void) {
         let m = c.modelo
         guard m.hayGesto else { return }                              // un deshacer o una tecla lo cerraron por fuera
         let activo = m.iman && !comando                                // ⌘ apaga el imán solo en este arrastre
@@ -74,11 +77,11 @@ final class ArrastreBloque {
         var alFin = false                                              // en el cuerpo: el que se pegó fue el final
         switch modo {
         case .borde(let alInicio):
-            let s = pegado(t)
+            let s = pegado(c.vista.t(x))
             pedido = s.t; ancla = s.ancla
             aplicar(alInicio ? s.t : inicio0, alInicio ? fin0 : s.t)
         case .cuerpo(let agarre):
-            let inicio = t - agarre
+            let inicio = inicioArrastrado(x: x, agarre: agarre, vista: c.vista)
             let a = pegado(inicio), b = pegado(inicio + largo)
             switch (a.ancla, b.ancla) {
             case (nil, nil), (_?, nil): pedido = a.t; ancla = a.ancla

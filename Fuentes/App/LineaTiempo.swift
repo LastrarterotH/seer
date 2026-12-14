@@ -8,7 +8,8 @@ import Observation
 // Cómo se mueve sin redibujar todo: cada cosa vive en su capa y cada capa depende de lo suyo. Durante la reproducción el
 // cabezal cambia unas 60 veces por segundo y solo cambia la posición de `capaCabezal` (una imagen dibujada una vez). La
 // regla, las cabeceras y las barras no se tocan salvo que cambie la vista (lupa, desplazamiento, ancho), y la regla ni
-// siquiera entonces si la vista quedó igual. Toda conversión entre puntos y tiempo usa `VistaLinea.x` y `VistaLinea.t`.
+// siquiera entonces si la vista quedó igual. Toda conversión entre puntos y tiempo usa `VistaLinea.x` y `VistaLinea.t`; la
+// regla, que marca el tiempo del video final, `VistaLinea.xFinal`.
 
 enum MedidasLinea {
     static let regla: CGFloat = 28
@@ -24,6 +25,16 @@ struct ContextoLinea {
     var modelo: ModeloEditor
     /// Para la guía del imán y la punta de un arrastre (`mostrarGuia`, `mostrarPunta`).
     weak var linea: LineaTiempo?
+}
+
+/// Una marca de una barra con ayuda propia (la de cada corte en Contenido): su centro y su ancho en x del área de barras, el
+/// texto del globo de ayuda y de VoiceOver, lo que hace al pulsarla con VoiceOver y sus acciones con nombre.
+struct MarcaConAyuda {
+    var x: CGFloat
+    var ancho: CGFloat
+    var texto: String
+    var elegir: @MainActor () -> Void
+    var acciones: [(nombre: String, hacer: @MainActor () -> Void)]
 }
 
 /// Una fila de la línea de tiempo. 3B suma las suyas.
@@ -47,11 +58,15 @@ struct ContextoLinea {
     /// La raya de color de la cabecera llega hasta el filete con la fila de arriba o la de abajo (los dos carriles de Audio la
     /// comparten en la maqueta).
     var rayaUnida: (arriba: Bool, abajo: Bool) { get }
+    /// Las marcas que se dibujan en la capa pero se explican solas: `LineaTiempo` les pone el globo de ayuda y un elemento
+    /// de accesibilidad.
+    func marcasConAyuda(_ c: ContextoLinea) -> [MarcaConAyuda]
 }
 
 extension BarraLinea {
     var cabecera: NSView? { nil }
     var rayaUnida: (arriba: Bool, abajo: Bool) { (false, false) }
+    func marcasConAyuda(_ c: ContextoLinea) -> [MarcaConAyuda] { [] }
 }
 
 // MARK: Capa dibujada
@@ -103,7 +118,7 @@ private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, 
     rellenar(ctx, PaletaEditor.ventana, CGRect(x: 0, y: 0, width: ancho, height: MedidasLinea.regla))
     let enCuadros = v.pps / Double(fps) >= VistaLinea.cuadroPorCuadroDesde
     for m in marcasRegla(v, duracion: duracion, fps: fps) {
-        let x = v.x(m.t)
+        let x = v.xFinal(m.t)                           // la marca ya es del video final: no pasa otra vez por el mapa
         let izq = izquierdaDeLinea(x, escala: s)
         func marca(_ color: ColorEditor, _ y: CGFloat, _ alto: CGFloat) { rellenar(ctx, color, CGRect(x: izq, y: y, width: 1, height: alto)) }
         if enCuadros {
@@ -199,8 +214,11 @@ final class LineaTiempo: NSView {
     /// Lo que se agarró al hacer mouseDown: durante el gesto el puntero sigue siendo el de ese golpe.
     private var golpeGesto: GolpeBarra?
     private var arrastrandoRegla = false
-    /// Los elementos de accesibilidad de las banderitas, vivos hasta la próxima consulta (ver `accessibilityChildren`).
+    /// Los elementos de accesibilidad de las banderitas y de las marcas de las barras, vivos hasta la próxima consulta (ver
+    /// `accessibilityChildren`).
     private var elementosMarcadores: [NSAccessibilityElement] = []
+    /// El texto de cada globo de ayuda de las marcas de las barras (`ponerAyudas`).
+    private var ayudas: [NSView.ToolTipTag: String] = [:]
     private var escalaDeMuestra: CGFloat = 2
 
     init(modelo: ModeloEditor, barras: [BarraLinea]) {
@@ -282,7 +300,29 @@ final class LineaTiempo: NSView {
         if rotulo != rotuloPintado { rotuloPintado = rotulo; capaCabeceras.setNeedsDisplay() }
         let c = contexto
         for b in barras { b.redibujar(c) }
+        ponerAyudas(c)
         colocarSuperpuestas()
+    }
+
+    /// Los globos de ayuda de las marcas de las barras (la de cada corte), sobre su fila; se rehacen con la vista.
+    private func ponerAyudas(_ c: ContextoLinea) {
+        removeAllToolTips()
+        ayudas = [:]
+        for (marca, marco) in marcasEnLaVista(c) { ayudas[addToolTip(marco, owner: self, userData: nil)] = marca.texto }
+    }
+
+    /// Las marcas con ayuda que caen en el área visible, con su marco en coordenadas de esta vista (toda la fila de alto).
+    private func marcasEnLaVista(_ c: ContextoLinea) -> [(MarcaConAyuda, NSRect)] {
+        var resultado: [(MarcaConAyuda, NSRect)] = []
+        var arriba = MedidasLinea.regla
+        for b in barras {
+            for m in b.marcasConAyuda(c) where m.x >= 0 && m.x <= CGFloat(ancho) {
+                resultado.append((m, NSRect(x: MedidasEditor.cabeceras + m.x - m.ancho / 2, y: bounds.height - 1 - arriba - b.alto,
+                                            width: m.ancho, height: b.alto)))
+            }
+            arriba += b.alto
+        }
+        return resultado
     }
 
     private func alCambiarCabezal() {
@@ -604,6 +644,18 @@ final class LineaTiempo: NSView {
             e.setAccessibilityFrame(window?.convertToScreen(marco) ?? marco)
             return e
         }
+        // Las marcas de las barras (cada corte): un botón que la elige, con sus acciones ("Recuperar corte").
+        elementosMarcadores += marcasEnLaVista(contexto).map { marca, marco in
+            let e = ElementoMarca(pulsar: marca.elegir)
+            e.setAccessibilityRole(.button)
+            e.setAccessibilityLabel(marca.texto)
+            e.setAccessibilityParent(self)
+            e.setAccessibilityFrame(window?.convertToScreen(convert(marco, to: nil)) ?? marco)
+            e.setAccessibilityCustomActions(marca.acciones.map { a in
+                NSAccessibilityCustomAction(name: a.nombre) { MainActor.assumeIsolated { a.hacer() }; return true }
+            })
+            return e
+        }
         return base + elementosMarcadores
     }
 
@@ -662,6 +714,28 @@ final class LineaTiempo: NSView {
             if let img = rep.cgImage { ctx.draw(img, in: v.frame) }
         }
         return ctx.makeImage()
+    }
+}
+
+extension LineaTiempo: NSViewToolTipOwner {
+    /// El globo de una marca (`ponerAyudas`).
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        ayudas[tag] ?? ""
+    }
+}
+
+/// Un elemento de accesibilidad que hace algo al pulsarlo (la marca de un corte: lo elige).
+private final class ElementoMarca: NSAccessibilityElement {
+    private let pulsar: @MainActor () -> Void
+
+    init(pulsar: @escaping @MainActor () -> Void) {
+        self.pulsar = pulsar
+        super.init()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        MainActor.assumeIsolated { pulsar() }
+        return true
     }
 }
 

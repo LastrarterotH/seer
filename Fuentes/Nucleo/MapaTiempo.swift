@@ -14,8 +14,8 @@ struct TramoMapa: Equatable {
 
 /// Traduce entre el tiempo de la grabación y el del video final según los cortes y las velocidades.
 /// Los tramos van ordenados y su `inicioFinal` es acumulado. Una duración <= 0 es contenido vacío
-/// (igual que "todo cortado"): sin tramos y de largo final cero.
-struct MapaTiempo {
+/// (igual que "todo cortado"): sin tramos y de largo final cero. Es `Equatable` porque viaja dentro de `VistaLinea`.
+struct MapaTiempo: Equatable {
     let duracion: Double
     let duracionFinal: Double
     let tramos: [TramoMapa]

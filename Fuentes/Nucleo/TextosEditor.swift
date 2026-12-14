@@ -106,6 +106,10 @@ func rotuloRegla(_ v: VistaLinea, fps: Int) -> String {
     v.pps / Double(max(fps, 1)) >= VistaLinea.cuadroPorCuadroDesde ? "Regla en cuadros, \(fps) por segundo" : "Regla en segundos"
 }
 
+/// La ayuda de la marca de un corte en la línea de tiempo: "Corte de 3,20 s" (lo que suma en la grabación, con la misma
+/// coma y los mismos decimales que la fila de abajo).
+func textoCostura(_ c: Costura) -> String { "Corte de \(formatoSegundos(c.duracion))" }
+
 func textoRecorrido(viendo: Double, cabezal: Double) -> String {
     "Viendo \(formatoTiempo(viendo)) · el cabezal sigue en \(formatoTiempo(cabezal))"
 }

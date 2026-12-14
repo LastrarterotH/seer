@@ -87,13 +87,13 @@ final class BarraCamara: BarraLinea {
                 guard camara.indices.contains(i + 1) else { return }
                 g.inicio0 = camara[i + 1].inicio
                 g.arrastre = ArrastreBloque(seleccion: .camara(i + 1), golpe: .borde(i + 1, inicio: true), inicio: camara[i + 1].inicio,
-                                            fin: camara[i + 1].fin, en: c.vista.t(Double(g.x0)), contexto: c, prefijos: false)
+                                            fin: camara[i + 1].fin, en: Double(g.x0), contexto: c, prefijos: false)
             case .bloque(let i):
                 guard camara.indices.contains(i) else { return }
                 if i >= 1, i + 1 < camara.count {
                     g.inicio0 = camara[i].inicio
                     g.arrastre = ArrastreBloque(seleccion: .camara(i), golpe: g.golpe, inicio: camara[i].inicio, fin: camara[i].fin,
-                                                en: c.vista.t(Double(g.x0)), contexto: c)
+                                                en: Double(g.x0), contexto: c)
                 } else {
                     g.explicando = true
                 }
@@ -108,7 +108,7 @@ final class BarraCamara: BarraLinea {
         }
         guard let arrastre = g.arrastre else { return }
         let golpe = g.golpe, fps = c.fps, inicio0 = g.inicio0
-        arrastre.mover(a: c.vista.t(Double(p.x)), comando: e.modifierFlags.contains(.command), c) { inicio, _ in
+        arrastre.mover(x: Double(p.x), comando: e.modifierFlags.contains(.command), c) { inicio, _ in
             switch golpe {
             case .limite(let i):
                 m.enGesto { $0.moverLimiteCamara(i, a: inicio, fps: fps) }
@@ -205,7 +205,7 @@ private func pintarCamara(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen:
     rellenar(ctx, PaletaEditor.linea, CGRect(x: 0, y: 0, width: size.width, height: 1))
     let y0 = margen, h = alto - 2 * margen
     let fuente = tipografia(12, .semibold)
-    for (i, b) in p.bloques.enumerated() {
+    for (i, b) in p.bloques.enumerated() where p.vista.seVe(inicio: b.inicio, fin: b.fin) {
         // Un punto hacia cada vecino, para que se vea dónde termina uno y empieza el otro.
         let xa = CGFloat(p.vista.x(b.inicio)) + 1, xb = CGFloat(p.vista.x(b.fin)) - 1
         guard xb >= 0, xa <= size.width, xb - xa >= 1 else { continue }

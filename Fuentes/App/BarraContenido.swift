@@ -3,8 +3,9 @@ import AppKit
 
 // La barra Contenido (diseño 3.4): los pedazos del video con miniaturas, cortes, velocidad, el imán y el menú. Es de
 // `BarraLinea`: `LineaTiempo` le fija el marco y le pasa el mouse. Toda conversión entre puntos y tiempo usa
-// `VistaLinea.x` y `VistaLinea.t`; los golpes, `golpePedazos`; el imán, `anclas` y `pegar`. Las reglas puras (las celdas de
-// miniaturas, las operaciones de edición) viven en Nucleo.
+// `VistaLinea.x` y `VistaLinea.t`; los golpes, `golpePedazos` y `costuraBajo`; el imán, `anclas` y `pegar`. Las reglas puras
+// (las celdas de miniaturas, las costuras, las operaciones de edición) viven en Nucleo. La línea muestra el video final
+// (decisión 1 de 1.2): lo cortado no ocupa lugar y cada unión es una costura con su marca.
 
 /// De dónde salen las miniaturas: la caché de la grabación, o imágenes pintadas (las muestras).
 struct OrigenMiniaturas {
@@ -25,6 +26,7 @@ struct OrigenMiniaturas {
 /// Lo que la barra pinta, copiado del modelo: el dibujo no lee nada más.
 private struct PinturaContenido {
     var pedazos: [Pedazo]
+    var costuras: [Costura]
     var vista: VistaLinea
     var elegido: Int?
     var rango: (inicio: Double, fin: Double)?
@@ -61,7 +63,7 @@ final class BarraContenido: BarraLinea {
         if case .pedazo(let i) = m.seleccion { elegido = i }
         let celdas = celdasMiniatura(vista: c.vista, alto: Double(alto - 2 * margenVertical), duracion: c.duracion, fps: c.fps)
         let pintura = PinturaContenido(
-            pedazos: m.proyecto.contenido, vista: c.vista, elegido: elegido,
+            pedazos: m.proyecto.contenido, costuras: costurasDe(m), vista: c.vista, elegido: elegido,
             rango: m.rango.flatMap { $0.barra == .contenido ? ($0.inicio, $0.fin) : nil },
             celdas: celdas.map { ($0, miniaturas.imagen($0.cuadro, c.fps)) })
         pedirLasQueFaltan(pintura, c)
@@ -105,9 +107,13 @@ final class BarraContenido: BarraLinea {
     private enum Modo { case clic, limite(Int), recorte(inicio: Bool), rango }
 
     /// Un gesto del mouse: se abre en `ratonAbajo` (`empezarGesto`) y se cierra en `ratonArriba`. Las anclas del imán se
-    /// calculan una vez, con el cabezal de ese momento.
+    /// calculan una vez, con el cabezal de ese momento. `vista` es la del comienzo: arrastrar un recorte cambia el mapa en
+    /// cada paso (lo de después se corre), y medir el puntero con la vista nueva haría que el corte siguiera creciendo sin
+    /// mover el mouse. `costura` es la marca bajo el clic: si no hay arrastre, el clic la elige.
     private struct Gesto {
         var golpe: GolpeBarra
+        var costura: Costura?
+        var vista: VistaLinea
         var x0: CGFloat
         var t0: Double
         var modo = Modo.clic
@@ -120,12 +126,22 @@ final class BarraContenido: BarraLinea {
         golpePedazos(x: Double(x), pedazos: c.modelo.proyecto.contenido, vista: c.vista)
     }
 
+    /// Las costuras del contenido de ahora, con los índices de la selección.
+    private func costurasDe(_ m: ModeloEditor) -> [Costura] { costuras(contenido: m.proyecto.contenido, mapa: m.mapa) }
+
+    /// La costura cuya marca está bajo `x`, si hay.
+    private func costura(en x: CGFloat, _ c: ContextoLinea) -> Costura? {
+        let todas = costurasDe(c.modelo)
+        return costuraBajo(x: Double(x), costuras: todas, vista: c.vista).map { todas[$0] }
+    }
+
     func ratonAbajo(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
         let m = c.modelo
         let g = golpe(x: p.x, y: p.y, c)
-        if e.clickCount >= 2 {                       // doble clic en un pedazo cortado: lo recupera
+        let costura = costura(en: p.x, c)
+        if e.clickCount >= 2 {                       // doble clic en la marca de un corte: lo recupera entero
             gesto = nil
-            if let i = indice(en: p.x, c), m.proyecto.contenido[i].cortado { m.alternarCorte(i) }
+            if let costura { m.recuperarCorte(costura) }
             return
         }
         m.reproductor?.pausar()
@@ -134,7 +150,7 @@ final class BarraContenido: BarraLinea {
         m.empezarGesto()
         var elegido: Int?
         if case .pedazo(let i) = m.seleccion { elegido = i }
-        gesto = Gesto(golpe: g, x0: p.x, t0: c.vista.t(Double(p.x)),
+        gesto = Gesto(golpe: g, costura: costura, vista: c.vista, x0: p.x, t0: c.vista.t(Double(p.x)),
                       anclas: anclas(proyecto: m.proyecto, clics: m.eventos.clics, cabezal: m.cabezal, excluirLimite: limite),
                       elegido: elegido, cantidad: m.proyecto.contenido.count)
     }
@@ -168,14 +184,15 @@ final class BarraContenido: BarraLinea {
             }
             gesto = g
         }
-        let t = c.vista.t(Double(p.x))
+        let t = g.vista.t(Double(p.x))
         let activo = m.iman && !e.modifierFlags.contains(.command)       // ⌘ apaga el imán solo en este arrastre
-        let umbral = 8 / c.vista.pps                                      // decisión 1: 8 pt en pantalla
+        let umbral = 8 / g.vista.pps                                      // decisión 1: 8 pt en pantalla
         func pegado(_ t: Double) -> Pegado { pegar(t, anclas: g.anclas, umbral: umbral, fps: c.fps, activo: activo) }
         switch g.modo {
         case .clic: break
         case .limite(let i):
-            let s = pegado(t)
+            // El límite sigue al puntero en el video final, también sobre un corte vecino (que así se recupera de a poco).
+            let s = pegado(tiempoDeLimite(i, x: Double(p.x), pedazos: m.proyecto.contenido, vista: g.vista))
             m.enGesto { $0.moverLimite(i, a: s.t, fps: c.fps) }
             guard m.proyecto.contenido.indices.contains(i) else { return }
             mostrar(en: m.proyecto.contenido[i].fin, pedido: s, c)
@@ -222,6 +239,14 @@ final class BarraContenido: BarraLinea {
         c.linea?.ocultarPunta()
         switch g.modo {
         case .clic:
+            // Un clic en la marca de un corte lo elige (la fila muestra "Recuperar") y deja el cabezal en la unión.
+            if let costura = g.costura, let primero = costura.pedazos.first, m.proyecto.contenido.indices.contains(primero) {
+                m.seleccion = .pedazo(primero)
+                m.rango = nil
+                let t = tiempoCabezalEn(x: c.vista.xFinal(costura.tFinal), vista: c.vista, duracion: c.duracion, fps: c.fps)
+                if m.cabezal != t { m.cabezal = t }
+                return
+            }
             let t = tiempoCabezalEn(x: min(max(Double(p.x), 0), c.vista.ancho), vista: c.vista, duracion: c.duracion, fps: c.fps)
             switch g.golpe {
             case .pedazo(let i):
@@ -250,6 +275,15 @@ final class BarraContenido: BarraLinea {
         let m = c.modelo
         if let r = m.rango, r.barra == .contenido, rangoBajo(x: Double(p.x), inicio: r.inicio, fin: r.fin, vista: c.vista) {
             return menuDelRango(r, m)
+        }
+        if let costura = costura(en: p.x, c), let primero = costura.pedazos.first,
+           m.proyecto.contenido.indices.contains(primero) {
+            m.seleccion = .pedazo(primero)                           // el menú es de ese corte: que se vea cuál
+            m.rango = nil
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(ItemAccion("Recuperar corte") { m.recuperarCorte(costura) })
+            return menu
         }
         guard let i = indice(en: p.x, c) else { return nil }
         m.seleccion = .pedazo(i)                                     // el menú es de un pedazo: que se vea cuál
@@ -285,6 +319,21 @@ final class BarraContenido: BarraLinea {
             ItemAccion(formatoVelocidad(v)) { m.cambiarVelocidadDelRango(v) }
         }))
         return menu
+    }
+
+    // MARK: Ayuda
+
+    /// La marca de cada corte: el globo "Corte de 3,20 s" y, para VoiceOver, un botón que lo elige con la acción
+    /// "Recuperar corte".
+    func marcasConAyuda(_ c: ContextoLinea) -> [MarcaConAyuda] {
+        let m = c.modelo
+        return costurasDe(m).compactMap { costura in
+            guard let primero = costura.pedazos.first else { return nil }
+            return MarcaConAyuda(
+                x: CGFloat(c.vista.xFinal(costura.tFinal)), ancho: 12, texto: textoCostura(costura),
+                elegir: { m.seleccion = .pedazo(primero); m.rango = nil },
+                acciones: [("Recuperar corte", { m.recuperarCorte(costura) })])
+        }
     }
 
     private func submenu(_ titulo: String, _ items: [ItemAccion]) -> NSMenuItem {
@@ -338,6 +387,16 @@ extension ModeloEditor {
         guard proyecto.contenido.indices.contains(i) else { return }
         cambiar { $0.alternarCorte(i) }
         avisar(proyecto.contenido.indices.contains(i) && proyecto.contenido[i].cortado ? .cortado : .recuperado)
+    }
+
+    /// "Recuperar corte" de una costura: con un pedazo es Recuperar ese pedazo (`alternarCorte`); con varios, todos en un
+    /// solo paso de deshacer. Una costura que ya no está (el contenido cambió después de armar el menú o el elemento de
+    /// VoiceOver) no hace nada: sus índices podrían ser de otros pedazos.
+    func recuperarCorte(_ c: Costura) {
+        guard costuras(contenido: proyecto.contenido, mapa: mapa).contains(c), let primero = c.pedazos.first else { return }
+        if c.pedazos.count == 1 { alternarCorte(primero); return }
+        cambiar { $0.recuperar(c) }
+        avisar(.recuperado)
     }
 
     func cambiarVelocidad(pedazo i: Int, _ v: Double) { cambiar { $0.cambiarVelocidad(i, v) } }
@@ -407,7 +466,38 @@ private func pintarContenido(_ ctx: CGContext, size: CGSize, alto: CGFloat, marg
         etiquetas(ctx, pz, marco: marco, anchoVisible: min(xb, size.width) - max(xa, 0), izquierda: max(xa, 0), y0: y0)
         if p.elegido == i { marcoDeBloque(ctx, marco, radio: 6) }
     }
+    for c in p.costuras {
+        let x = CGFloat(p.vista.xFinal(c.tFinal))
+        guard x > -10, x < size.width + 10 else { continue }
+        pintarCostura(ctx, x: x, y0: y0, h: h, elegida: p.elegido.map { c.pedazos.contains($0) } ?? false)
+    }
     if let r = p.rango { pintarRango(ctx, r, p.vista, size: size) }
+}
+
+/// La marca de un corte: una línea de 2 pt a todo el alto de los pedazos y, arriba, una pastilla de 18 × 14 con una tijera.
+/// En el tono de las pastillas de Contenido (en acento si el corte está elegido) y del mismo tamaño con cualquier lupa,
+/// así se encuentra aunque todo esté a la vista.
+private func pintarCostura(_ ctx: CGContext, x: CGFloat, y0: CGFloat, h: CGFloat, elegida: Bool) {
+    let color = elegida ? PaletaEditor.acento : PaletaEditor.Contenido.pill
+    let xc = x.rounded()
+    rellenar(ctx, color, CGRect(x: xc - 1, y: y0, width: 2, height: h))
+    let pastilla = CGRect(x: xc - 9, y: y0 - 4, width: 18, height: 14)
+    ctx.addPath(redondo(pastilla, 4))
+    ctx.setFillColor(color.cg)
+    ctx.fillPath()
+    // La tijera, abierta hacia arriba: dos ojos abajo y dos hojas que se cruzan (el contexto va con y hacia abajo).
+    let cx = pastilla.midX, cy = pastilla.midY
+    ctx.saveGState()
+    ctx.setStrokeColor(PaletaEditor.Contenido.pillT.cg)
+    ctx.setLineWidth(1.1)
+    ctx.setLineCap(.round)
+    for lado in [-1.0, 1.0] as [CGFloat] {                 // un solo trazo: `strokeEllipse` borraría el camino armado
+        ctx.addEllipse(in: CGRect(x: cx + lado * 2.6 - 1.7, y: cy + 3 - 1.7, width: 3.4, height: 3.4))
+        ctx.move(to: CGPoint(x: cx + lado * 1.5, y: cy + 1.5))
+        ctx.addLine(to: CGPoint(x: cx - lado * 2.8, y: cy - 4.6))
+    }
+    ctx.strokePath()
+    ctx.restoreGState()
 }
 
 /// La miniatura cubre su celda recortada al centro, sin deformarse (la grabación puede no ser 16:10).

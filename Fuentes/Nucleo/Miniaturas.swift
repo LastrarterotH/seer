@@ -29,24 +29,26 @@ func cuadroMiniatura(t: Double, segundosPorMiniatura: Double, fps: Int, duracion
 /// Una miniatura de la grilla de Contenido: su x en puntos (borde izquierdo, en el área de barras), su ancho y el cuadro.
 struct CeldaMiniatura: Equatable { var x: Double; var ancho: Double; var cuadro: Int }
 
-/// La grilla global de miniaturas (ancho = alto × 1,6, a partir de `vista.x(0)`) que se ve en el área de la vista y cae
-/// dentro de la grabación. Es global, no por pedazo: al desplazar o cortar, cada celda sigue donde estaba y con su cuadro.
-/// Cada celda pide el cuadro de su centro con la mitad de lo que dura, así que la celda de caché (potencia de 2) nunca
-/// es más larga que la celda de pantalla: dos miniaturas vecinas no repiten el mismo cuadro.
+/// La grilla global de miniaturas (ancho = alto × 1,6, a partir de la x del comienzo) que se ve en el área de la vista y
+/// cae dentro de lo que muestra la línea. Es global, no por pedazo: al desplazar, cada celda sigue donde estaba y con su
+/// cuadro. Con mapa la grilla va en el eje del video final (cortar corre las celdas de después) y cada celda toma el
+/// cuadro de la grabación que se ve en su centro. Cada celda pide ese cuadro con la mitad de lo que dura, así que la celda
+/// de caché (potencia de 2) nunca es más larga que la celda de pantalla: dos miniaturas vecinas no repiten el mismo cuadro.
 func celdasMiniatura(vista: VistaLinea, alto: Double, duracion: Double, fps: Int) -> [CeldaMiniatura] {
     let ancho = alto * 1.6
-    guard ancho > 0, vista.pps > 0, duracion > 0 else { return [] }
-    let origen = vista.x(0)
+    let largo = vista.largo(duracion)
+    guard ancho > 0, vista.pps > 0, duracion > 0, largo > 0 else { return [] }
+    let origen = vista.xFinal(0)
     let desde = Int(((0 - origen) / ancho).rounded(.down))
     let hasta = Int(((vista.ancho - origen) / ancho).rounded(.up))
     let segundosPorCelda = ancho / vista.pps
     var celdas: [CeldaMiniatura] = []
     for k in desde..<max(hasta, desde) {
         let x = origen + Double(k) * ancho
-        let centro = (Double(k) + 0.5) * ancho / vista.pps
-        guard k >= 0, x < vista.x(duracion), x + ancho > 0, x < vista.ancho else { continue }
+        let centro = (Double(k) + 0.5) * ancho / vista.pps          // en el eje
+        guard k >= 0, x < vista.xFinal(largo), x + ancho > 0, x < vista.ancho else { continue }
         celdas.append(CeldaMiniatura(x: x, ancho: ancho, cuadro: cuadroMiniatura(
-            t: min(centro, duracion), segundosPorMiniatura: segundosPorCelda / 2, fps: fps, duracion: duracion)))
+            t: vista.aGrabacion(min(centro, largo)), segundosPorMiniatura: segundosPorCelda / 2, fps: fps, duracion: duracion)))
     }
     return celdas
 }

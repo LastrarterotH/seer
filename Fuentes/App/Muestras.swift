@@ -136,6 +136,10 @@ enum Muestras {
         // editor-rango: un rango de 43,2 a 45,6 sobre Contenido con 14 s a la vista, como claro-rango.png (que lo marca en Voz).
         // editor-arrastre: el límite de 26 arrastrado a 31,5 pegado al clic, con 24 s a la vista, como claro-arrastre.png.
         escritos.append(try guardar(editor(cabezal: 52, seleccion: .pedazo(3)), en: carpeta.appendingPathComponent("editor-contenido.png")))
+        // editor-cortes: la línea en el video final (Seer 1.2): el corte de 18 a 26 no ocupa lugar y su marca está elegida
+        // (la fila muestra "Recuperar"), con 40 s a la vista para que se vean la marca, el ×2 de 48 a 62 y las ondas.
+        escritos.append(try guardar(editor(cabezal: 26, visible: (centro: 30, segundos: 40), seleccion: .pedazo(1)),
+                                    en: carpeta.appendingPathComponent("editor-cortes.png")))
         escritos.append(try guardar(editor(cabezal: 44, visible: (centro: 44.4, segundos: 14),
                                            rango: RangoMarcado(barra: .contenido, inicio: 43.2, fin: 45.6)),
                                     en: carpeta.appendingPathComponent("editor-rango.png")))
@@ -494,7 +498,7 @@ enum Muestras {
         if let v = visible {
             m.vista.ancho = Double(ancho - MedidasEditor.cabeceras)
             m.vista.pps = (m.vista.ancho - 2 * VistaLinea.margen) / v.segundos
-            m.vista.t0 = v.centro - v.segundos / 2
+            m.vista.t0 = m.vista.aFinal(v.centro) - v.segundos / 2      // `centro` es de la grabación; `t0`, del video final
         }
         if let a = arrastre ?? arrastreZoom {      // la guía del imán y la punta de un arrastre pegado
             linea.mostrarGuia(en: a.t)
