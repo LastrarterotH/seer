@@ -193,6 +193,24 @@ func leerCuadros(_ url: URL) throws -> [CIImage] {
     return cuadros
 }
 
+/// PTS de todos los cuadros decodificados, en el tiempo de la pista, como los entrega el lector.
+func ptsLeidos(_ url: URL) throws -> [Double] {
+    let asset = AVURLAsset(url: url)
+    guard let pista = try esperarAsyncPrueba({ try await asset.loadTracks(withMediaType: .video).first }) else {
+        throw Falla(description: "sin pista de video")
+    }
+    let lector = try AVAssetReader(asset: asset)
+    let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+    lector.add(salida)
+    guard lector.startReading() else { throw Falla(description: "no pude leer \(url.lastPathComponent)") }
+    var pts: [Double] = []
+    while let m = salida.copyNextSampleBuffer() {
+        if CMSampleBufferGetImageBuffer(m) != nil { pts.append(CMSampleBufferGetPresentationTimeStamp(m).seconds) }
+    }
+    return pts
+}
+
 /// Duración de la pista de video, en segundos.
 func duracionDe(_ url: URL) throws -> Double {
     let asset = AVURLAsset(url: url)
@@ -203,6 +221,33 @@ func duracionDe(_ url: URL) throws -> Double {
 }
 
 // MARK: Audio de prueba
+
+/// Buffer de audio PCM float32 entrelazado con un seno de 440 Hz.
+func bufferSeno(cuadros: Int, desde: Int, pts: Double, frecuencia: Double = 48000, canales: Int = 2) -> CMSampleBuffer {
+    var asbd = AudioStreamBasicDescription(
+        mSampleRate: frecuencia, mFormatID: kAudioFormatLinearPCM,
+        mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+        mBytesPerPacket: UInt32(4 * canales), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * canales),
+        mChannelsPerFrame: UInt32(canales), mBitsPerChannel: 32, mReserved: 0)
+    var formato: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
+                                   magicCookie: nil, extensions: nil, formatDescriptionOut: &formato)
+    var datos = [Float](repeating: 0, count: cuadros * canales)
+    for i in 0..<cuadros {
+        let v = Float(0.5 * sin(2 * Double.pi * 440 * Double(desde + i) / frecuencia))
+        for c in 0..<canales { datos[i * canales + c] = v }
+    }
+    let bytes = datos.count * 4
+    var bloque: CMBlockBuffer?
+    CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
+                                       customBlockSource: nil, offsetToData: 0, dataLength: bytes, flags: 0, blockBufferOut: &bloque)
+    datos.withUnsafeBytes { _ = CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: bloque!, offsetIntoDestination: 0, dataLength: bytes) }
+    var buffer: CMSampleBuffer?
+    CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        allocator: nil, dataBuffer: bloque!, formatDescription: formato!, sampleCount: cuadros,
+        presentationTimeStamp: CMTime(seconds: pts, preferredTimescale: 48000), packetDescriptions: nil, sampleBufferOut: &buffer)
+    return buffer!
+}
 
 /// Escribe un seno de `amplitud` en `canales` canales (48 kHz) en un .mov AAC con `EscritorDeAudio`:
 /// buffers de 1024 cuadros, con PTS desde `inicio`.

@@ -48,9 +48,11 @@ struct RegistroPista {
 
 /// Escribe audio AAC en un .mov. Recibe buffers desde la cola de audio y `terminar` se llama desde otra,
 /// así que todo el estado se protege con `candado`. El archivo se crea con el primer buffer: sin buffers no hay archivo.
+/// Con `reloj`, un buffer que toca una pausa no se guarda y los de después van con su tiempo corrido.
 final class EscritorDeAudio {
     private let url: URL
     private let bitrate: Int
+    private let reloj: RelojPausa?
     private let candado = NSLock()
     private var escritor: AVAssetWriter?
     private var entrada: AVAssetWriterInput?
@@ -69,7 +71,7 @@ final class EscritorDeAudio {
     private var confirmado = false
     private var reintentado = false
 
-    init(url: URL, bitrate: Int) { self.url = url; self.bitrate = bitrate }
+    init(url: URL, bitrate: Int, reloj: RelojPausa? = nil) { self.url = url; self.bitrate = bitrate; self.reloj = reloj }
 
     /// PTS (segundos) del primer buffer escrito; nil si aún no llegó ninguno válido.
     var primerPTS: Double? { candado.lock(); defer { candado.unlock() }; return _primerPTS }
@@ -83,11 +85,11 @@ final class EscritorDeAudio {
     }
 
     /// Devuelve el motivo solo la primera vez que el escritor pasa a fallado.
-    private func agregarConCandado(_ b: CMSampleBuffer) -> String? {
-        guard !terminado, fallo == nil, CMSampleBufferIsValid(b), CMSampleBufferDataIsReady(b),
-              CMSampleBufferGetNumSamples(b) > 0 else { return nil }
+    private func agregarConCandado(_ original: CMSampleBuffer) -> String? {
+        guard !terminado, fallo == nil, CMSampleBufferIsValid(original), CMSampleBufferDataIsReady(original),
+              CMSampleBufferGetNumSamples(original) > 0 else { return nil }
+        guard CMSampleBufferGetPresentationTimeStamp(original).isValid, let b = corrido(original) else { return nil }
         let pts = CMSampleBufferGetPresentationTimeStamp(b)
-        guard pts.isValid else { return nil }
         if escritor == nil, let motivo = abrir(con: b, pts: pts, conTasaDeBits: true) { return marcarFallo(motivo) }
         guard let e = escritor, let i = entrada else { return nil }
         if e.status == .failed { return reintentarOFallar(b, e.error?.localizedDescription ?? "falló") }
@@ -98,6 +100,15 @@ final class EscritorDeAudio {
             if primeros.count >= Self.buffersParaConfirmar { confirmado = true; primeros = [] }
         }
         return nil
+    }
+
+    /// El buffer con su tiempo corrido, o nil si toca una pausa (o si no se pudo copiar).
+    private func corrido(_ b: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let reloj else { return b }
+        let t = CMSampleBufferGetPresentationTimeStamp(b).seconds
+        let d = CMSampleBufferGetDuration(b)
+        guard let c = reloj.corrido(t, duracion: d.isValid ? d.seconds : 0) else { return nil }
+        return c == t ? b : conTiempoCorrido(b, desfase: t - c)
     }
 
     /// Crea el archivo con el formato del buffer. Devuelve el motivo si no se pudo. `primerPTS` y `alPrimerBuffer` solo la primera vez.

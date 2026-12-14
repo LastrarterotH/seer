@@ -56,7 +56,8 @@ func pruebasDiario() {
         try igual(e.appsInicio, nil)
         try igual(e.fuente, "pantalla")
         try igual(e.anchoPixeles, 2000); try igual(e.escala, 2.0)
-        try igual(e.duracion, 10.0); try igual(e.version, 2)
+        try igual(e.duracion, 10.0); try igual(e.version, 3)
+        try igual(e.empalmes, nil)
         try igual(e.clics.count, 1); try cerca(e.clics[0].t, 1, 1e-9); try cerca(e.clics[0].y, 100, 1e-9)
         let ds = e.desplazamientos ?? []
         try igual(ds.count, 1)
@@ -85,6 +86,23 @@ func pruebasDiario() {
             + String(decoding: try codificador.encode(diario[1]), as: UTF8.self) + "\n"
             + String(decoding: try codificador.encode(diario[4]), as: UTF8.self), duracion: 10)
         try igual(solo.microfonoSegmentos, nil)
+    }
+
+    prueba("el diario guarda los empalmes y armarEventos los pasa a tiempo relativo y cierra los clics") {
+        let dir = carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("eventos.diario")
+        let d = try DiarioEventos(url: url)
+        d.anotar(.marcos([MarcoEnTiempo(t: 0, marco: CGRect(x: 0, y: 0, width: 1000, height: 800))]))
+        d.anotar(.inicio(InicioDiario(pantallaInicio: 1000, anchoPixeles: 2000, altoPixeles: 1600, escala: 2, fuente: "pantalla")))
+        d.anotar(.clics([Clic(t: 1002, x: 300, y: 700, boton: .izquierdo, baja: true)]))
+        d.anotar(.empalme(1003))
+        d.anotar(.empalme(2000))     // fuera de la duración: se descarta
+        d.cerrar()
+        let e = try armarEventos(diario: try String(contentsOf: url, encoding: .utf8), duracion: 10)
+        try igual(e.empalmes, [3.0])
+        try igual(e.clics.count, 2)
+        try igual(e.clics.last, Clic(t: 3, x: 300, y: 100, boton: .izquierdo, baja: false))
     }
 
     prueba("armarEventos no depende del orden de las líneas") {

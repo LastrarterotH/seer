@@ -45,7 +45,7 @@ struct SegmentoAudio: Codable, Equatable {
 }
 
 struct Eventos: Codable, Equatable {
-    static let versionActual = 2
+    static let versionActual = 3
     var version = Eventos.versionActual
     var anchoPixeles, altoPixeles: Int
     var escala: Double
@@ -59,6 +59,8 @@ struct Eventos: Codable, Equatable {
     var desplazamientos: [Desplazamiento]?
     var muestras: [MuestraMouse]
     var clics: [Clic]
+    /// Dónde se pegó lo grabado tras cada pausa, en segundos desde el primer cuadro (versión 3). Nil si no hubo pausas.
+    var empalmes: [Double]? = nil
 
     /// Tamaño de la pantalla en puntos (píxeles / escala). No se guarda en el JSON.
     var tamanoPuntos: CGSize {

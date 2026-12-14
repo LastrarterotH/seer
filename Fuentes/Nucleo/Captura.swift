@@ -35,15 +35,24 @@ enum ErrorCaptura: LocalizedError {
 
 /// Escribe cuadros en un .mov. Recibe cuadros desde otra cola que la que llama a `terminar`,
 /// así que todo el estado se protege con `candado`.
+///
+/// Con `reloj`, un cuadro de una pausa no se escribe y los de después van con su tiempo corrido. Con `retener`, el
+/// último cuadro de la pausa se guarda en memoria y se escribe en el empalme al reanudar: ScreenCaptureKit no manda
+/// cuadros si la pantalla no cambia, así que es la pantalla del momento de reanudar. Si se para en pausa, se suelta
+/// sin escribirlo. `aHost` pasa un PTS del buffer al reloj del sistema (el de `reloj`).
 final class EscritorDeVideo {
     private let url: URL
     private let codec: AVVideoCodecType
     private let bitrate: Int
+    private let reloj: RelojPausa?
+    private let retener: Bool
+    private let aHost: (CMTime) -> Double
     private let candado = NSLock()
     private var escritor: AVAssetWriter?
     private var entrada: AVAssetWriterInput?
     private var terminado = false
     private var fallo: String?
+    private var retenido: CMSampleBuffer?
     private(set) var cuadros = 0
     private(set) var descartados = 0
     private(set) var primerPTS: Double?
@@ -53,8 +62,10 @@ final class EscritorDeVideo {
     /// Se llama (con el candado tomado) al escribir el primer cuadro: PTS en segundos, ancho y alto en píxeles.
     var alPrimerCuadro: ((Double, Int, Int) -> Void)?
 
-    init(url: URL, codec: AVVideoCodecType, bitrate: Int) {
+    init(url: URL, codec: AVVideoCodecType, bitrate: Int, reloj: RelojPausa? = nil, retener: Bool = false,
+         aHost: @escaping (CMTime) -> Double = { $0.seconds }) {
         self.url = url; self.codec = codec; self.bitrate = bitrate
+        self.reloj = reloj; self.retener = retener; self.aHost = aHost
     }
 
     /// Lee los contadores bajo el candado.
@@ -65,9 +76,45 @@ final class EscritorDeVideo {
 
     func agregar(_ buffer: CMSampleBuffer) {
         candado.lock(); defer { candado.unlock() }
-        guard !terminado, fallo == nil, CMSampleBufferDataIsReady(buffer),
-              let imagen = CMSampleBufferGetImageBuffer(buffer) else { return }
+        guard !terminado, fallo == nil, CMSampleBufferDataIsReady(buffer), CMSampleBufferGetImageBuffer(buffer) != nil else { return }
+        guard let reloj else { escribir(buffer, corrido: nil); return }
+        let t = aHost(CMSampleBufferGetPresentationTimeStamp(buffer))
+        guard let c = reloj.corrido(t) else {
+            if retener { retenido = buffer }
+            return
+        }
+        // Un cuadro de después de la pausa: antes va el retenido en el empalme, salvo que este caiga justo ahí.
+        if let r = retenido, !reloj.enPausa, let e = reloj.empalmes.last {
+            retenido = nil
+            if e < c { escribir(r, corrido: e) }
+        }
+        escribir(buffer, corrido: c)
+    }
+
+    /// Escribe el cuadro retenido de la pausa en `empalme` (tiempo corrido del reloj del sistema), si va después del
+    /// último escrito, y lo suelta.
+    func reanudar(empalme: Double) {
+        candado.lock(); defer { candado.unlock() }
+        guard let r = retenido else { return }
+        retenido = nil
+        guard !terminado, fallo == nil else { return }
+        escribir(r, corrido: empalme)
+    }
+
+    /// Escribe `buffer` con candado tomado. Con `corrido` (segundos del reloj del sistema) lo escribe en ese tiempo.
+    /// Un PTS menor o igual al último escrito se descarta.
+    private func escribir(_ original: CMSampleBuffer, corrido c: Double?) {
+        guard let imagen = CMSampleBufferGetImageBuffer(original) else { return }
+        var buffer = original
+        if let c {
+            let desfase = aHost(CMSampleBufferGetPresentationTimeStamp(original)) - c
+            if desfase != 0 {
+                guard let copia = conTiempoCorrido(original, desfase: desfase) else { return }
+                buffer = copia
+            }
+        }
         let pts = CMSampleBufferGetPresentationTimeStamp(buffer)
+        if let u = ultimoPTS, pts.seconds <= u { return }
         if escritor == nil {
             do {
                 try? FileManager.default.removeItem(at: url)
@@ -99,6 +146,7 @@ final class EscritorDeVideo {
         let (e, i): (AVAssetWriter?, AVAssetWriterInput?) = {
             candado.lock(); defer { candado.unlock() }
             terminado = true
+            retenido = nil                       // el cuadro de una pausa sin reanudar no se escribe
             return (escritor, entrada)
         }()
         guard let escritor = e, let entrada = i else { throw ErrorCaptura.sinCuadros }
@@ -335,6 +383,8 @@ final class Captura {
         set { cajaFallos.destino = newValue }
     }
     private let cajaFallos = CajaFallos()
+    /// El reloj de las pausas: lo comparten todos los escritores y el registro del mouse.
+    let reloj = RelojPausa()
     /// Cambiar de micrófono sin parar: cada micrófono nuevo se escribe en su propio archivo (`microfono-2.mov`, ...).
     static let puedeCambiarMicrofono = true
 
@@ -406,7 +456,8 @@ final class Captura {
         catch { throw ErrorCaptura.diario(error.localizedDescription) }
         self.diario = diario
 
-        let escritor = EscritorDeVideo(url: carpeta.appendingPathComponent("pantalla.mov"), codec: .hevc, bitrate: Captura.tasaPantalla)
+        let escritor = EscritorDeVideo(url: carpeta.appendingPathComponent("pantalla.mov"), codec: .hevc, bitrate: Captura.tasaPantalla,
+                                       reloj: reloj, retener: true)
         let salida = SalidaPantalla(escritor)
         salida.alCaer = { [weak self] causa in
             guard let self else { return }
@@ -426,8 +477,9 @@ final class Captura {
         if opciones.camara != .ninguno { await prepararCamara() }
 
         // AppKit (NSCursor, monitores globales de eventos) va en el hilo principal.
+        let reloj = self.reloj
         let reg = await MainActor.run { () -> RegistroMouse in
-            let r = RegistroMouse(marcoInicial: plan.marcoInicial, seguirMarco: plan.seguirMarco, diario: diario)
+            let r = RegistroMouse(marcoInicial: plan.marcoInicial, seguirMarco: plan.seguirMarco, diario: diario, reloj: reloj)
             r.empezar()
             return r
         }
@@ -448,9 +500,23 @@ final class Captura {
         }
     }
 
-    /// `horaDeParada`: `CACurrentMediaTime()` en el instante en que se pidió parar (antes de detener nada).
+    /// Pausa la grabación en `t` (reloj del sistema): desde ahí nada se guarda. Falso si ya estaba en pausa.
+    func pausar(en t: Double) -> Bool { reloj.pausar(en: t) }
+
+    /// Reanuda en `t` y devuelve el empalme (tiempo corrido), o nil si no estaba en pausa. La pantalla escribe en el
+    /// empalme el último cuadro de la pausa (si la pantalla sigue quieta no llega otro) y el diario anota el empalme.
+    func reanudar(en t: Double) -> Double? {
+        guard let e = reloj.reanudar(en: t) else { return nil }
+        escritorPantalla?.reanudar(empalme: e)
+        diario?.anotar(.empalme(e))
+        return e
+    }
+
+    /// `horaDeParada`: `CACurrentMediaTime()` en el instante en que se pidió parar (antes de detener nada). Si se para
+    /// en pausa, la grabación termina donde empezó la pausa.
     /// No lanza: cada pieza se termina por separado y lo que falle queda en `avisos`.
     func parar(horaDeParada: Double) async -> ResultadoCaptura {
+        let parada = reloj.limitado(horaDeParada)       // en tiempo corrido, como los cuadros
         turnoRotacion.pedirCierre()                              // desde aquí no nace ningún segmento nuevo
         while turnoRotacion.rotando { try? await Task.sleep(nanoseconds: 20_000_000) }   // una rotación en curso termina antes de cerrar
         if let flujo {
@@ -471,7 +537,7 @@ final class Captura {
         if let escritorPantalla, let primero = escritorPantalla.estado.primerPTS, let ultimo = escritorPantalla.estado.ultimoPTS {
             // Regla del controlador: ScreenCaptureKit no envía cuadros si la pantalla está quieta y el exportador
             // mantiene el último, así que la duración llega hasta la hora de parada y no se trunca al último cuadro.
-            var duracion = max(ultimo + 1.0 / Double(opciones.fps), horaDeParada) - primero
+            var duracion = max(ultimo + 1.0 / Double(opciones.fps), parada) - primero
             var videoCerrado = true
             do { try await escritorPantalla.terminar(fin: primero + duracion) }
             catch {
@@ -676,19 +742,20 @@ final class Captura {
         }
         sesion.addInput(entrada); sesion.addOutput(datos)
         sesion.commitConfiguration()
-        let escritor = EscritorDeVideo(url: carpeta.appendingPathComponent("camara.mov"), codec: .h264, bitrate: Captura.tasaCamara)
+        // Los tiempos de la cámara van al reloj del sistema (el de la pantalla, el mouse y las pausas) si la sesión
+        // tiene reloj propio.
+        let aHost: (CMTime) -> Double = { pts in
+            guard let reloj = sesion.synchronizationClock else { return pts.seconds }
+            let t = CMSyncConvertTime(pts, from: reloj, to: CMClockGetHostTimeClock())
+            return t.isValid ? t.seconds : pts.seconds
+        }
+        let escritor = EscritorDeVideo(url: carpeta.appendingPathComponent("camara.mov"), codec: .h264, bitrate: Captura.tasaCamara,
+                                       reloj: reloj, aHost: aHost)
         let salida = SalidaCamara(escritor)
         datos.setSampleBufferDelegate(salida, queue: colaCamara)
         let diario = self.diario
-        // Los tiempos de la cámara van al reloj del sistema (el de la pantalla y el mouse) si la sesión tiene reloj propio.
         escritor.alPrimerCuadro = { pts, _, _ in
-            var inicio = pts
-            if let reloj = sesion.synchronizationClock {
-                let t = CMSyncConvertTime(CMTime(seconds: pts, preferredTimescale: 1_000_000_000),
-                                          from: reloj, to: CMClockGetHostTimeClock())
-                if t.isValid { inicio = t.seconds }
-            }
-            diario?.anotar(.pista(nombre: "camara", inicio: inicio))
+            diario?.anotar(.pista(nombre: "camara", inicio: aHost(CMTime(seconds: pts, preferredTimescale: 1_000_000_000))))
         }
         sesionCamara = sesion; salidaCamara = salida; escritorCamara = escritor
         observarCamara(dispositivo, sesion)
@@ -781,8 +848,8 @@ final class Captura {
             config.excludesCurrentProcessAudio = true
             if let idMic { config.captureMicrophone = true; config.microphoneCaptureDeviceID = idMic }
 
-            let eApps = conAudioApps ? EscritorDeAudio(url: carpeta.appendingPathComponent("audio-apps.mov"), bitrate: Captura.tasaApps) : nil
-            let eMic = idMic != nil ? EscritorDeAudio(url: carpeta.appendingPathComponent("microfono.mov"), bitrate: Captura.tasaMicrofono) : nil
+            let eApps = conAudioApps ? EscritorDeAudio(url: carpeta.appendingPathComponent("audio-apps.mov"), bitrate: Captura.tasaApps, reloj: reloj) : nil
+            let eMic = idMic != nil ? EscritorDeAudio(url: carpeta.appendingPathComponent("microfono.mov"), bitrate: Captura.tasaMicrofono, reloj: reloj) : nil
             eApps?.alPrimerBuffer = { pts in diario.anotar(.pista(nombre: "apps", inicio: pts)) }
             eMic?.alPrimerBuffer = { pts in diario.anotar(.pista(nombre: "microfono", inicio: pts)) }
             let fallos = cajaFallos
@@ -822,7 +889,7 @@ final class Captura {
         defer { turnoRotacion.terminar() }
         let numero = segmentosMicrofono.count + 2
         let archivo = "microfono-\(numero).mov"
-        let nuevo = EscritorDeAudio(url: carpeta.appendingPathComponent(archivo), bitrate: Captura.tasaMicrofono)
+        let nuevo = EscritorDeAudio(url: carpeta.appendingPathComponent(archivo), bitrate: Captura.tasaMicrofono, reloj: reloj)
         let nombre = "microfono-\(numero)"
         nuevo.alPrimerBuffer = { pts in diario.anotar(.pista(nombre: nombre, inicio: pts)) }
         let fallos = cajaFallos

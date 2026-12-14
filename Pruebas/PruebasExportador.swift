@@ -77,24 +77,6 @@ private func sinParciales(_ c: URL, linea: Int = #line) throws {
     try esperar(sobras.isEmpty, "quedó un parcial: \(sobras)", linea: linea)
 }
 
-/// PTS de todos los cuadros decodificados, en el tiempo de la pista, como los entrega el lector.
-private func ptsLeidos(_ url: URL) throws -> [Double] {
-    let asset = AVURLAsset(url: url)
-    guard let pista = try esperarAsyncPrueba({ try await asset.loadTracks(withMediaType: .video).first }) else {
-        throw Falla(description: "sin pista de video")
-    }
-    let lector = try AVAssetReader(asset: asset)
-    let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
-    lector.add(salida)
-    guard lector.startReading() else { throw Falla(description: "no pude leer \(url.lastPathComponent)") }
-    var pts: [Double] = []
-    while let m = salida.copyNextSampleBuffer() {
-        if CMSampleBufferGetImageBuffer(m) != nil { pts.append(CMSampleBufferGetPresentationTimeStamp(m).seconds) }
-    }
-    return pts
-}
-
 /// La primera pista de audio de un archivo, mono a 48 kHz, de 0 al final de la pista. Cada buffer se copia en el
 /// índice de su PTS.
 private func muestrasAudio(_ url: URL) throws -> [Float] {

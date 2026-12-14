@@ -131,16 +131,36 @@ func pruebasModelos() {
         func json(_ v: Int) -> String {
             "{\"version\":\(v),\"anchoPixeles\":100,\"altoPixeles\":50,\"escala\":2,\"duracion\":3,\"pantallaInicio\":0.1,\"muestras\":[],\"clics\":[]}"
         }
-        let u1 = dir.appendingPathComponent("e1.json"), u3 = dir.appendingPathComponent("e3.json")
+        let u1 = dir.appendingPathComponent("e1.json"), u4 = dir.appendingPathComponent("e4.json")
         try json(1).write(to: u1, atomically: true, encoding: .utf8)
-        try json(3).write(to: u3, atomically: true, encoding: .utf8)
+        try json(4).write(to: u4, atomically: true, encoding: .utf8)
         let e = try Eventos.cargar(u1)
         try igual(e.version, 1)
         try esperar(e.appsInicio == nil && e.microfonoInicio == nil && e.fuente == nil && e.desplazamientos == nil, "campos nuevos en nil")
-        do { _ = try Eventos.cargar(u3); throw Falla(description: "debía rechazar versión 3") }
-        catch let err as ErrorModelos { try igual(err, ErrorModelos.versionNueva(3))
-            try igual(err.errorDescription, "Esta grabación es de una versión más nueva de Seer (versión 3). Actualiza la app para abrirla.") }
-        try igual(Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 1, pantallaInicio: 0, muestras: [], clics: []).version, 2)
+        do { _ = try Eventos.cargar(u4); throw Falla(description: "debía rechazar versión 4") }
+        catch let err as ErrorModelos { try igual(err, ErrorModelos.versionNueva(4))
+            try igual(err.errorDescription, "Esta grabación es de una versión más nueva de Seer (versión 4). Actualiza la app para abrirla.") }
+        try igual(Eventos(anchoPixeles: 1, altoPixeles: 1, escala: 1, duracion: 1, pantallaInicio: 0, muestras: [], clics: []).version, 3)
+    }
+
+    prueba("Eventos: un eventos.json de versión 2 se lee con empalmes nil; v3 ida y vuelta") {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("grabadora-prueba-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let u2 = dir.appendingPathComponent("e2.json")
+        try "{\"version\":2,\"anchoPixeles\":100,\"altoPixeles\":50,\"escala\":2,\"duracion\":3,\"pantallaInicio\":0.1,\"muestras\":[],\"clics\":[]}"
+            .write(to: u2, atomically: true, encoding: .utf8)
+        let v2 = try Eventos.cargar(u2)
+        try igual(v2.version, 2)
+        try igual(v2.empalmes, nil)
+        let v3 = Eventos(anchoPixeles: 100, altoPixeles: 50, escala: 2, duracion: 9, pantallaInicio: 0.1,
+                         muestras: [], clics: [], empalmes: [2.5, 6])
+        let u3 = dir.appendingPathComponent("e3.json")
+        try v3.guardar(u3)
+        let leido = try Eventos.cargar(u3)
+        try igual(leido, v3)
+        try igual(leido.version, 3)
+        try igual(leido.empalmes, [2.5, 6])
     }
 
     prueba("proyecto: audio opcional e ida y vuelta") {

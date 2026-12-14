@@ -26,10 +26,14 @@ func aTiempoRelativo(_ c: [Clic], inicio: Double) -> [Clic] {
 /// principal para no perder la cadencia de 120 Hz). El temporizador corre en una cola serial `utility`; los
 /// monitores globales de eventos entregan en el hilo principal. Los arreglos pendientes y `forma` solo se
 /// tocan con `candado` tomado; el diario tiene su propio candado.
+///
+/// Con `reloj`, lo que cae en una pausa no llega al diario y lo de después va con su tiempo corrido. Los marcos del
+/// área no se descartan (siguen valiendo después de la pausa): uno de la pausa queda en su empalme.
 final class RegistroMouse {
     private let marcoInicial: CGRect
     private let seguirMarco: (() -> CGRect?)?
     private let diario: DiarioEventos?
+    private let reloj: RelojPausa?
     private let candado = NSLock()
     private var muestras: [MuestraMouse] = []
     private var clics: [Clic] = []
@@ -53,10 +57,11 @@ final class RegistroMouse {
 
     /// `marcoInicial`: la zona grabada en coordenadas globales de macOS. `seguirMarco` la consulta 10 veces
     /// por segundo (ventana que se mueve); `nil` o sin valor significa que no cambió.
-    init(marcoInicial: CGRect, seguirMarco: (() -> CGRect?)? = nil, diario: DiarioEventos? = nil) {
+    init(marcoInicial: CGRect, seguirMarco: (() -> CGRect?)? = nil, diario: DiarioEventos? = nil, reloj: RelojPausa? = nil) {
         self.marcoInicial = marcoInicial
         self.seguirMarco = seguirMarco
         self.diario = diario
+        self.reloj = reloj
         huellaFlecha = Self.huella(.arrow)
         huellaMano = Self.huella(.pointingHand)
         huellaTexto = Self.huella(.iBeam)
@@ -138,10 +143,14 @@ final class RegistroMouse {
     /// Manda al diario lo acumulado desde el último volcado.
     private func volcar() {
         candado.lock()
-        let (m, c, d, f) = (muestras, clics, desplazamientos, marcos)
+        var (m, c, d, f) = (muestras, clics, desplazamientos, marcos)
         muestras = []; clics = []; desplazamientos = []; marcos = []
         candado.unlock()
         guard let diario else { return }
+        if let reloj {
+            m = reloj.correr(m, tiempo: \.t); c = reloj.correr(c, tiempo: \.t); d = reloj.correr(d, tiempo: \.t)
+            f = f.map { var x = $0; x.t = reloj.limitado(x.t); return x }
+        }
         if !f.isEmpty { diario.anotar(.marcos(f)) }
         if !m.isEmpty { diario.anotar(.muestras(m)) }
         if !c.isEmpty { diario.anotar(.clics(c)) }

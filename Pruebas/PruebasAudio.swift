@@ -2,33 +2,6 @@ import Foundation
 import AVFoundation
 import CoreMedia
 
-/// Buffer de audio PCM float32 entrelazado con un seno de 440 Hz.
-private func bufferSeno(cuadros: Int, desde: Int, pts: Double, frecuencia: Double = 48000, canales: Int = 2) -> CMSampleBuffer {
-    var asbd = AudioStreamBasicDescription(
-        mSampleRate: frecuencia, mFormatID: kAudioFormatLinearPCM,
-        mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-        mBytesPerPacket: UInt32(4 * canales), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * canales),
-        mChannelsPerFrame: UInt32(canales), mBitsPerChannel: 32, mReserved: 0)
-    var formato: CMAudioFormatDescription?
-    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
-                                   magicCookie: nil, extensions: nil, formatDescriptionOut: &formato)
-    var datos = [Float](repeating: 0, count: cuadros * canales)
-    for i in 0..<cuadros {
-        let v = Float(0.5 * sin(2 * Double.pi * 440 * Double(desde + i) / frecuencia))
-        for c in 0..<canales { datos[i * canales + c] = v }
-    }
-    let bytes = datos.count * 4
-    var bloque: CMBlockBuffer?
-    CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
-                                       customBlockSource: nil, offsetToData: 0, dataLength: bytes, flags: 0, blockBufferOut: &bloque)
-    datos.withUnsafeBytes { _ = CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: bloque!, offsetIntoDestination: 0, dataLength: bytes) }
-    var buffer: CMSampleBuffer?
-    CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-        allocator: nil, dataBuffer: bloque!, formatDescription: formato!, sampleCount: cuadros,
-        presentationTimeStamp: CMTime(seconds: pts, preferredTimescale: 48000), packetDescriptions: nil, sampleBufferOut: &buffer)
-    return buffer!
-}
-
 /// Escribe 2 s de seno a `hz` y `canales` con un `EscritorDeAudio` de 128 kbps (como el micrófono) y devuelve la
 /// duración y la tasa de muestreo de la pista guardada.
 private func guardarSeno2s(hz: Double, canales: Int) throws -> (duracion: Double, tasa: Double) {
