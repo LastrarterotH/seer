@@ -196,6 +196,8 @@ final class LineaTiempo: NSView {
     private var puntaPintada: (texto: String, detalle: String, arrastre: Bool)?
     private var puntaAncho: CGFloat = 0
     private var barraActiva: Int?
+    /// Lo que se agarró al hacer mouseDown: durante el gesto el puntero sigue siendo el de ese golpe.
+    private var golpeGesto: GolpeBarra?
     private var arrastrandoRegla = false
     /// Los elementos de accesibilidad de las banderitas, vivos hasta la próxima consulta (ver `accessibilityChildren`).
     private var elementosMarcadores: [NSAccessibilityElement] = []
@@ -468,7 +470,7 @@ final class LineaTiempo: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }
 
@@ -492,18 +494,34 @@ final class LineaTiempo: NSView {
 
     private func ponerRecorrido(_ t: Double?) { if modelo.recorrido != t { modelo.recorrido = t } }
 
+    private func poner(_ c: CursorLinea) {
+        switch c {
+        case .flecha: NSCursor.arrow.set()
+        case .estirar: NSCursor.resizeLeftRight.set()
+        case .mano: NSCursor.openHand.set()
+        case .manoCerrada: NSCursor.closedHand.set()
+        }
+    }
+
+    /// El puntero bajo el mouse según lo que hay en la línea en ese punto.
+    private func cursorBajo(_ p: CGPoint) -> CursorLinea {
+        guard case .barra(let i) = zona(p) else { return .flecha }
+        return cursorLinea(golpe: barras[i].golpe(x: p.x, y: puntoEnBarra(i, p).y, contexto), arrastrando: false)
+    }
+
     override func mouseMoved(with e: NSEvent) {
         let p = puntoEnPistas(e)
         let z = zona(p)
         guard z != .nada else { ponerRecorrido(nil); NSCursor.arrow.set(); return }
         ponerRecorrido(tiempoBajoPuntero(x: Double(p.x), vista: modelo.vista, duracion: modelo.eventos.duracion, fps: modelo.fps))
-        if case .barra(let i) = z {
-            switch barras[i].golpe(x: p.x, y: puntoEnBarra(i, p).y, contexto) {
-            case .limite, .recorteInicio, .recorteFinal, .borde: NSCursor.resizeLeftRight.set()
-            case .bloque: NSCursor.openHand.set()
-            default: NSCursor.arrow.set()
-            }
-        } else { NSCursor.arrow.set() }
+        poner(cursorBajo(p))
+    }
+
+    /// AppKit lo pide al reevaluar los cursor rects (tras un redibujo o un cambio de selección); sin esto
+    /// devolvía el puntero a la flecha y el de estirar se veía solo a ratos.
+    override func cursorUpdate(with e: NSEvent) {
+        if let g = golpeGesto { poner(cursorLinea(golpe: g, arrastrando: true)) }
+        else { poner(cursorBajo(puntoEnPistas(e))) }
     }
 
     override func mouseExited(with e: NSEvent) {
@@ -531,6 +549,7 @@ final class LineaTiempo: NSView {
             fijarCabezal(p.x)
         case .barra(let i):
             barraActiva = i
+            golpeGesto = barras[i].golpe(x: p.x, y: puntoEnBarra(i, p).y, contexto)
             barras[i].ratonAbajo(e, en: puntoEnBarra(i, p), contexto)
         case .nada: break
         }
@@ -539,7 +558,11 @@ final class LineaTiempo: NSView {
     override func mouseDragged(with e: NSEvent) {
         let p = puntoEnPistas(e)
         if arrastrandoRegla { fijarCabezal(p.x) }
-        else if let i = barraActiva { barras[i].ratonArrastrado(e, en: puntoEnBarra(i, p), contexto) }
+        else if let i = barraActiva {
+            barras[i].ratonArrastrado(e, en: puntoEnBarra(i, p), contexto)
+            // Se repone en cada evento: un redibujo o un cambio de selección no lo devuelve a la flecha.
+            if let g = golpeGesto { poner(cursorLinea(golpe: g, arrastrando: true)) }
+        }
     }
 
     override func mouseUp(with e: NSEvent) {
@@ -548,6 +571,7 @@ final class LineaTiempo: NSView {
         if arrastrandoRegla { modelo.arrastre = nil }       // vuelve al reproductor, con una sola búsqueda
         arrastrandoRegla = false
         barraActiva = nil
+        golpeGesto = nil
         mouseMoved(with: e)
     }
 
