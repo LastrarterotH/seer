@@ -117,6 +117,25 @@ struct VistaLinea: Equatable {
     }
 }
 
+/// La vista tras un mapa nuevo (cortar, recuperar, una velocidad, deshacer, rehacer). El eje es el video final y se mueve
+/// bajo `t0`: si `t0` se quedara fijo, lo que se ve saltaría segundos y el cabezal podría salir de la vista. Así que:
+/// - `ajustada` (todo estaba a la vista): sigue todo a la vista, con el largo nuevo.
+/// - si no, el cabezal (segundos de la grabación) se queda en `xCabezal`, la x que tenía antes del cambio, cuando esa x
+///   estaba en la vista: `t0` se recalcula con el mapa nuevo. Fuera de la vista no hay nada que sostener y `t0` se queda.
+/// Al final `limitar`, que puede correrlo si cerca del final ya no alcanza.
+func vistaTrasMapa(_ v: VistaLinea, mapa: MapaTiempo, ajustada: Bool, cabezal: Double, xCabezal: Double?,
+                   duracion: Double, fps: Int) -> VistaLinea {
+    var n = v
+    n.mapa = mapa
+    if ajustada {
+        n.pps = n.ppsAjuste(duracion: duracion)
+    } else if let x = xCabezal, x.isFinite, x >= 0, x <= n.ancho {
+        n.t0 = n.aFinal(cabezal) - (x - VistaLinea.margen) / n.pps
+    }
+    n.limitar(duracion: duracion, fps: fps)
+    return n
+}
+
 struct MarcaRegla: Equatable { var t: Double; var mayor: Bool; var texto: String? }
 
 /// Con 5 o más puntos por cuadro, una marca por cuadro; si no, marcas por segundos. Solo entre 0 y el largo del eje (el del

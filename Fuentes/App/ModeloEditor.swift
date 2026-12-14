@@ -97,8 +97,9 @@ final class ModeloEditor {
     @ObservationIgnored let ondas: CacheOndas
     @ObservationIgnored private weak var app: ModeloApp?
     @ObservationIgnored private var turnoAviso = 0
-    /// El mapa cambió y la lupa todavía no se acomodó al largo nuevo (espera al final del gesto): si todo estaba a la vista.
-    @ObservationIgnored private var vistaAjustadaAntes: Bool?
+    /// El mapa cambió y la lupa todavía no se acomodó al largo nuevo (espera al final del gesto): si todo estaba a la vista
+    /// y la x del cabezal antes del cambio (`vistaTrasMapa`).
+    @ObservationIgnored private var vistaAntes: (ajustada: Bool, xCabezal: Double)?
     /// El gesto abierto lo abrió un campo de la fila de ajustes (`cambiarDeCampo`); `cerrarCampo` solo cierra ese.
     @ObservationIgnored var gestoDeCampo = false
     /// La pista del mouse que sigue el zoom, la misma que arma el Motor; se calcula la primera vez que se pide.
@@ -179,12 +180,14 @@ final class ModeloEditor {
         let enciendeLimpiar = nuevo.audio.limpiarVoz && !proyecto.audio.limpiarVoz
         let enciendeEmparejar = nuevo.audio.emparejarVolumen && !proyecto.audio.emparejarVolumen
         if nuevo.contenido != proyecto.contenido {
-            // Si todo estaba a la vista se mide con el mapa de antes: es lo que veía la persona.
-            if vistaAjustadaAntes == nil { vistaAjustadaAntes = vista.pps <= vista.ppsAjuste(duracion: eventos.duracion) * 1.001 }
+            // Se mide con el mapa de antes: es lo que veía la persona (todo a la vista o no, y dónde estaba el cabezal).
+            if vistaAntes == nil {
+                vistaAntes = (vista.pps <= vista.ppsAjuste(duracion: eventos.duracion) * 1.001, vista.x(cabezal))
+            }
             mapa = MapaTiempo(contenido: nuevo.contenido, duracion: eventos.duracion)
             vista.mapa = mapa
         }
-        if !estado.hayGesto, let ajustada = vistaAjustadaAntes { ajustarVistaAlMapa(ajustada) }
+        if !estado.hayGesto, let antes = vistaAntes { ajustarVistaAlMapa(antes) }
         if nuevo != proyecto { proyecto = nuevo }
         if puedeDeshacer != estado.puedeDeshacer { puedeDeshacer = estado.puedeDeshacer }
         if puedeRehacer != estado.puedeRehacer { puedeRehacer = estado.puedeRehacer }
@@ -197,14 +200,13 @@ final class ModeloEditor {
         revisarMusica()
     }
 
-    /// Cada mapa nuevo (cortar, recuperar, velocidad, deshacer, rehacer) ya está en la vista: aquí se acomoda la lupa al largo
-    /// nuevo. Si todo estaba a la vista sigue así; si no, la lupa se queda y se limita. Durante un gesto (un límite o un
-    /// recorte que se arrastra) espera al soltar: reacomodar la lupa en cada paso movería la línea bajo el puntero.
-    private func ajustarVistaAlMapa(_ ajustada: Bool) {
-        vistaAjustadaAntes = nil
-        var v = vista
-        if ajustada { v.pps = v.ppsAjuste(duracion: eventos.duracion) }
-        v.limitar(duracion: eventos.duracion, fps: fps)
+    /// Cada mapa nuevo (cortar, recuperar, velocidad, deshacer, rehacer) ya está en la vista: aquí se acomoda con
+    /// `vistaTrasMapa` (todo a la vista sigue así; con la lupa, el cabezal se queda en su x). Durante un gesto (un límite o
+    /// un recorte que se arrastra) espera al soltar: reacomodar la lupa en cada paso movería la línea bajo el puntero.
+    private func ajustarVistaAlMapa(_ antes: (ajustada: Bool, xCabezal: Double)) {
+        vistaAntes = nil
+        let v = vistaTrasMapa(vista, mapa: mapa, ajustada: antes.ajustada, cabezal: cabezal, xCabezal: antes.xCabezal,
+                              duracion: eventos.duracion, fps: fps)
         if v != vista { vista = v }
     }
 

@@ -166,8 +166,8 @@ struct Campo<Contenido: View>: View {
 
 /// Empieza y Termina: un tiempo en m:ss,cc del video final (decisión 1 de 1.2), como la regla y el reloj. `valor` y lo
 /// que recibe y devuelve `aplicar` son segundos de la grabación, lo que guardan los bloques: el campo muestra
-/// `aFinal(valor)` y lo escrito se limita al video final, va a su cuadro y vuelve con `campoAGrabacion` (un Termina en
-/// una unión se queda antes de lo cortado). `aplicar` lo lleva al modelo (donde `fijarInicio` y `fijarFin` lo limitan a
+/// `aFinal(valor)` y lo escrito se limita al video final, va a su cuadro y vuelve con `vueltaCampo`: un bloque por el mapa
+/// (con `esFin`, un Termina en una unión se queda antes de lo cortado), un pedazo desde sí mismo. `aplicar` lo lleva al modelo (donde `fijarInicio` y `fijarFin` lo limitan a
 /// sus vecinos) y devuelve el valor que quedó; su segundo parámetro dice si va dentro de una ráfaga de flechas (un gesto).
 /// Escribir y confirmar es un solo paso de deshacer; una ráfaga de flechas también, y Esc la abandona. `duracion` es la
 /// de la grabación.
@@ -179,6 +179,8 @@ struct CampoTiempoEditor: View {
     let activo: Bool
     let fps: Int
     let duracion: Double
+    /// Cómo vuelve a la grabación lo escrito (`vueltaCampo`).
+    let vuelta: VueltaCampo
     var dibujada = false
     let aplicar: (Double, Bool) -> Double
 
@@ -189,14 +191,12 @@ struct CampoTiempoEditor: View {
         }
     }
 
-    /// Termina es un fin: en una unión manda lo de antes.
-    private var esFin: Bool { etiqueta == "Termina" }
-
-    /// Un tiempo del video final, al cuadro, de vuelta a la grabación. El mapa se lee cada vez: en una ráfaga de flechas
-    /// cada paso puede cambiarlo.
+    /// Un tiempo del video final, al cuadro, de vuelta a la grabación. El mapa y el contenido se leen cada vez: en una
+    /// ráfaga de flechas cada paso puede cambiarlos.
     private func nuevo(_ tf: Double) -> Double {
         let mapa = modelo.mapa
-        return min(campoAGrabacion(cuadroMasCercano(min(tf, mapa.duracionFinal), fps: fps), mapa: mapa, esFin: esFin), duracion)
+        let t = vueltaCampo(cuadroMasCercano(min(tf, mapa.duracionFinal), fps: fps), vuelta, contenido: modelo.proyecto.contenido, mapa: mapa)
+        return min(max(t, 0), duracion)
     }
 
     private func confirmar(_ s: String) {
@@ -381,11 +381,11 @@ struct FilaAjustesEditor: View {
         let duracion = modelo.eventos.duracion
         return HStack(spacing: 12) {
             CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].inicio,
-                              activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, vuelta: .pedazo(i), dibujada: dibujada) { t, r in
                 modelo.fijarInicio(pedazo: i, t, enRafaga: r)
             }
             CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].fin,
-                              activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, vuelta: .pedazo(i), dibujada: dibujada) { t, r in
                 modelo.fijarFin(pedazo: i, t, enRafaga: r)
             }
             HStack(spacing: 6) {

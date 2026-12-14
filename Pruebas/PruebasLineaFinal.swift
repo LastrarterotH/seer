@@ -278,6 +278,60 @@ func pruebasLineaFinal() {
         try igual(textoDesdeHasta(16, 24, vista: vistaFinal(mapa: .identidad(duracion: 30))).detalle, "8,00 s")
     }
 
+    // Ronda de arreglos 1.
+
+    prueba("línea final: cortar, recuperar y deshacer con la lupa dejan el cabezal en su x") {
+        let abc = [Pedazo(inicio: 0, fin: 10), Pedazo(inicio: 10, fin: 20), Pedazo(inicio: 20, fin: 30)]
+        var cortado = abc; cortado[1].cortado = true
+        let antes = MapaTiempo(contenido: abc, duracion: 30), despues = MapaTiempo(contenido: cortado, duracion: 30)
+        // Con la lupa (6,8 s a la vista) el cabezal en 15 está a 134 pt.
+        let v = VistaLinea(t0: 12, pps: 40, ancho: 300, mapa: antes)
+        let x = v.x(15)
+        try cerca(x, m + 120, 1e-9)
+        // Cortar el pedazo del cabezal: el cabezal pasa a la unión (10 final) y queda en la misma x.
+        let c = vistaTrasMapa(v, mapa: despues, ajustada: false, cabezal: 15, xCabezal: x, duracion: 30, fps: 30)
+        try cerca(c.x(15), x, 1e-9)
+        try cerca(c.t0, 7, 1e-9)
+        try igual(c.pps, 40)
+        // Recuperar o deshacer: vuelve adonde estaba.
+        let r = vistaTrasMapa(c, mapa: antes, ajustada: false, cabezal: 15, xCabezal: c.x(15), duracion: 30, fps: 30)
+        try cerca(r.x(15), x, 1e-9)
+        try cerca(r.t0, 12, 1e-9)
+        // Si no se puede (cortar el último pedazo con el cabezal en él) la vista se limita y el cabezal sigue a la vista.
+        var sinFinal = abc; sinFinal[2].cortado = true
+        let fin = VistaLinea(t0: 22, pps: 40, ancho: 300, mapa: antes)
+        let f = vistaTrasMapa(fin, mapa: MapaTiempo(contenido: sinFinal, duracion: 30), ajustada: false, cabezal: 23,
+                              xCabezal: fin.x(23), duracion: 30, fps: 30)
+        try cerca(f.t0, 20 - f.visible, 1e-9)
+        try esperar(f.x(23) >= 0 && f.x(23) <= f.ancho)
+        // Con el cabezal fuera de la vista no hay x que guardar: `t0` se queda y se limita.
+        let lejos = vistaTrasMapa(v, mapa: despues, ajustada: false, cabezal: 2, xCabezal: v.x(2), duracion: 30, fps: 30)
+        try cerca(lejos.t0, 12, 1e-9)
+        // Todo a la vista sigue todo a la vista con el largo nuevo.
+        let todo = VistaLinea(t0: 0, pps: (300 - 2 * m) / 30, ancho: 300, mapa: antes)
+        let t = vistaTrasMapa(todo, mapa: despues, ajustada: true, cabezal: 15, xCabezal: todo.x(15), duracion: 30, fps: 30)
+        try cerca(t.pps, (300 - 2 * m) / 20, 1e-9)
+        try igual(t.t0, 0)
+        try igual(t.mapa, despues)
+    }
+
+    prueba("línea final: una flecha en el campo de un pedazo mueve un cuadro junto a un corte") {
+        // A = [0,10), B cortado [10,14), C = [14,30): Termina de A y Empieza de C muestran 0:10,00.
+        let abc = [Pedazo(inicio: 0, fin: 10), Pedazo(inicio: 10, fin: 14, cortado: true), Pedazo(inicio: 14, fin: 30)]
+        let mapa = MapaTiempo(contenido: abc, duracion: 30)
+        func vuelta(_ tf: Double, _ v: VueltaCampo) -> Double { vueltaCampo(tf, v, contenido: abc, mapa: mapa) }
+        try cerca(vuelta(10 + 1.0 / 30, .pedazo(0)), 10 + 1.0 / 30, 1e-9)     // ↑ en Termina de A: un cuadro de B, no 14,03
+        try cerca(vuelta(10 - 1.0 / 30, .pedazo(2)), 14 - 1.0 / 30, 1e-9)     // ↓ en Empieza de C: un cuadro de B, no 9,97
+        try cerca(vuelta(9, .pedazo(0)), 9, 1e-9)
+        // En un pedazo a ×2 el campo cuenta a su velocidad.
+        let rapido = [Pedazo(inicio: 0, fin: 10), Pedazo(inicio: 10, fin: 14, cortado: true), Pedazo(inicio: 14, fin: 30, velocidad: 2)]
+        try cerca(vueltaCampo(10.5, .pedazo(2), contenido: rapido, mapa: MapaTiempo(contenido: rapido, duracion: 30)), 15, 1e-9)
+        // Los bloques (zoom, cámara, audio) siguen con `campoAGrabacion`.
+        try cerca(vuelta(10, .bloque(esFin: true)), 10, 1e-9)
+        try cerca(vuelta(10, .bloque(esFin: false)), 14, 1e-9)
+        try cerca(vuelta(10, .pedazo(9)), 14, 1e-9)                               // un índice que ya no existe: como un bloque
+    }
+
     prueba("línea final: el reloj dice el largo final y lo grabado") {
         try igual(textoDuracionFinal(104), "de 1:44,00")
         try igual(textoGrabacion(125), "Grabación 2:05,00")

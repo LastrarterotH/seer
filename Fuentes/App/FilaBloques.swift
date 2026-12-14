@@ -69,11 +69,11 @@ struct FilaDeZoom: View {
                 .init(titulo: "Fijo", encendida: !f.sigueMouse) { modelo.fijarZoom(i) },
             ], compacto: !etiquetas)
             CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].inicio,
-                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioZoom(i, t, enRafaga: r)
             }
             CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].fin,
-                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinZoom(i, t, enRafaga: r)
             }
             CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
@@ -166,11 +166,11 @@ struct FilaDeCamara: View {
                 GrupoEsquinas(actual: esquina) { modelo.cambiarPosicionCamara(i, .esquina($0)) }
             }
             CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].inicio,
-                              activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioCamara(i, t, enRafaga: r)
             }
             CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].fin,
-                              activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinCamara(i, t, enRafaga: r)
             }
             CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
@@ -239,11 +239,11 @@ struct FilaDeTramo: View {
         let tramo = modelo.proyecto.tramos(carril)[i]
         HStack(spacing: 12) {
             CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: tramo.inicio,
-                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioTramo(carril, i, t, enRafaga: r)
             }
             CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: tramo.fin,
-                              activo: true, fps: modelo.fps, duracion: duracion, dibujada: dibujada) { t, r in
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinTramo(carril, i, t, enRafaga: r)
             }
             CampoVolumen(modelo: modelo, etiqueta: etiquetaCampoVolumen, valor: f.volumen, dibujada: dibujada, mostrarEtiqueta: etiquetas) { v, r in

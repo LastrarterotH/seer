@@ -115,6 +115,26 @@ func campoAGrabacion(_ tf: Double, mapa: MapaTiempo, esFin: Bool) -> Double {
     return min(tr.inicio + (tf - tr.inicioFinal) * tr.velocidad, tr.fin)
 }
 
+/// Cómo vuelve a la grabación lo escrito en Empieza o Termina. Un bloque libre (zoom, cámara, audio) pasa por el mapa
+/// (`campoAGrabacion`). Un pedazo cuenta desde sí mismo: mover su borde cambia el mapa alrededor (recupera o corta lo
+/// del lado), y traducir por el mapa de todo saltaría por encima de un corte vecino. Es la misma cuenta que el arrastre
+/// del límite (`tiempoDeLimite`).
+enum VueltaCampo: Equatable { case bloque(esFin: Bool), pedazo(Int) }
+
+/// Lo escrito en un campo (tiempo del video final) en segundos de la grabación. En un pedazo i: su inicio más lo que va
+/// desde su inicio en el video final, a su velocidad (puede caer fuera del pedazo; `fijarInicio` y `fijarFin` lo limitan a
+/// los vecinos). Un pedazo que ya no existe cuenta como un bloque de inicio.
+func vueltaCampo(_ tf: Double, _ v: VueltaCampo, contenido: [Pedazo], mapa: MapaTiempo) -> Double {
+    switch v {
+    case .bloque(let esFin):
+        return campoAGrabacion(tf, mapa: mapa, esFin: esFin)
+    case .pedazo(let i):
+        guard contenido.indices.contains(i) else { return campoAGrabacion(tf, mapa: mapa, esFin: false) }
+        let p = contenido[i]
+        return p.inicio + (min(max(tf, 0), mapa.duracionFinal) - mapa.aFinal(p.inicio)) * p.velocidad
+    }
+}
+
 /// El cuadro más cercano a `t`, nunca antes de 0.
 func cuadroMasCercano(_ t: Double, fps: Int) -> Double {
     guard t.isFinite else { return 0 }
