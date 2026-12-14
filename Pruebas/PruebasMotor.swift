@@ -96,6 +96,20 @@ func pruebasMotor() {
         try cercaColor(colorEn(c, x: 192, y: 108), colorEn(antes, x: 192, y: 108), 0.01)
     }
 
+    prueba("modo Ventana llegando al borde: las puntas toman el color de la ventana, sin fondo") {
+        // "Como la grabación" y margen 0: Esquinas dice "Llega al borde", así que no puede quedar fondo en las puntas.
+        var p = proyecto(); p.estilo.proporcion = .grabacion; p.estilo.margen = 0
+        let antes = try motor(p, eventos()).cuadro(en: 1, pantalla: ventanaSobreNegro, camara: nil)
+        let c = try motor(p, eventosVentana).cuadro(en: 1, pantalla: ventanaSobreNegro, camara: nil)
+        let w = Int(c.extent.width), h = Int(c.extent.height)
+        for (x, y) in [(1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2)] {
+            let px = colorEn(c, x: x, y: y)
+            try esperar(px.b > 0.8 && px.r < 0.2, "(\(x), \(y)) debería ser del azul de la ventana y es \(px)")
+        }
+        try cercaColor(colorEn(c, x: w / 2, y: h / 2), colorEn(antes, x: w / 2, y: h / 2), 0.01)
+        try cercaColor(colorEn(c, x: 1, y: h / 2), colorEn(antes, x: 1, y: h / 2), 0.01)
+    }
+
     prueba("zoom fijo muestra la mitad izquierda") {
         let mitad = liso(verde, 800, 1000).composited(over: liso(azul, 1600, 1000))
         let z = BloqueZoom(inicio: 0, fin: 10, nivel: 2, modo: .fijo(centro: CGPoint(x: 0.25, y: 0.5)))

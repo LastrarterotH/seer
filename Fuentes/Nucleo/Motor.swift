@@ -25,6 +25,9 @@ final class Motor {
     private let mascaraEsquinas: CIImage
     /// Modo Ventana: la forma de las esquinas de la ventana, del tamaño de la grabación (ver `EsquinaVentana`).
     private let mascaraVentana: CIImage?
+    /// Modo Ventana llegando al borde: el lado de su esquina, en píxeles de la grabación. Ahí no hay esquinas (Esquinas dice
+    /// "Llega al borde"), así que las puntas de la ventana se rellenan con su propio borde en vez de mostrar el fondo.
+    private let ladoRelleno: Int?
     private let areaCI: CGRect
     private let encuadre: Encuadre
     private let pistaZoom: PistaMouse        // la que sigue `.sigueMouse`
@@ -86,27 +89,15 @@ final class Motor {
         let ancho = Double(lienzo.width), alto = Double(lienzo.height)
         let escalaAlto = alto / 1080
 
-        // Área de contenido: aspecto de la pantalla dentro del lienzo menos el margen, centrada.
-        // En 16:9 el margen es `margen * alto` por los cuatro lados (como siempre); con "Como la grabación" es el lienzo
-        // escalado por (1 - 2·margen): el Tamaño es el mismo porcentaje del ancho y del alto.
-        let disponible: CGSize
-        if estilo.proporcion == .grabacion {
-            disponible = CGSize(width: ancho * (1 - 2 * estilo.margen), height: alto * (1 - 2 * estilo.margen))
-        } else {
-            let m = estilo.margen * alto
-            disponible = CGSize(width: ancho - 2 * m, height: alto - 2 * m)
-        }
+        // Área de contenido: aspecto de la pantalla dentro del lienzo menos el margen, centrada (`areaGrabacion`).
         let puntos = eventos.tamanoPuntos
-        let k = min(disponible.width / puntos.width, disponible.height / puntos.height)
-        var w = puntos.width * k, h = puntos.height * k
-        // El ancho del lienzo "como la grabación" se redondea al par: si falta menos de un píxel, la grabación llena el
-        // cuadro justo (sin una rendija de fondo en los bordes).
-        if abs(w - disponible.width) <= 1 { w = disponible.width }
-        if abs(h - disponible.height) <= 1 { h = disponible.height }
-        areaContenido = CGRect(x: (ancho - w) / 2, y: (alto - h) / 2, width: w, height: h)
+        areaContenido = areaGrabacion(lienzo: lienzo, estilo: estilo, puntos: puntos)
+        let w = areaContenido.width, h = areaContenido.height
         areaCI = CGRect(x: areaContenido.minX, y: alto - areaContenido.maxY, width: w, height: h)
-        // En modo Ventana el área se redondea al menos como la ventana, para que su sombra calce con ella.
-        let radioVentana = (eventos.esquinaVentana?.radio ?? 0) / eventos.escala * (w / puntos.width)
+        // En modo Ventana el área se redondea al menos como la ventana, para que su sombra calce con ella; si la
+        // grabación llega al borde, no: ahí las puntas se rellenan (paso 0).
+        let alBorde = grabacionLlegaAlBorde(estilo)
+        let radioVentana = alBorde ? 0 : (eventos.esquinaVentana?.radio ?? 0) / eventos.escala * (w / puntos.width)
         let radio = max(radioEsquinasEfectivo(estilo) * escalaAlto, radioVentana)
         let completo = CGRect(x: 0, y: 0, width: ancho, height: alto)
 
@@ -125,6 +116,7 @@ final class Motor {
         }
         mascaraEsquinas = Motor.rectRedondeado(areaCI, radio: radio, color: CIColor.white)
         mascaraVentana = eventos.esquinaVentana?.mascara(ancho: eventos.anchoPixeles, alto: eventos.altoPixeles)
+        ladoRelleno = alBorde ? eventos.esquinaVentana.map(\.lado) : nil
 
         // Pistas.
         let mousePropio = estilo.cursor.volverAlInicio ? conVueltaAlInicio(eventos.muestras, mapa: mapa) : eventos.muestras
@@ -218,6 +210,13 @@ final class Motor {
                 kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: e),
                 kCIInputMaskImageKey: m.transformed(by: ajuste)])
                 .unpremultiplyingAlpha().cropped(to: e)
+            // Llegando al borde, la punta transparente se tapa estirando hacia el lado la columna que queda justo
+            // pasada la curva: el borde de arriba y el de abajo siguen derechos hasta la orilla.
+            if let lado = ladoRelleno, 2 * (lado + 1) < eventos.anchoPixeles {
+                let px = e.width / Double(eventos.anchoPixeles)
+                let relleno = pantalla.cropped(to: e.insetBy(dx: Double(lado + 1) * px, dy: 0)).clampedToExtent().cropped(to: e)
+                fuente = fuente.composited(over: relleno).cropped(to: e)
+            }
         }
 
         // 1. Pulsos y cursor sobre la pantalla, en píxeles de origen.
