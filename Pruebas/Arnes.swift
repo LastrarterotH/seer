@@ -36,12 +36,16 @@ func huellaBits(_ valores: [Double]) -> UInt64 {
     return h
 }
 
-/// El mouse en `desde` de 0 a 2 s y en `hasta` de 2 a 4 s, cada 1/120 s: los dos lados de una pausa reanudada en 2 s.
-func muestrasConEmpalme(desde a: CGPoint = .zero, hasta b: CGPoint = CGPoint(x: 1000, y: 600)) -> [MuestraMouse] {
-    (0...480).map { i in
-        let t = Double(i) / 120
-        return MuestraMouse(t: t, x: t < 2 ? a.x : b.x, y: t < 2 ? a.y : b.y, forma: .flecha)
-    }
+/// Los dos lados de una pausa reanudada en 2 s, como los deja el registro: el mouse en `desde` hasta `2 − antes` y en
+/// `hasta` desde `2 + despues`, cada 1/120 s entre 0 y 4 s, sin ninguna muestra en el empalme (las de la pausa se
+/// descartan).
+func muestrasConEmpalme(desde a: CGPoint = .zero, hasta b: CGPoint = CGPoint(x: 1000, y: 600),
+                        antes: Double = 0.004, despues: Double = 0.004) -> [MuestraMouse] {
+    let previas = stride(from: 2 - antes, through: 0, by: -1.0 / 120).reversed()
+        .map { MuestraMouse(t: $0, x: a.x, y: a.y, forma: .flecha) }
+    let siguientes = stride(from: 2 + despues, through: 4, by: 1.0 / 120)
+        .map { MuestraMouse(t: $0, x: b.x, y: b.y, forma: .flecha) }
+    return previas + siguientes
 }
 
 func cercaRect(_ a: CGRect, _ b: CGRect, _ tol: Double = 1e-4, linea: Int = #line) throws {

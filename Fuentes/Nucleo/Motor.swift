@@ -133,7 +133,7 @@ final class Motor {
         pistaZoom = pistaDeZoom(eventos)
         puntosPantalla = puntos
         opacidadCursor = PistaOpacidad(muestras: mousePropio, clics: eventos.clics, tamanoPuntos: puntos,
-                                       ocultarQuieto: estilo.cursor.ocultarQuieto)
+                                       ocultarQuieto: estilo.cursor.ocultarQuieto, empalmes: eventos.empalmes ?? [])
         encuadre = Encuadre(zooms: proyecto.zooms, pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados

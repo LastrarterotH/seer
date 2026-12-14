@@ -1,10 +1,18 @@
 import Foundation
 
 /// Pista de posiciones del mouse ordenada por tiempo; consultas por búsqueda binaria.
+/// Nunca interpola a través de un empalme (`Eventos.empalmes`): la grabación no tiene muestras en la pausa, y entre la última
+/// de antes y la primera de después el mouse no pasó por el medio. Antes del empalme vale la última de antes; desde él, la
+/// primera de después (posición y forma).
 struct PistaMouse {
     let muestras: [MuestraMouse]
+    /// Ordenados, en el tiempo de las muestras.
+    let empalmes: [Double]
 
-    init(muestras: [MuestraMouse]) { self.muestras = muestras }
+    init(muestras: [MuestraMouse], empalmes: [Double] = []) {
+        self.muestras = muestras
+        self.empalmes = empalmes.sorted()
+    }
 
     /// Índice de la última muestra con t <= instante, o nil si el instante es anterior a todas.
     private func indice(en t: Double) -> Int? {
@@ -16,11 +24,25 @@ struct PistaMouse {
         return lo == 0 ? nil : lo - 1
     }
 
+    /// El primer empalme en (a, b], si lo hay.
+    private func empalme(entre a: Double, _ b: Double) -> Double? {
+        var lo = 0, hi = empalmes.count   // el primero > a
+        while lo < hi {
+            let medio = (lo + hi) / 2
+            if empalmes[medio] <= a { lo = medio + 1 } else { hi = medio }
+        }
+        return lo < empalmes.count && empalmes[lo] <= b ? empalmes[lo] : nil
+    }
+
     func posicion(en t: Double) -> CGPoint {
         guard let primera = muestras.first, let ultima = muestras.last else { return .zero }
         guard let i = indice(en: t) else { return CGPoint(x: primera.x, y: primera.y) }
         if i >= muestras.count - 1 { return CGPoint(x: ultima.x, y: ultima.y) }
         let a = muestras[i], b = muestras[i + 1]
+        if !empalmes.isEmpty, let e = empalme(entre: a.t, b.t) {
+            let m = t < e ? a : b
+            return CGPoint(x: m.x, y: m.y)
+        }
         let d = b.t - a.t
         let k = d > 0 ? (t - a.t) / d : 0
         return CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k)
@@ -29,23 +51,27 @@ struct PistaMouse {
     func forma(en t: Double) -> FormaCursor {
         guard let primera = muestras.first else { return .flecha }
         guard let i = indice(en: t) else { return primera.forma }
+        if !empalmes.isEmpty, i + 1 < muestras.count, let e = empalme(entre: muestras[i].t, muestras[i + 1].t), t >= e {
+            return muestras[i + 1].forma
+        }
         return muestras[i].forma
     }
 }
 
 /// Resorte críticamente amortiguado que persigue la pista cruda. Cada paso usa la solución
 /// exacta (forma cerrada) con el objetivo fijo durante el paso, así nunca se pasa del objetivo.
-/// `empalmes` (segundos de la grabación, los de `Eventos.empalmes`) son cortes secos: en el primer paso con t >= un empalme
-/// la posición toma la de la pista cruda en ese instante y la velocidad vuelve a 0, en los dos ejes; así el cursor no se
-/// desliza entre los dos lados de una pausa. Los que no pasan de la primera muestra no cambian nada.
+/// `empalmes` (segundos de la grabación, los de `Eventos.empalmes`) son cortes secos: el objetivo y la pista que sale no
+/// interpolan a través de ellos (`PistaMouse`) y en el primer paso con t >= un empalme la posición toma la primera muestra de después y la velocidad
+/// vuelve a 0, en los dos ejes; así el cursor no se desliza entre los dos lados de una pausa. Los que no pasan de la primera
+/// muestra no cambian nada.
 func suavizar(_ muestras: [MuestraMouse], frecuencia: Double, paso: Double = 1.0 / 240, empalmes: [Double] = []) -> PistaMouse {
     guard let primera = muestras.first, let ultima = muestras.last else { return PistaMouse(muestras: []) }
-    let cruda = PistaMouse(muestras: muestras)
+    let cortes = empalmes.filter { $0 > primera.t }.sorted()
+    let cruda = PistaMouse(muestras: muestras, empalmes: cortes)
     let w = 2 * Double.pi * frecuencia
     let decaimiento = exp(-w * paso)
     var x = primera.x, y = primera.y, vx = 0.0, vy = 0.0
     let pasos = max(0, Int(((ultima.t - primera.t) / paso).rounded(.down)))
-    let cortes = empalmes.filter { $0 > primera.t }.sorted()
     var siguienteCorte = 0
     var salida: [MuestraMouse] = []
     salida.reserveCapacity(pasos + 1)
@@ -66,7 +92,9 @@ func suavizar(_ muestras: [MuestraMouse], frecuencia: Double, paso: Double = 1.0
         avanzar(&x, &vx, objetivo: objetivo.x)
         avanzar(&y, &vy, objetivo: objetivo.y)
     }
-    return PistaMouse(muestras: salida)
+    // La suavizada tampoco interpola a través del empalme: entre el último paso de antes y el primero de después no hay
+    // un deslizamiento de un paso.
+    return PistaMouse(muestras: salida, empalmes: cortes)
 }
 
 func frecuenciaCursor(suavizado: Double) -> Double { 14 - 11 * suavizado }
@@ -81,8 +109,9 @@ struct PistaOpacidad {
 
     private static let espera = 2.0, caida = 0.3, subida = 0.15, umbral = 2.0
 
-    init(muestras: [MuestraMouse], clics: [Clic], tamanoPuntos: CGSize, ocultarQuieto: Bool) {
-        pista = PistaMouse(muestras: muestras)
+    /// `empalmes`: la posición con que se mira si el cursor está fuera del área no interpola a través de ellos (`PistaMouse`).
+    init(muestras: [MuestraMouse], clics: [Clic], tamanoPuntos: CGSize, ocultarQuieto: Bool, empalmes: [Double] = []) {
+        pista = PistaMouse(muestras: muestras, empalmes: empalmes)
         tamano = tamanoPuntos
         self.ocultarQuieto = ocultarQuieto
         guard ocultarQuieto else { return }
@@ -213,5 +242,5 @@ func asentarAlFinal(_ pista: PistaMouse, destino: CGPoint, mapa: MapaTiempo) -> 
     let tLlegada = mapa.aGrabacion(llegada)
     salida.append(MuestraMouse(t: tLlegada, x: destino.x, y: destino.y, forma: pista.forma(en: tLlegada)))
     if ultima.t > tLlegada { salida.append(MuestraMouse(t: ultima.t, x: destino.x, y: destino.y, forma: ultima.forma)) }
-    return PistaMouse(muestras: salida)
+    return PistaMouse(muestras: salida, empalmes: pista.empalmes)
 }

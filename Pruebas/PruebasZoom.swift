@@ -25,6 +25,7 @@ func pruebasZoom() {
         let p = pistaDeZoom(ev)
         try cerca(p.posicion(en: 2.0).x, 1000, 0.5); try cerca(p.posicion(en: 2.05).x, 1000, 0.5)
         try cerca(p.posicion(en: 2.05).y, 600, 0.5)
+        try cerca(p.posicion(en: 2.01).x, 1000, 1e-9); try cerca(p.posicion(en: 2.2).x, 1000, 1e-9)
     }
     prueba("zoom automático: sin clics no hay zoom") { try igual(zoomsAutomaticos(clics: [], duracion: 60), []) }
     prueba("zoom automático: un clic") { try igual(bloques([10]), [b(9.4, 12.0)]) }

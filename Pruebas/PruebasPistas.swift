@@ -31,7 +31,7 @@ func pruebasPistas() {
         try esperar(p.posicion(en: 1.0).x > 99.9)
     }
     prueba("suavizar salta en el empalme sin deslizarse") {
-        // x = 0 de 0 a 2 s y x = 1000 de 2 a 4 s, cada 1/120 (y de 0 a 600)
+        // x = 0 hasta 1,996 s y x = 1000 desde 2,004 s, cada 1/120 (y de 0 a 600), sin muestra en el empalme 2
         let s = muestrasConEmpalme()
         let p = suavizar(s, frecuencia: 1.0, empalmes: [2])
         try cerca(p.posicion(en: 2.0).x, 1000, 0.5); try cerca(p.posicion(en: 2.05).x, 1000, 0.5)
@@ -40,10 +40,41 @@ func pruebasPistas() {
         try esperar(sin.posicion(en: 2.05).x < 900)      // sin empalme sí se desliza
         try igual(p.posicion(en: 1.9), sin.posicion(en: 1.9))   // antes del empalme, lo mismo de siempre
     }
+    prueba("suavizar: con el muestreo real, el cursor (f 10,7) y el zoom (f 1) ya están del otro lado en 2,01 y 2,2 s") {
+        // La última muestra antes del empalme y la primera después, desfasadas como en una grabación a 120 Hz.
+        for (antes, despues) in [(0.0001, 0.008), (0.004, 0.004), (0.008, 0.0001)] {
+            let s = muestrasConEmpalme(antes: antes, despues: despues)
+            for f in [frecuenciaCursor(suavizado: 0.3), 1.0] {
+                let p = suavizar(s, frecuencia: f, empalmes: [2])
+                for t in [2.01, 2.2] {
+                    let q = p.posicion(en: t)
+                    try esperar(abs(q.x - 1000) < 1e-9 && abs(q.y - 600) < 1e-9, "antes \(antes), después \(despues), f \(f): \(q) en \(t)")
+                }
+            }
+        }
+    }
+    prueba("PistaMouse no interpola a través de un empalme: posición y forma") {
+        let s = [m(1.996, 0, 0), MuestraMouse(t: 2.004, x: 1000, y: 600, forma: .mano)]
+        let p = PistaMouse(muestras: s, empalmes: [2])
+        try igual(p.posicion(en: 1.999), CGPoint(x: 0, y: 0)); try igual(p.forma(en: 1.999), .flecha)
+        try igual(p.posicion(en: 2.0), CGPoint(x: 1000, y: 600)); try igual(p.forma(en: 2.0), .mano)
+        try igual(p.posicion(en: 2.002), CGPoint(x: 1000, y: 600)); try igual(p.forma(en: 2.002), .mano)
+        let sin = PistaMouse(muestras: s)
+        try cerca(sin.posicion(en: 2.0).x, 500, 1e-6); try igual(sin.forma(en: 2.002), .flecha)   // sin empalmes, como siempre
+    }
+    prueba("opacidad: con un empalme, fuera del área se mira sin interpolar a través de la pausa") {
+        // Antes de la pausa el mouse estaba muy fuera del área; después, dentro.
+        let s = [m(1.996, -1000, 200), m(2.004, 500, 200), m(3, 500, 200)]
+        let con = PistaOpacidad(muestras: s, clics: [], tamanoPuntos: area, ocultarQuieto: false, empalmes: [2])
+        let sin = PistaOpacidad(muestras: s, clics: [], tamanoPuntos: area, ocultarQuieto: false)
+        try cerca(con.opacidad(en: 2.001), 1, 1e-9)
+        try cerca(sin.opacidad(en: 2.001), 0, 1e-9)   // interpolado, el punto aún cae fuera
+        try cerca(con.opacidad(en: 1.999), 0, 1e-9)
+    }
     prueba("suavizar: un empalme en 0 o antes de la primera muestra no cambia nada") {
         let s = muestrasConEmpalme()
         try igual(suavizar(s, frecuencia: 1.0, empalmes: [0]).muestras, suavizar(s, frecuencia: 1.0).muestras)
-        let tarde = Array(s.dropFirst(12))   // la primera muestra en 0,1 s
+        let tarde = Array(s.dropFirst(12))   // la primera muestra pasado 0,1 s
         try igual(suavizar(tarde, frecuencia: 1.0, empalmes: [0, 0.05, 0.1]).muestras, suavizar(tarde, frecuencia: 1.0).muestras)
     }
     prueba("suavizar: el corte seco va en tiempo de grabación, aunque el empalme caiga en un pedazo cortado o acelerado") {

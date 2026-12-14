@@ -90,14 +90,19 @@ func pruebasMotor() {
     prueba("motor: el cursor salta en el empalme sin deslizarse") {
         let cur = EstiloCursor(nombre: "mac", tamano: 10, suavizado: 0.3, ocultarQuieto: false, pulsoClic: true)
         let quieto = try motor(proyecto(cursor: cur), eventos(muestras: [MuestraMouse(t: 0, x: 1200, y: 500, forma: .flecha)]))
-        var e = eventos(muestras: muestrasConEmpalme(desde: CGPoint(x: 400, y: 500), hasta: CGPoint(x: 1200, y: 500)))
+        // La última muestra antes 0,1 ms antes del empalme y la primera después 8 ms tarde, como con el registro a 120 Hz.
+        var e = eventos(muestras: muestrasConEmpalme(desde: CGPoint(x: 400, y: 500), hasta: CGPoint(x: 1200, y: 500),
+                                                     antes: 0.0001, despues: 0.008))
         let sinEmpalme = try motor(proyecto(cursor: cur), e)
         e.empalmes = [2]
         let conEmpalme = try motor(proyecto(cursor: cur), e)
-        let referencia = quieto.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil)
-        try esperar(diferenciaMaxima(conEmpalme.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil), referencia) <= 1,
-                    "con el empalme el cursor no está ya del otro lado")
-        try esperar(diferenciaMaxima(sinEmpalme.cuadro(en: 2.02, pantalla: pantallaAzul, camara: nil), referencia) > 1,
+        for t in [2.01, 2.2] {
+            let referencia = quieto.cuadro(en: t, pantalla: pantallaAzul, camara: nil)
+            try esperar(diferenciaMaxima(conEmpalme.cuadro(en: t, pantalla: pantallaAzul, camara: nil), referencia) <= 1,
+                        "con el empalme el cursor no está ya del otro lado en \(t)")
+        }
+        try esperar(diferenciaMaxima(sinEmpalme.cuadro(en: 2.01, pantalla: pantallaAzul, camara: nil),
+                                     quieto.cuadro(en: 2.01, pantalla: pantallaAzul, camara: nil)) > 1,
                     "sin el empalme el cursor ya llegó: la prueba no mide nada")
     }
     prueba("motor: cursor ilustrado") {
