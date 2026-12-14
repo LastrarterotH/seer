@@ -65,6 +65,7 @@ pruebasExportados()
 pruebasPausa()
 pruebasEscritorio()
 pruebasEsquinasVentana()
+pruebasTamanoExportacion()
 
 print("\n\(total - fallos) de \(total) pruebas pasaron")
 exit(fallos == 0 ? 0 : 1)

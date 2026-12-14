@@ -16,7 +16,7 @@ enum Muestras {
 
     /// Escribe listo, listo-microfono (el recuadro del micrófono encendido), guardado (y guardado-mudo, la variante con el micrófono mudo), exportando, rescatada, error,
     /// grabando, barra, ajustes, zona (el selector con una zona previa) y cuenta (la tarjeta con el marco),
-    /// grabaciones (la ventana con cuatro, una exportándose, cada una con "Editar") y grabaciones-vacia, editor-inicial (la ventana del editor con la vista previa y la fila de atajos), editor-contenido y editor-rango (con su fila de ajustes), editor-chico y editor-chico-pedazo (1100 × 720), editor-aviso y editor-atajos (la hoja del "?"), editor-estilos, editor-estilos-1280, editor-estilos-chico, estilos-cursor, estilos-cursor-formas, estilos-cursor-color, estilos-cursor-onda, editor-estilos-cursor-1280, cursores-lamina, estilos-lista, estilos-guardar, estilos-sin-guardar, editor-estilos-chico-lista, estilos-aviso, estilos-fondo-noche, estilos-fondo-favoritos, estilos-fondo-degradado, estilos-fondo-desde, estilos-fondo-color, estilos-fondo-imagen, estilos-fondo-quitar, estilos-camara y estilos-sin-camara (el panel de estilos) y editor-recorrido (la nota "Viendo…"), editor-exportar (la hoja de Exportar), editor-exportando (el botón al 45 %) y editor-otra-exportacion (el botón inactivo con su ayuda), y aviso (el aviso en vivo del micrófono mudo sobre el marco de la zona) y primer-uso (la bienvenida de permisos) y bienvenida y bienvenida-brillo (la ventana de bienvenida al abrir la app, sin y con el brillo a mitad de su recorrido), todos .png, en `carpeta` y devuelve sus rutas.
+    /// grabaciones (la ventana con cuatro, una exportándose, cada una con "Editar") y grabaciones-vacia, editor-inicial (la ventana del editor con la vista previa y la fila de atajos), editor-contenido y editor-rango (con su fila de ajustes), editor-chico y editor-chico-pedazo (1100 × 720), editor-aviso y editor-atajos (la hoja del "?"), editor-estilos, editor-estilos-1280, editor-estilos-chico, estilos-cursor, estilos-cursor-formas, estilos-cursor-color, estilos-cursor-onda, editor-estilos-cursor-1280, cursores-lamina, estilos-lista, estilos-guardar, estilos-sin-guardar, editor-estilos-chico-lista, estilos-aviso, estilos-fondo-noche, estilos-fondo-favoritos, estilos-fondo-degradado, estilos-fondo-desde, estilos-fondo-color, estilos-fondo-imagen, estilos-fondo-quitar, estilos-camara y estilos-sin-camara (el panel de estilos) y editor-recorrido (la nota "Viendo…"), editor-exportar (la hoja de Exportar) y editor-exportar-monitor (con una grabación de un monitor sin Retina a 1440p: el aviso de que se agranda), editor-exportando (el botón al 45 %) y editor-otra-exportacion (el botón inactivo con su ayuda), y aviso (el aviso en vivo del micrófono mudo sobre el marco de la zona) y primer-uso (la bienvenida de permisos) y bienvenida y bienvenida-brillo (la ventana de bienvenida al abrir la app, sin y con el brillo a mitad de su recorrido), todos .png, en `carpeta` y devuelve sus rutas.
     /// El medidor va encendido y la cámara es una imagen pintada: nunca se abre el micrófono ni la cámara.
     static func dibujar(en carpeta: URL) throws -> [URL] {
         try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
@@ -297,6 +297,8 @@ enum Muestras {
         // editor-exportando: el botón al 45 % con su "Cancelar" (decisión 18). editor-otra-exportacion: otra grabación exporta, el botón
         // queda inactivo y se dibuja la ayuda que el sistema muestra al pasar el puntero (decisión 26); ninguna tiene captura.
         escritos.append(try guardar(editor(hojaExportar: true), en: carpeta.appendingPathComponent("editor-exportar.png")))
+        escritos.append(try guardar(editor(hojaExportar: true, monitor: true),
+                                    en: carpeta.appendingPathComponent("editor-exportar-monitor.png")))
         escritos.append(try guardar(editor(exportando: 0.45), en: carpeta.appendingPathComponent("editor-exportando.png")))
         escritos.append(try guardar(editor(otraExportacion: true), en: carpeta.appendingPathComponent("editor-otra-exportacion.png")))
 
@@ -413,19 +415,27 @@ enum Muestras {
                                siluetaCamara: Bool = false, tramosAudio: Bool = false, limpiarVoz: Bool = false,
                                limpiando: Double? = nil, emparejar: Bool = false, midiendo: Bool = false,
                                pestana: PestanaEstilo = .fondo, estilos: EstilosGuardados? = nil,
-                               sinFondo: Bool = false) throws -> CGImage {
+                               sinFondo: Bool = false, monitor: Bool = false) throws -> CGImage {
         let g = grabacion("n", 0, 22, 41, 125, 1_800_000_000, .zona)
         // Con zooms: los clics y los cinco zooms de la maqueta (`RUTA` y `S.zoom`), con el cuarto en modo fijo.
         let clics = conZooms ? [(7.2, 118.0, 172.0), (9.8, 445, 246), (31.5, 1250, 127), (34, 1150, 244), (52, 1130, 566),
                                 (68.5, 1235, 813), (70.2, 700, 372), (86, 520, 724), (88.4, 1060, 724), (110.5, 388, 420),
                                 (113, 980, 250)].map { Clic(t: $0.0, x: $0.1, y: $0.2, boton: .izquierdo, baja: true) } : []
         // sinFondo: una pantalla de 16:10,4 (la del MacBook Air), con "Como la grabación" y margen 0: sin fondo en el cuadro.
-        var eventos = Eventos(anchoPixeles: 2560, altoPixeles: sinFondo ? 1664 : 1440, escala: 2, duracion: 125, pantallaInicio: 0, camaraInicio: 0,
+        // monitor: una ventana de un monitor externo sin Retina (1630 × 850 píxeles, escala 1).
+        var eventos = Eventos(anchoPixeles: monitor ? 1630 : 2560, altoPixeles: monitor ? 850 : sinFondo ? 1664 : 1440,
+                              escala: monitor ? 1 : 2, duracion: 125, pantallaInicio: 0, camaraInicio: 0,
                               fuente: "zona", muestras: [MuestraMouse(t: 0, x: 980, y: 300, forma: .flecha)], clics: clics)
         // Con voz y apps grabadas: los dos carriles de Audio, con las ondas pintadas de `picosDeMuestra`.
         eventos.microfonoInicio = 0
         eventos.appsInicio = 0
         var proyecto = Proyecto.inicial(eventos: eventos)
+        if monitor {                               // como el caso de Luis: "Como la grabación" al 100 % y exportando a 1440p
+            proyecto.salida.ancho = 2560
+            proyecto.salida.alto = 1440
+            proyecto.estilo.proporcion = .grabacion
+            proyecto.estilo.margen = 0
+        }
         if tramosAudio {                           // los de la maqueta (`S.voz` y `S.apps`): la tos en silencio y las apps al 40 %
             proyecto.audio.voz = [TramoAudio(inicio: 41.15, fin: 41.85, volumen: 0)]
             proyecto.audio.apps = [TramoAudio(inicio: 20, fin: 60, volumen: 0.4)]
