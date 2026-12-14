@@ -381,6 +381,13 @@ struct VistaAjustes: View {
                         else { estado.mensajeMarcador = acciones.cambiarAtajoMarcador(nuevo) ? nil : EstadoAjustes.avisoOcupado }
                     }
                 }
+                FilaAjuste(TextoEscritorio.ajuste, nota: TextoEscritorio.nota, primera: false) {
+                    Button { modelo.preferencias.ocultarIconosEscritorio.toggle() } label: { Interruptor(encendido: p.ocultarIconosEscritorio) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(TextoEscritorio.ajuste)
+                        .accessibilityValue(p.ocultarIconosEscritorio ? "Activado" : "Desactivado")
+                        .accessibilityAddTraits(.isToggle)
+                }
             }
             Seccion("Archivos") {
                 FilaAjuste("Carpeta de grabaciones", detalle: {

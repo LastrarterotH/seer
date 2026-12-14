@@ -315,6 +315,7 @@ struct OpcionesCaptura {
     var microfono = Dispositivo.ninguno
     var camara = Dispositivo.ninguno
     var fps = 60                                      // minimumFrameInterval 1/fps; la regla de duración usa 1/fps
+    var ocultarIconos = true                          // solo pantalla y zona: el video sale sin los íconos del escritorio
 }
 
 struct ResultadoCaptura { var eventos: Eventos?; var avisos: [Aviso]; var cuadros: Int; var descartados: Int }
@@ -395,6 +396,8 @@ final class Captura {
     /// `eventos.diario` en la carpeta de la grabación. Lo borra quien escribe `eventos.json` (ver `borrarDiario(en:)`).
     private var diario: DiarioEventos?
     private var flujo: SCStream?
+    /// Mientras se graba con los íconos ocultos, vigila las ventanas del Finder (ver `vigilarFinder`).
+    private var vigilante: Task<Void, Never>?
     private var salidaPantalla: SalidaPantalla?
     private var escritorPantalla: EscritorDeVideo?
     private var sesionCamara: AVCaptureSession?
@@ -435,6 +438,9 @@ final class Captura {
         var marcoInicial: CGRect
         var seguirMarco: (() -> CGRect?)?
         var fuente: String
+        /// La pantalla grabada, si los íconos del escritorio van ocultos (pantalla o zona).
+        var pantallaSinIconos: CGDirectDisplayID?
+        var ventanasFinder: [UInt32] = []
     }
 
     func empezar() async throws {
@@ -501,6 +507,7 @@ final class Captura {
             registro = nil
             throw Self.traducir(error)
         }
+        if let id = plan.pantallaSinIconos { vigilarFinder(flujo: flujo, pantalla: id, propias: Self.appsPropias, conocidas: plan.ventanasFinder) }
     }
 
     /// Pausa la grabación en `t` (reloj del sistema): desde ahí nada se guarda. Falso si ya estaba en pausa.
@@ -528,6 +535,7 @@ final class Captura {
     /// No lanza: cada pieza se termina por separado y lo que falle queda en `avisos`.
     func parar(horaDeParada: Double) async -> ResultadoCaptura {
         let parada = reloj.limitado(horaDeParada)       // en tiempo corrido, como los cuadros
+        vigilante?.cancel(); vigilante = nil
         turnoRotacion.pedirCierre()                              // desde aquí no nace ningún segmento nuevo
         while turnoRotacion.rotando { try? await Task.sleep(nanoseconds: 20_000_000) }   // una rotación en curso termina antes de cerrar
         if let flujo {
@@ -620,8 +628,54 @@ final class Captura {
 
     // MARK: Fuentes
 
+    /// El filtro de una pantalla entera: sin las apps propias y, si se pide, sin los íconos del escritorio.
+    private static func filtroPantalla(_ contenido: SCShareableContent, pantalla: SCDisplay, propias: Set<String>,
+                                       ocultarIconos: Bool) -> SCContentFilter {
+        let plan = planFiltro(ocultarIconos ? ventanasVistas(contenido) : [], propias: Array(propias), ocultarIconos: ocultarIconos)
+        let apps = contenido.applications.filter { plan.excluirApps.contains($0.bundleIdentifier) }
+        let ventanas = contenido.windows.filter { plan.exceptoVentanas.contains($0.windowID) }
+        return SCContentFilter(display: pantalla, excludingApplications: apps, exceptingWindows: ventanas)
+    }
+
+    private static func ventanasVistas(_ contenido: SCShareableContent) -> [VentanaVista] {
+        contenido.windows.map { VentanaVista(id: $0.windowID, bundle: $0.owningApplication?.bundleIdentifier, capa: $0.windowLayer) }
+    }
+
+    /// Las ventanas que hay ahora en pantalla (sin pedir permisos), con la app dueña de cada una.
+    private static func ventanasEnPantalla() -> [VentanaVista] {
+        guard let lista = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        var bundles: [pid_t: String?] = [:]
+        return lista.compactMap { w in
+            guard let id = w[kCGWindowNumber as String] as? UInt32, let capa = w[kCGWindowLayer as String] as? Int,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            if bundles[pid] == nil { bundles[pid] = .some(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) }
+            return VentanaVista(id: id, bundle: bundles[pid] ?? nil, capa: capa)
+        }
+    }
+
+    /// Cada 0,5 s mira las ventanas normales del Finder. Si cambian (se abrió o cerró una), arma el filtro de nuevo y se
+    /// lo da al flujo: una ventana del Finder abierta durante la grabación sale en el video.
+    private func vigilarFinder(flujo: SCStream, pantalla id: CGDirectDisplayID, propias: Set<String>, conocidas: [UInt32]) {
+        vigilante = Task.detached {
+            var vistas = conocidas
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let ahora = ventanasNormalesDelFinder(Self.ventanasEnPantalla())
+                guard ahora != vistas, !Task.isCancelled else { continue }
+                guard let contenido = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+                      let pantalla = contenido.displays.first(where: { $0.displayID == id }) else { continue }
+                let filtro = Self.filtroPantalla(contenido, pantalla: pantalla, propias: propias, ocultarIconos: true)
+                if (try? await flujo.updateContentFilter(filtro)) != nil { vistas = ahora }
+            }
+        }
+    }
+
+    private static var appsPropias: Set<String> {
+        ["com.apple.notificationcenterui", Bundle.main.bundleIdentifier].compactMap { $0 }.reduce(into: []) { $0.insert($1) }
+    }
+
     private func armarPlan() async throws -> Plan {
-        let propias: Set<String> = ["com.apple.notificationcenterui", Bundle.main.bundleIdentifier].compactMap { $0 }.reduce(into: []) { $0.insert($1) }
+        let propias = Self.appsPropias
         switch opciones.fuente {
         case .pantalla(let id), .zona(_, let id):
             let contenido: SCShareableContent
@@ -629,8 +683,9 @@ final class Captura {
             do { contenido = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) }
             catch { throw Self.traducir(error) }
             guard let pantalla = contenido.displays.first(where: { $0.displayID == id }) else { throw ErrorCaptura.sinPantalla }
-            let excluidas = contenido.applications.filter { propias.contains($0.bundleIdentifier) }
-            let filtro = SCContentFilter(display: pantalla, excludingApplications: excluidas, exceptingWindows: [])
+            let ocultar = opciones.ocultarIconos
+            let filtro = Self.filtroPantalla(contenido, pantalla: pantalla, propias: propias, ocultarIconos: ocultar)
+            let vistas = ocultar ? Self.ventanasVistas(contenido) : []
             let info = SCShareableContent.info(for: filtro)
             let escala = Double(info.pointPixelScale)
             let marcoPantalla = await MainActor.run { Self.marcoGlobal(de: id) }
@@ -643,13 +698,15 @@ final class Captura {
                 let marco = CGRect(x: mp.minX + g.fuente.minX, y: mp.maxY - g.fuente.maxY,
                                    width: g.fuente.width, height: g.fuente.height)
                 return Plan(filtro: filtro, ancho: g.ancho, alto: g.alto, escala: escala, recorte: g.fuente,
-                            marcoInicial: marco, seguirMarco: nil, fuente: "zona")
+                            marcoInicial: marco, seguirMarco: nil, fuente: "zona",
+                            pantallaSinIconos: ocultar ? id : nil, ventanasFinder: ventanasNormalesDelFinder(vistas))
             }
             let ancho = Self.par(Double(info.contentRect.width) * escala)
             let alto = Self.par(Double(info.contentRect.height) * escala)
             return Plan(filtro: filtro, ancho: ancho, alto: alto, escala: escala, recorte: nil,
                         marcoInicial: marcoPantalla ?? CGRect(origin: .zero, size: info.contentRect.size),
-                        seguirMarco: nil, fuente: "pantalla")
+                        seguirMarco: nil, fuente: "pantalla",
+                        pantallaSinIconos: ocultar ? id : nil, ventanasFinder: ventanasNormalesDelFinder(vistas))
         case .ventana(let filtro):
             let escala = Double(filtro.pointPixelScale)
             let tam = filtro.contentRect.size

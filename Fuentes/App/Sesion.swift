@@ -479,7 +479,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         }
         carpeta = url
         let c = Captura(carpeta: url, opciones: OpcionesCaptura(
-            fuente: fuente, audio: p.audio, microfono: p.microfono, camara: p.camara, fps: p.fps))
+            fuente: fuente, audio: p.audio, microfono: p.microfono, camara: p.camara, fps: p.fps,
+            ocultarIconos: p.ocultarIconosEscritorio))
         c.alCaerse = { [weak self] m in MainActor.assumeIsolated { self?.cayo(m) } }
         c.alPicoMicrofono = { [weak self] t, pico in MainActor.assumeIsolated { self?.picoMicrofono(t: t, pico: pico) } }
         c.alFallarMicrofono = { [weak self] in

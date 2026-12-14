@@ -59,6 +59,7 @@ Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo ante
 3. Decide si grabas la voz (micrófono), el audio de la computadora o de ciertas apps, y la cámara.
 4. Empieza con el botón del panel o con el atajo global (`⌘⇧2` por defecto; en Ajustes puedes elegir `⌥⌘R` o `⌃⌘R`). Hay una cuenta regresiva.
 5. Para detener, usa el mismo atajo o el panel. Para pausar y reanudar mientras grabas, usa `⌥⌘P` (se puede cambiar en Ajustes) o el botón Pausar del panel: lo que pasa en la pausa no queda en el video. Para dejar un marcador en un momento importante, usa `⌥⌘M` (también se cambia en Ajustes); en pausa no hace nada.
+   Al grabar la pantalla o una zona, los íconos del escritorio no salen en el video, pero en tu pantalla siguen ahí. Puedes cambiarlo en Ajustes con "Ocultar los íconos del escritorio" (en el modo ventana no aplica).
 6. Al detener, la grabación se abre sola en el editor. Las anteriores están en la ventana Grabaciones.
 7. Elige un estilo, ajusta lo que quieras y usa "Exportar".
 
@@ -92,6 +93,7 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 - **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics.
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
+- **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos.
 - **Exportar:** video MP4 en H.264 o HEVC, en 1080p o 1440p, a 30 o 60 cuadros por segundo. El video no queda dentro del proyecto: va a la carpeta "Videos exportados" (dentro de la carpeta de Seer, o la que elijas en Ajustes) con el nombre del proyecto, y el Finder se abre con él seleccionado. Si exportas de nuevo el mismo proyecto, el video anterior va a la Papelera y queda el nuevo; si otro proyecto ya usa ese nombre, el video queda como "Nombre 2.mp4".
 
 ## Desde la terminal
@@ -118,7 +120,7 @@ El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
 ## Desarrollo
 
 ```
-./probar.sh        # 858 pruebas del núcleo
+./probar.sh        # 944 pruebas del núcleo
 ./build.sh         # compila, firma e instala en /Applications
 ./build.sh --local # compila en .build/ sin instalar
 ```

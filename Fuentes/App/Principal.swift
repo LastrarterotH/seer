@@ -526,7 +526,8 @@ enum Principal {
 
         let captura = Captura(carpeta: carpeta, opciones: OpcionesCaptura(
             fuente: fuente, audio: audio, microfono: microfono,
-            camara: conCamara ? .predeterminado : .ninguno, fps: fps))
+            camara: conCamara ? .predeterminado : .ninguno, fps: fps,
+            ocultarIconos: Preferencias.cargar(de: .standard).ocultarIconosEscritorio))
 
         func detener(_ motivo: String) {
             guard !parando else { return }

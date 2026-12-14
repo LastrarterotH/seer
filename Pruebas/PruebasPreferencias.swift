@@ -57,6 +57,21 @@ func pruebasPreferencias() {
         try igual(Preferencias.cargar(de: d).atajoMarcador, Atajo(tecla: 46, modificadores: 4352, texto: "⌃⌘M"))
     }
 
+    prueba("Preferencias sin ocultarIconosEscritorio la toma como true y la guarda ida y vuelta") {
+        try esperar(Preferencias().ocultarIconosEscritorio)
+        let sin = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"fps":30}"#.utf8))
+        try esperar(sin.ocultarIconosEscritorio)
+        let roto = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"ocultarIconosEscritorio":"basura","fps":30}"#.utf8))
+        try esperar(roto.ocultarIconosEscritorio)
+        let nombre = "grabadora-prueba-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: nombre)!
+        defer { d.removePersistentDomain(forName: nombre) }
+        var p = Preferencias()
+        p.ocultarIconosEscritorio = false
+        p.guardar(en: d)
+        try esperar(!Preferencias.cargar(de: d).ocultarIconosEscritorio)
+    }
+
     prueba("atajos") {
         try igual(Atajo.porDefecto.texto, "⌘⇧2")
         try igual(Atajo.opciones.count, 3)
