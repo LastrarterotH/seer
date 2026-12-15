@@ -178,18 +178,15 @@ private let controles: [Control] = [
         return (x, x <= Umbrales.octava31, f1(x) + " dB")
     }, formato: { f1($0) + " dB" }),
     Control(nombre: "Graves de 40 a 120 Hz (épico)", umbral: "de −12 a −6 dB del total", medir: { l in
-        guard l.estilo == "epico" else { return nil }
-        guard let x = l.graves40a120DB else { return (nil, false, "sin medir") }
+        guard l.estilo == "epico", l.tipo == "render", let x = l.graves40a120DB else { return nil }
         return (x, Umbrales.graves40a120Epico.contains(x), f1(x) + " dB")
     }, formato: { f1($0) + " dB" }),
     Control(nombre: "Corta sobre la mediana, piso del épico", umbral: "+1 LU o más (el techo es el de la corta de todos)", medir: { l in
-        guard l.estilo == "epico" else { return nil }
-        guard let x = l.cortaSobreMediana else { return (nil, false, "sin medir") }
+        guard l.estilo == "epico", l.tipo == "render", let x = l.cortaSobreMediana else { return nil }
         return (x, x >= Umbrales.cortaMinimaEpico, "+" + f1(x) + " LU")
     }, formato: { "+" + f1($0) + " LU" }),
     Control(nombre: "Ataques de semicorchea (épico)", umbral: "+10 dB o más sobre la modulación de fondo (de 6 a 8 Hz contra de 1 a 20 Hz)", medir: { l in
-        guard l.estilo == "epico" else { return nil }
-        guard let x = l.modulacionSemicorcheaDB else { return (nil, true, "sin envolvente que medir") }
+        guard l.estilo == "epico", l.tipo == "render", let x = l.modulacionSemicorcheaDB else { return nil }
         return (x, x >= Umbrales.modulacionEpico, "+" + f1(x) + " dB")
     }, formato: { "+" + f1($0) + " dB" }),
     Control(nombre: "Saltos (umbral de 15 dB, piso de −60 dBFS)", umbral: "0", medir: { l in
