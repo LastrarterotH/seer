@@ -19,7 +19,7 @@ public enum CatalogoMusica {
                        descripcion: "Cuerdas y piano sobre un fondo sostenido, sin batería.",
                        instrumentos: ["cuerdas", "piano"]),
         EstiloCatalogo(id: "cafe", nombre: "Jazz de café", version: 1, duracionMinima: 10,
-                       descripcion: "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
+                       descripcion: "Cuarteto de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
                        instrumentos: ["rhodes", "vibrafono", "bajo", "bateria"]),
         EstiloCatalogo(id: "synthwave", nombre: "Synthwave retro", version: 1, duracionMinima: 10,
                        descripcion: "Pad de sierras, arpegio con eco y caja de ritmos, todo sintetizado.",

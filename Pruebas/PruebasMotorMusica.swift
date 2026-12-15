@@ -128,7 +128,7 @@ func pruebasMotorMusica() {
                                       "Épico electrónico"])
         try igual(e.map(\.descripcion), ["Piano eléctrico, bajo y batería suave.",
                                           "Cuerdas y piano sobre un fondo sostenido, sin batería.",
-                                          "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
+                                          "Cuarteto de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
                                           "Pad de sierras, arpegio con eco y caja de ritmos, todo sintetizado.",
                                           "Tictac de relojería, vapor, bombo, bajo de pistón y caja de música.",
                                           "Arpegios, bajo pulsante y bombo firme, con aire de himno."])
