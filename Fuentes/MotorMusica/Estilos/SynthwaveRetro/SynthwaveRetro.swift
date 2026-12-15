@@ -7,12 +7,12 @@
 //
 // Forma: una entrada de 8 compases (el pad abre solo medio compás, el arpegio entra en el pulso 2 del compás 0, el
 // bajo y el bombo en el compás 1 y la caja en el 2: se arma en dos compases para que las piezas cortas no den un
-// salto; la cadencia dentro de la entrada respeta ese orden) y secciones de 8 compases que rotan A, B y C (con A' y C' al volver). A es i - VI - III -
-// VII; B, el estribillo, va por VI, VII, i y v y suma charles en todas las corcheas y un bombo sincopado; C, el
-// puente, baja la energía (sin caja ni charles, bombo solo en el 1, bajo sin saltos) sobre III, VII, iv y v.
-// Cada sección trae su densidad y su variante (figura del arpegio). La semilla 2 es la referencia: 104 BPM y La
-// menor. Final: cadencia VI - VII, cierre en la tónica con un golpe de bombo y bajo que se apaga solo y el
-// arpegio perdiéndose en el eco.
+// salto; la cadencia dentro de la entrada respeta ese orden) y secciones de 8 compases que rotan A, B y C (con A' y
+// C' al volver). A es i - VI - III - VII; B, el estribillo, va por VI, VII, i y v y suma charles en todas las
+// corcheas y un bombo sincopado; C, el puente, baja la energía (sin caja ni charles, bombo solo en el 1, bajo sin
+// saltos) sobre III, VII, iv y v. Cada sección trae su densidad y su variante (figura del arpegio). La semilla 2 es
+// la referencia: 104 BPM y La menor. Final: cadencia VI - VII, cierre en la tónica con un golpe de bombo y bajo que
+// se apaga solo y el arpegio perdiéndose en el eco.
 
 import Foundation
 
@@ -145,7 +145,8 @@ enum SynthwaveRetro {
         ajPad.sierras = 6
         ajPad.desafinacion = 15
         // Pad menos ancho que el del primer diseño (0,6) y con las notas menos abiertas en el panorama, y eco de 0,8:
-        // en la entrada solo suenan el pad y el arpegio, y la correlación L/R de la semilla 12 bajaba de 0,3 (0,29).
+        // en el primer tramo de la entrada suenan solo el pad y el arpegio,
+        // y la correlación L/R de la semilla 12 bajaba de 0,3 (0,29).
         // Con 0,6 daba 0,302 y con 0,5 daba 0,325 en esa semilla (no llegaba a 0,33); con 0,3, 0,359.
         ajPad.ancho = 0.3
         ajPad.ataque = 1.1
@@ -302,7 +303,6 @@ enum SynthwaveRetro {
             }
         }
         for c in plan.compases where c.indice < compasFinal {
-            if enEntrada(c) && c.compasEnSeccion < COMPAS_ARPEGIO { continue }
             var az = pieza.azar("arpegio", c.indice)
             arpegiarCompas(c, fuerza: esPuente(c) ? 0.85 : 1, &az)
         }

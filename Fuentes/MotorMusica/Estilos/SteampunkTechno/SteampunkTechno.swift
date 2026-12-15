@@ -5,14 +5,15 @@
 // apagan, bombo redondo en los cuatro tiempos, bajo de pistón en corcheas, caja de música de campanas FM y un
 // colchón bajito de sierras filtradas.
 //
-// Forma: una entrada de 4 compases (el tictac abre solo con un soplido de vapor que prepara lo que viene; en el compás 1
-// entran, juntos, el bombo con el bajo y la caja de música con el colchón, y el bombo sube de a poco) y secciones de
-// 8 compases que rotan A, B y C (con A' y C' al volver). A, el engranaje, sigue el ciclo Do · Si♭ · La · Re m con la caja de música del primer
-// diseño; B, la presión, va por Si♭, Do, La y Re m con la caja arpegiando el acorde y un bombo sincopado; C, el
-// respiro, afloja la máquina (sin dientes de engranaje, sin bombo, bajo largo y caja de música lenta) y prepara la
-// vuelta con un soplido de vapor y dos bombos suaves. Cada sección trae su densidad y su variante. La semilla 2 es
-// la referencia: 118 BPM, Re menor y swing 0,58. Final: cadencia Si♭ · La, cierre en la tónica con un golpe de
-// bombo y bajo que se apaga solo, la caja de música arpegiando y un último suspiro de vapor.
+// Forma: una entrada de 4 compases (el tictac abre solo con un soplido de vapor que prepara lo que viene; en el
+// compás 1 entran, juntos, el bombo con el bajo y la caja de música con el colchón, y el bombo sube de a poco) y
+// secciones de 8 compases que rotan A, B y C (con A' y C' al volver). A, el engranaje, sigue el ciclo Do · Si♭ · La
+// · Re m con la caja de música del primer diseño; B, la presión, va por Si♭, Do, La y Re m con la caja arpegiando el
+// acorde y un bombo sincopado; C, el respiro, afloja la máquina (sin dientes de engranaje, sin bombo, bajo largo y
+// caja de música lenta) y prepara la vuelta con un soplido de vapor y dos bombos suaves. Cada sección trae su
+// densidad y su variante. La semilla 2 es la referencia: 118 BPM, Re menor y swing 0,58. Final: cadencia Si♭ · La,
+// cierre en la tónica con un golpe de bombo y bajo que se apaga solo, la caja de música arpegiando y un último
+// suspiro de vapor.
 
 import Foundation
 
