@@ -5,9 +5,9 @@
 // apagan, bombo redondo en los cuatro tiempos, bajo de pistón en corcheas, caja de música de campanas FM y un
 // colchón bajito de sierras filtradas.
 //
-// Forma: una entrada de 4 compases (el tictac y el vapor abren solos; en el compás 1 entran el bombo y el bajo, con el
-// bombo subiendo de a poco, y en el 2 la caja de música y el colchón) y secciones de 8 compases que rotan A, B y C
-// (con A' y C' al volver). A, el engranaje, sigue el ciclo Do · Si♭ · La · Re m con la caja de música del primer
+// Forma: una entrada de 4 compases (el tictac abre solo con un soplido de vapor que prepara lo que viene; en el compás 1
+// entran, juntos, el bombo con el bajo y la caja de música con el colchón, y el bombo sube de a poco) y secciones de
+// 8 compases que rotan A, B y C (con A' y C' al volver). A, el engranaje, sigue el ciclo Do · Si♭ · La · Re m con la caja de música del primer
 // diseño; B, la presión, va por Si♭, Do, La y Re m con la caja arpegiando el acorde y un bombo sincopado; C, el
 // respiro, afloja la máquina (sin dientes de engranaje, sin bombo, bajo largo y caja de música lenta) y prepara la
 // vuelta con un soplido de vapor y dos bombos suaves. Cada sección trae su densidad y su variante. La semilla 2 es
@@ -260,9 +260,7 @@ enum SteampunkTechno {
             }
 
             // vapor: un soplido que sube y se apaga
-            if entrada && k == 0 {
-                vapor.nota(0.05, 60, 0.95, 1.2, pan: -0.5, color: 0.5)
-            }
+            // en la entrada hay un solo soplido, en el último compás antes del bombo: lo prepara
             if entrada && k == COMPAS_RITMO - 1 {
                 vapor.nota(tiempo.segundos(compas: b, pulso: 2), 60, 0.95, 1.35, pan: 0.45, color: 0.5)
             }
@@ -397,7 +395,7 @@ enum SteampunkTechno {
         plan.notas.append("Estilo Steampunk techno · \(d.ton.nombre) · \(coma(d.tiempo.bpm)) BPM · swing de semicorcheas \(d.tiempo.swing)")
         plan.notas.append("Ciclo de A: VII, VI, V, i (un compás cada uno); B va por VI, VII, V, i y C por i, VI, VII, V; cadencia VI-V y final en la tónica")
         plan.notas.append("Sonidos propios: tictac FM inarmónico de tres tonos (Relojeria.swift) y soplido de vapor de ruido filtrado con pasa banda que se abre")
-        plan.notas.append("Forma: entrada de 4 compases (bombo y bajo en el 1, caja de música y colchón en el 2), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es la presión (caja arpegiando, bombo sincopado) y C el respiro (sin dientes de engranaje ni bombo, con un soplido que prepara la vuelta); en la cadencia el tictac se frena")
+        plan.notas.append("Forma: entrada de 4 compases (tictac y un soplido de vapor en el 0; bombo, bajo, caja de música y colchón en el 1, con el bombo subiendo de a poco), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es la presión (caja arpegiando, bombo sincopado) y C el respiro (sin dientes de engranaje ni bombo, con un soplido que prepara la vuelta); en la cadencia el tictac se frena")
     }
 
     /// Frases de la caja de música de A, por compás del ciclo (índice = compás % 4): (semicorchea, nota MIDI en Re menor).
