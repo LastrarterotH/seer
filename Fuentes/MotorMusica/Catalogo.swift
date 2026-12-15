@@ -27,5 +27,8 @@ public enum CatalogoMusica {
         EstiloCatalogo(id: "steampunk", nombre: "Steampunk techno", version: 1, duracionMinima: 10,
                        descripcion: "Tictac de relojería, vapor, bombo, bajo de pistón y caja de música.",
                        instrumentos: []),
+        EstiloCatalogo(id: "epico", nombre: "Épico electrónico", version: 1, duracionMinima: 10,
+                       descripcion: "Arpegios, bajo pulsante y bombo firme, con aire de himno.",
+                       instrumentos: []),
     ]
 }

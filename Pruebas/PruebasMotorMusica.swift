@@ -2,8 +2,10 @@ import Foundation
 import CryptoKit
 import MotorMusica
 
-// Pruebas del motor de música real. El presupuesto de audio de `probar.sh` es de 29 s en total
-// (decisión 4 del plan 6): aquí van hoy 3 + 3 + 3 + 3 + 10 = 22 s y llegarán a 34 s con 3 más por cada estilo nuevo de la 1.3 (el comienzo estable renderiza dos cortes de 3 s). Las demás pruebas usan un generador de tono.
+// Pruebas del motor de música real. El audio que renderizan suma 34 s: las huellas de los seis estilos (6 × 3 s),
+// el comienzo estable (dos cortes de 3 s) y los cuadros exactos (10 s), más un cuarto de segundo de la cancelación.
+// La decisión 4 del plan 6 fijaba 29 s para todo `probar.sh`; los cuatro estilos de la 1.3 suman 3 s cada uno y lo
+// dejan en 34 s. Las referencias de forma solo arman el plan, sin audio. Las demás pruebas usan un generador de tono.
 
 private let carpetaMuestrasMusica: URL = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -121,15 +123,17 @@ private func revisarEstiloNuevo(_ id: String, semilla: UInt64, tempo: ClosedRang
 func pruebasMotorMusica() {
     prueba("motor: catálogo") {
         let e = CatalogoMusica.estilos
-        try igual(e.map(\.id), ["lofi", "ambient", "cafe", "synthwave", "steampunk"])
-        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso", "Jazz de café", "Synthwave retro", "Steampunk techno"])
+        try igual(e.map(\.id), ["lofi", "ambient", "cafe", "synthwave", "steampunk", "epico"])
+        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso", "Jazz de café", "Synthwave retro", "Steampunk techno",
+                                      "Épico electrónico"])
         try igual(e.map(\.descripcion), ["Piano eléctrico, bajo y batería suave.",
                                           "Cuerdas y piano sobre un fondo sostenido, sin batería.",
                                           "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
                                           "Pad de sierras, arpegio con eco y caja de ritmos, todo sintetizado.",
-                                          "Tictac de relojería, vapor, bombo, bajo de pistón y caja de música."])
-        try igual(e.map(\.version), [1, 1, 1, 1, 1])
-        try igual(e.map(\.duracionMinima), [10, 10, 10, 10, 10])
+                                          "Tictac de relojería, vapor, bombo, bajo de pistón y caja de música.",
+                                          "Arpegios, bajo pulsante y bombo firme, con aire de himno."])
+        try igual(e.map(\.version), [1, 1, 1, 1, 1, 1])
+        try igual(e.map(\.duracionMinima), [10, 10, 10, 10, 10, 10])
         for estilo in e {
             for instrumento in estilo.instrumentos {
                 var esCarpeta: ObjCBool = false
@@ -212,6 +216,16 @@ func pruebasMotorMusica() {
 
     prueba("motor: steampunk, referencia, forma y 3 h") {
         try revisarEstiloNuevo("steampunk", semilla: 2, tempo: 118...118, swing: "0.58", tonalidad: "Re menor")
+    }
+
+    prueba("motor: huella de epico") {
+        let m = try primerosCuadros(PedidoMusica(estilo: "epico", semilla: 1, cuadros: 960_000), cuadrosHuella)
+        try igual(m.count, cuadrosHuella * 2)
+        try compararHuella("epico-v1", m)
+    }
+
+    prueba("motor: epico, referencia, forma y 3 h") {
+        try revisarEstiloNuevo("epico", semilla: 1, tempo: 102...106, swing: "0.50", tonalidad: "Re menor")
     }
 
     prueba("motor: una huella que falta se imprime lista para pegar en el JSON") {
