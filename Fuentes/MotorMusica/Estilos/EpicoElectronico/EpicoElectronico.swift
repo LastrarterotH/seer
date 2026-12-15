@@ -401,8 +401,15 @@ enum EpicoElectronico {
         // la entrada: el colchón aparece en casi 2 s y su filtro se abre de 300 a 1300 Hz y después hasta 2600 Hz
         colchon.volumen.valor = VOL_COLCHON - 30
         colchon.volumen.rampa(0, 1.9, hasta: VOL_COLCHON, desde: VOL_COLCHON - 30, curva: .suave)
-        colchonInst.corte.rampa(0, t16(1, 8), hasta: 1300, desde: 300, curva: .exponencial)
-        colchonInst.corte.rampa(t16(1, 8), t16(2, 0), hasta: 2600, desde: 1300, curva: .exponencial)
+        // en las piezas cortas la cadencia empieza en el compás 0 o en el 1: una rampa de la entrada que arranque en
+        // la cadencia o después le ganaría a la del colchón de la cadencia (gana la que empieza más tarde) y cerraría
+        // el filtro de golpe en medio de ella
+        if 0 < plan.inicioCadencia {
+            colchonInst.corte.rampa(0, t16(1, 8), hasta: 1300, desde: 300, curva: .exponencial)
+        }
+        if t16(1, 8) < plan.inicioCadencia {
+            colchonInst.corte.rampa(t16(1, 8), t16(2, 0), hasta: 2600, desde: 1300, curva: .exponencial)
+        }
         for sp in plan.secciones where sp.indice > 0 && sp.compases > 0 {
             let t0 = t16(sp.compasInicio, 0)
             switch orden.tipo(sp.indice).tipo {
