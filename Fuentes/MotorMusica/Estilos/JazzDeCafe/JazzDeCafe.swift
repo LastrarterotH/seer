@@ -32,6 +32,11 @@ enum JazzDeCafe {
     private static let UMBRAL_VIBRA_TERCERO = 0.85
     /// Ganancia del máster bajo la del lo-fi (dB). Con 1,6 las semillas más graves quedaban bajo −17,5 LUFS.
     private static let AJUSTE_MASTER = 0.6
+    /// Paso bajo del bajo (Hz): el chasquido de la pulsación, en las notas graves y con la velocidad cerca del
+    /// cambio de capa, sobresalía del resto y marcaba saltos.
+    private static let LP_BAJO = 1800.0
+    /// Segundos que tarda el bus de graves en llegar a su nivel al empezar la pieza.
+    private static let ENTRADA_GRAVES = 0.03
 
     private struct Decisiones {
         let ton: Tonalidad
@@ -141,6 +146,8 @@ enum JazzDeCafe {
         let calienteGraves = 11.0
         let graves = pieza.bus("graves", volumen: -calienteGraves)
         graves.inserciones = [Saturacion(impulso: SAT_GRAVES, mezcla: 0.7), Biquad(.pasoAlto, 35)]
+        // el primer golpe (bajo y bombo juntos en el 1) entra en 30 ms: los primeros 10 ms quedan bajo −60 dBFS
+        graves.volumen.rampa(0, ENTRADA_GRAVES, hasta: -calienteGraves, desde: -calienteGraves - 12)
 
         var ajBajo = AjustesMuestreador()
         ajBajo.ganancia = -6 + caliente
@@ -149,7 +156,8 @@ enum JazzDeCafe {
                                    salida: graves)
         bajo.inserciones = [Saturacion(impulso: SAT_BAJO, mezcla: 0.8), Biquad(.pasoAlto, 36, q: 0.7),
                             Biquad(.estanteBajo(GRAVE_BAJO), FREC_GRAVE_BAJO, q: 0.7),
-                            Biquad(.campana(BARRO_BAJO), FREC_BARRO_BAJO, q: 1.0)]
+                            Biquad(.campana(BARRO_BAJO), FREC_BARRO_BAJO, q: 1.0),
+                            Biquad(.pasoBajo, LP_BAJO, q: 0.7)]
 
         let bateria = pieza.bus("batería", volumen: -caliente)
         bateria.inserciones = [Saturacion(impulso: SAT_BATERIA, mezcla: 0.6), Biquad(.pasoBajo, LP_BATERIA, q: 0.6),
