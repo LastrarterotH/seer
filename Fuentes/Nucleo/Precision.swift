@@ -258,16 +258,14 @@ struct AtajoEditor: Equatable {
     static func == (a: AtajoEditor, b: AtajoEditor) -> Bool { a.teclas == b.teclas && a.texto == b.texto }
 }
 
-/// La fila de la maqueta.
+/// La fila de la maqueta. Solo se ve sin nada elegido, así que deja fuera las teclas que necesitan algo elegido
+/// (⌫ quitar, S silenciar, ⌥←→ mover el bloque): ahí solo darían un aviso. Siguen en la hoja de "?" (`atajosCompletos`).
 let atajosFila: [AtajoEditor] = [
     AtajoEditor(teclas: ["Espacio"], texto: "Reproducir", acciones: [.tecla(.reproducir)]),
     AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro", acciones: [.tecla(.cuadros(-1)), .tecla(.cuadros(1))]),
     AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo", acciones: [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))]),
     AtajoEditor(teclas: ["C"], texto: "Dividir", acciones: [.tecla(.dividir)]),
-    AtajoEditor(teclas: ["⌫"], texto: "Quitar", acciones: [.tecla(.quitar)]),
     AtajoEditor(teclas: ["Z"], texto: "Zoom", acciones: [.tecla(.zoom)]),
-    AtajoEditor(teclas: ["S"], texto: "Silenciar", acciones: [.tecla(.silenciar)]),
-    AtajoEditor(teclas: ["⌥", "←", "→"], texto: "Mover bloque", acciones: [nil, .tecla(.moverElegido(-1)), .tecla(.moverElegido(1))]),
     AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer", acciones: [.deshacer]),
     AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa", acciones: [.tecla(.lupa(1)), .tecla(.lupa(-1))]),
 ]
