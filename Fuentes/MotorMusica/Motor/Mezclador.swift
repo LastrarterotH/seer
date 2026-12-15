@@ -63,7 +63,12 @@ class Canal {
 /// Una pista: un instrumento con sus notas.
 final class Pista: Canal {
     let instrumento: Instrumento
-    fileprivate var eventos: [EventoNota] = []
+    /// Las notas se guardan en trozos fijos, sin juntarlas en un solo Array. Un Array que crece al doble dejaba holgura
+    /// y bloques viejos que sumaban unos 5 MB: con eso el café a 2 h pasaba de 180 MB. Los trozos no se copian al
+    /// crecer y el orden por tiempo se hace en el sitio (`ordenar`), sin una copia plana.
+    fileprivate var trozos: [[EventoNota]] = []
+    fileprivate var total = 0
+    private static let TROZO_EVENTOS = 4096
     fileprivate var cursor = 0
     fileprivate let semillaPista: UInt64
 
@@ -86,16 +91,55 @@ final class Pista: Canal {
         var s = Azar.combinar(semillaPista, UInt64(ini))
         s = Azar.combinar(s, UInt64(bitPattern: Int64((tono * 1000).rounded())))
         s = Azar.combinar(s, UInt64(bitPattern: Int64((vel * 1e6).rounded())))
-        eventos.append(EventoNota(inicio: ini, duracion: dur, tono: tono, velocidad: vel, pan: pan, color: color,
-                                  semilla: s, orden: eventos.count))
+        if trozos.isEmpty || trozos[trozos.count - 1].count == Pista.TROZO_EVENTOS {
+            var nuevo: [EventoNota] = []
+            nuevo.reserveCapacity(Pista.TROZO_EVENTOS)
+            trozos.append(nuevo)
+        }
+        trozos[trozos.count - 1].append(EventoNota(inicio: ini, duracion: dur, tono: tono, velocidad: vel, pan: pan,
+                                                   color: color, semilla: s, orden: total))
+        total += 1
+    }
+
+    fileprivate func evento(_ i: Int) -> EventoNota { trozos[i / Pista.TROZO_EVENTOS][i % Pista.TROZO_EVENTOS] }
+
+    private func poner(_ i: Int, _ e: EventoNota) { trozos[i / Pista.TROZO_EVENTOS][i % Pista.TROZO_EVENTOS] = e }
+
+    private static func antes(_ a: EventoNota, _ b: EventoNota) -> Bool { (a.inicio, a.orden) < (b.inicio, b.orden) }
+
+    /// Ordena por (inicio, orden) en el sitio con un heapsort. La clave es única (`orden` no se repite), así que
+    /// el resultado es el mismo que daría cualquier otro orden.
+    fileprivate func ordenar() {
+        let n = total
+        func hundir(_ raiz: Int, _ fin: Int) {
+            var r = raiz
+            let e = evento(r)
+            while true {
+                var h = 2 * r + 1
+                if h >= fin { break }
+                if h + 1 < fin && Pista.antes(evento(h), evento(h + 1)) { h += 1 }
+                if !Pista.antes(e, evento(h)) { break }
+                poner(r, evento(h))
+                r = h
+            }
+            poner(r, e)
+        }
+        if n < 2 { return }
+        for i in stride(from: n / 2 - 1, through: 0, by: -1) { hundir(i, n) }
+        for fin in stride(from: n - 1, to: 0, by: -1) {
+            let e = evento(0)
+            poner(0, evento(fin))
+            poner(fin, e)
+            hundir(0, fin)
+        }
     }
 
     /// Cantidad de notas registradas.
-    var cantidadDeNotas: Int { eventos.count }
+    var cantidadDeNotas: Int { total }
 
     /// (inicio en s, velocidad) de cada nota, para estadísticas.
     var resumenNotas: [(Double, Double)] {
-        eventos.map { (Double($0.inicio) / FRECUENCIA_MUESTREO, $0.velocidad) }
+        trozos.joined().map { (Double($0.inicio) / FRECUENCIA_MUESTREO, $0.velocidad) }
     }
 }
 
@@ -297,7 +341,7 @@ final class Pieza {
         }
         for i in 0..<retornos.count { try visitar(i) }
         for p in pistas {
-            p.eventos.sort { ($0.inicio, $0.orden) < ($1.inicio, $1.orden) }
+            p.ordenar()
             p.cursor = 0
             p.instrumento.preparar()
             for q in p.instrumento.parametros { q.preparar() }
@@ -365,8 +409,8 @@ final class Pieza {
                 p.l.update(repeating: 0, count: n)
                 p.r.update(repeating: 0, count: n)
                 let fin = pos + n
-                while p.cursor < p.eventos.count && p.eventos[p.cursor].inicio < fin {
-                    let e = p.eventos[p.cursor]
+                while p.cursor < p.total && p.evento(p.cursor).inicio < fin {
+                    let e = p.evento(p.cursor)
                     p.instrumento.recibir(e, desfase: e.inicio - pos)
                     p.cursor += 1
                 }
