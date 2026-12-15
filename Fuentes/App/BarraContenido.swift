@@ -298,9 +298,12 @@ final class BarraContenido: BarraLinea {
         menu.addItem(ItemAccion("Dividir aquí", activo: tiempo != nil) { if let tiempo { m.dividirAqui(tiempo) } })
         menu.addItem(ItemAccion(p.cortado ? "Recuperar" : "Cortar") { m.cortarORecuperar(i) })
         menu.addItem(.separator())
-        menu.addItem(submenu("Velocidad", velocidadesRapidas.map { v in
+        // Un pedazo cortado no sale en el video final: su velocidad se apaga, como en la fila de ajustes.
+        let velocidad = submenu("Velocidad", velocidadesRapidas.map { v in
             ItemAccion(formatoVelocidad(v), marcado: abs(p.velocidad - v) < 1e-9) { m.cambiarVelocidad(pedazo: i, v) }
-        }))
+        })
+        velocidad.isEnabled = !p.cortado
+        menu.addItem(velocidad)
         // El sonido solo importa si el pedazo va más rápido o más lento que lo normal.
         let sonido = submenu("Sonido", [
             ItemAccion("Acelerado", marcado: p.suena) { m.cambiarSonido(pedazo: i, .acelerado) },
