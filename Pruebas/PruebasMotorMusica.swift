@@ -3,7 +3,7 @@ import CryptoKit
 import MotorMusica
 
 // Pruebas del motor de música real. El presupuesto de audio de `probar.sh` es de 29 s en total
-// (decisión 4 del plan 6): aquí van 3 + 3 + 3 + 3 + 10 = 22 s (el comienzo estable renderiza dos cortes de 3 s). Las demás pruebas usan un generador de tono.
+// (decisión 4 del plan 6): aquí van hoy 3 + 3 + 3 + 3 + 10 = 22 s y llegarán a 34 s con 3 más por cada estilo nuevo de la 1.3 (el comienzo estable renderiza dos cortes de 3 s). Las demás pruebas usan un generador de tono.
 
 private let carpetaMuestrasMusica: URL = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -62,16 +62,19 @@ private func resumenMusica(_ muestras: [Float]) -> [Double] {
 
 private struct HuellaMusica: Decodable { let sha: String; let resumen: [Double] }
 
-private func huellaGuardada(_ clave: String) throws -> HuellaMusica {
+private func huellaGuardada(_ clave: String, _ muestras: [Float]) throws -> HuellaMusica {
     let datos = try Data(contentsOf: archivoHuellasMusica)
     let todas = try JSONDecoder().decode([String: HuellaMusica].self, from: datos)
-    guard let h = todas[clave] else { throw Falla(description: "falta la huella \(clave) en huellas-musica.json") }
+    guard let h = todas[clave] else {
+        let resumen = resumenMusica(muestras).map { String(format: "%.2f", $0) }.joined(separator: ", ")
+        throw Falla(description: "falta la huella \(clave); agrega a Pruebas/Datos/huellas-musica.json:\n\"\(clave)\": {\"sha\": \"\(shaMusica(muestras))\", \"resumen\": [\(resumen)]}")
+    }
     return h
 }
 
 /// Compara el resumen (0,1 dB) y avisa si solo cambió la huella exacta.
 private func compararHuella(_ clave: String, _ muestras: [Float]) throws {
-    let h = try huellaGuardada(clave)
+    let h = try huellaGuardada(clave, muestras)
     let resumen = resumenMusica(muestras)
     try igual(resumen.count, h.resumen.count)
     for (i, v) in resumen.enumerated() {
@@ -147,6 +150,22 @@ func pruebasMotorMusica() {
         let m = try primerosCuadros(PedidoMusica(estilo: "ambient", semilla: 1, cuadros: 960_000), cuadrosHuella)
         try igual(m.count, cuadrosHuella * 2)
         try compararHuella("ambient-v1", m)
+    }
+
+    prueba("motor: una huella que falta se imprime lista para pegar en el JSON") {
+        let m = [Float](repeating: 0, count: cuadrosHuella * 2)
+        do {
+            try compararHuella("nuevo-v1", m)
+            throw Falla(description: "debía fallar por la huella que falta")
+        } catch let f as Falla {
+            let lineas = f.description.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            try igual(lineas.count, 2)
+            try igual(lineas[0], "falta la huella nuevo-v1; agrega a Pruebas/Datos/huellas-musica.json:")
+            let esperada = "\"nuevo-v1\": {\"sha\": \"\(shaMusica(m))\", \"resumen\": [\(resumenMusica(m).map { String(format: "%.2f", $0) }.joined(separator: ", "))]}"
+            try igual(lineas[1], esperada)
+            try igual(shaMusica(m).count, 16)
+            try igual(resumenMusica(m).count, 30)
+        }
     }
 
     prueba("motor: comienzo estable") {

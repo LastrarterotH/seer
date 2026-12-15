@@ -1,8 +1,11 @@
 #!/bin/bash
 # Control de calidad de la música (diseño 3.8): renderiza cada estilo con varias semillas y largos, mide
 # con musica-medir (ffmpeg ebur128 más los controles en Swift) y escribe un resumen por estilo.
-#   herramientas/musica/revisar.sh [--rapido|--completo] [--estilo <id>] [--salida <carpeta>] [--listar]
-#   --rapido    semillas 1 a 3, con 10, 45 y 120 s (por defecto)
+#   herramientas/musica/revisar.sh [--rapido|--intermedio|--completo] [--estilo <id>] [--salida <carpeta>] [--listar]
+#   --rapido      semillas 1 a 3, con 10, 45 y 120 s (por defecto)
+#   --intermedio  la pasada intermedia (decisión 10.2): semillas 1 a 5 con 45, 120 y 600 s, y las semillas 6 a 23
+#               más 2654435761 y 4294967295 a 45 s (20 semillas más); las dos grandes porque "Otra versión" da
+#               semillas UInt32 cualesquiera. Son 35 renders por estilo, con la memoria a 10 s y a 1 h como en los otros modos
 #   --completo  semillas 1 a 5, con 10, 12, 15, 20, 45, 120, 600, 3600 y 7200 s, y las semillas 6 a 55
 #               a 45 s (50 semillas más); cerca de 2 h por estilo, con el Mac sin otra carga
 #   El comienzo (contra T + 1, T + 10 y T + 60 s) y el determinismo se comprueban solo con las semillas 1 a 5
@@ -27,11 +30,12 @@ listar=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --rapido) modo=rapido; shift ;;
+        --intermedio) modo=intermedio; shift ;;
         --completo) modo=completo; shift ;;
         --estilo) [ -n "${2:-}" ] || { echo "falta el estilo después de --estilo"; exit 2; }; estilos+=("$2"); shift 2 ;;
         --salida) [ -n "${2:-}" ] || { echo "falta la carpeta después de --salida"; exit 2; }; salida="$2"; shift 2 ;;
         --listar) listar=1; shift ;;
-        *) echo "uso: herramientas/musica/revisar.sh [--rapido|--completo] [--estilo <id>] [--salida <carpeta>] [--listar]"; exit 2 ;;
+        *) echo "uso: herramientas/musica/revisar.sh [--rapido|--intermedio|--completo] [--estilo <id>] [--salida <carpeta>] [--listar]"; exit 2 ;;
     esac
 done
 
@@ -55,6 +59,8 @@ commit=$(git rev-parse --short HEAD)
 
 if [ "$modo" = completo ]; then
     semillas=(1 2 3 4 5); largos=(10 12 15 20 45 120 600 3600 7200); extra=$(seq 6 55)
+elif [ "$modo" = intermedio ]; then
+    semillas=(1 2 3 4 5); largos=(45 120 600); extra="$(seq 6 23) 2654435761 4294967295"
 else
     semillas=(1 2 3); largos=(10 45 120); extra=""
 fi
