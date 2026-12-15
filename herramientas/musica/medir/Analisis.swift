@@ -131,6 +131,41 @@ struct Cadena4 {
     @inline(__always) mutating func procesar(_ x: Double) -> Double { d.procesar(c.procesar(b.procesar(a.procesar(x)))) }
 }
 
+/// Cuánto sobresale un ritmo de la modulación de una envolvente (en dB). Resta la media y, para f de 1,00 a
+/// 20,00 Hz cada 0,05 Hz, calcula `|Σ x_k e^(−2πi f k / hz)| / N`; devuelve el máximo dentro de `pico` menos la
+/// mediana dentro de `referencia`, los dos en dB. Un pulso parejo da un pico alto sobre un piso bajo; una
+/// envolvente sin ritmo, un pico parecido al piso. nil con menos de 4 s de envolvente: no alcanza para separar
+/// 6,9 Hz de sus vecinas.
+func prominenciaModulacion(envolventeDB: [Double], hz: Double, pico: ClosedRange<Double>,
+                           referencia: ClosedRange<Double>) -> Double? {
+    let n = envolventeDB.count
+    guard Double(n) >= 4 * hz else { return nil }
+    let media = envolventeDB.reduce(0, +) / Double(n)
+    let x = envolventeDB.map { $0 - media }
+    var maxPico = 0.0
+    var enReferencia: [Double] = []
+    // 381 frecuencias: cada una gira un fasor en vez de llamar a sin y cos por muestra (45 millones de llamadas)
+    for paso in 0...380 {
+        let f = 1 + 0.05 * Double(paso)
+        let w = -2 * Double.pi * f / hz
+        let (cs, sn) = (cos(w), sin(w))
+        var (c, s) = (1.0, 0.0)
+        var re = 0.0, im = 0.0
+        for v in x {
+            re += v * c
+            im += v * s
+            (c, s) = (c * cs - s * sn, c * sn + s * cs)
+        }
+        let magnitud = (re * re + im * im).squareRoot() / Double(n)
+        if pico.contains(f + 1e-9) || pico.contains(f - 1e-9) { maxPico = max(maxPico, magnitud) }
+        if referencia.contains(f + 1e-9) || referencia.contains(f - 1e-9) { enReferencia.append(magnitud) }
+    }
+    guard !enReferencia.isEmpty else { return nil }
+    let orden = enReferencia.sorted()
+    let mediana = orden.count % 2 == 1 ? orden[orden.count / 2] : (orden[orden.count / 2 - 1] + orden[orden.count / 2]) / 2
+    return 20 * log10(maxPico + 1e-9) - 20 * log10(mediana + 1e-9)
+}
+
 /// Todo lo que se mide en Swift del render principal, bloque a bloque.
 final class Analizador {
     let cuadrosPedidos: Int
@@ -142,13 +177,25 @@ final class Analizador {
     private(set) var shaPrefijo: String?
     private(set) var noFinitos = 0
     private var sumaL = 0.0, sumaR = 0.0
-    private var energiaTotal = 0.0, energiaVoz = 0.0, energiaGraves = 0.0
+    private var energiaTotal = 0.0, energiaVoz = 0.0, energiaGraves = 0.0, energiaGraves40 = 0.0
     // banda de la voz: paso alto de 1 kHz y paso bajo de 4 kHz, cada uno dos biquads en serie
     private static let cadenaVoz = Cadena4(a: .pasoAlto(1000), b: .pasoAlto(1000), c: .pasoBajo(4000), d: .pasoBajo(4000))
     private var vozL = Analizador.cadenaVoz, vozR = Analizador.cadenaVoz
     // octava de 31,5 Hz: paso banda doble
     private static let cadenaGraves = Cadena2(a: .pasoBanda(31.5, octavas: 1), b: .pasoBanda(31.5, octavas: 1))
     private var gravesL = Analizador.cadenaGraves, gravesR = Analizador.cadenaGraves
+    // graves de 40 a 120 Hz (el cuerpo del épico): paso alto y paso bajo, cada uno dos biquads en serie
+    private static let cadenaGraves40 = Cadena4(a: .pasoAlto(40), b: .pasoAlto(40), c: .pasoBajo(120), d: .pasoBajo(120))
+    private var graves40L = Analizador.cadenaGraves40, graves40R = Analizador.cadenaGraves40
+    // envolvente de los ataques: de 150 Hz a 3 kHz, en bloques de 5 ms (200 Hz). Solo en el cuerpo de la pieza
+    // (de 3 s a T − 8 s, como el estéreo) y como mucho 600 s de ese tramo, para que el costo no crezca con el largo.
+    private static let cadenaAtaques = Cadena4(a: .pasoAlto(150), b: .pasoAlto(150), c: .pasoBajo(3000), d: .pasoBajo(3000))
+    private var ataquesL = Analizador.cadenaAtaques, ataquesR = Analizador.cadenaAtaques
+    private static let cuadrosEnvolvente = 240
+    private static let maxBloquesEnvolvente = 600 * 200
+    private let finEnvolvente: Int
+    private var energiaBloque = 0.0, enBloqueEnvolvente = 0
+    private var envolventeDB: [Double] = []
     // ventanas de agudos de medir.sh: paso alto de 4 polos en 11 kHz, pico cada 10 ms
     private static let cadenaAgudos = Cadena2(a: .pasoAlto(11_000), b: .pasoAlto(11_000))
     private var agudosL = Analizador.cadenaAgudos, agudosR = Analizador.cadenaAgudos
@@ -175,6 +222,9 @@ final class Analizador {
         self.cuadrosPedidos = cuadrosPedidos
         self.cuadrosPrefijo = cuadrosPrefijo
         finEstereo = cuadrosPedidos - 8 * 48_000
+        // los bloques son enteros y empiezan en 3 s (144 000 es múltiplo de 240); el último no pasa de T − 8 s
+        let enteros = max(0, (finEstereo - Analizador.inicioEstereo) / Analizador.cuadrosEnvolvente)
+        finEnvolvente = Analizador.inicioEstereo + min(enteros, Analizador.maxBloquesEnvolvente) * Analizador.cuadrosEnvolvente
     }
 
     /// Un bloque del render: los dos canales y el mismo bloque intercalado (para el SHA).
@@ -197,6 +247,10 @@ final class Analizador {
         var agudosL = self.agudosL, agudosR = self.agudosR, saltos = self.saltos
         var sumaL = self.sumaL, sumaR = self.sumaR
         var energiaTotal = self.energiaTotal, energiaVoz = self.energiaVoz, energiaGraves = self.energiaGraves
+        var graves40L = self.graves40L, graves40R = self.graves40R, energiaGraves40 = self.energiaGraves40
+        var ataquesL = self.ataquesL, ataquesR = self.ataquesR
+        var energiaBloque = self.energiaBloque, enBloqueEnvolvente = self.enBloqueEnvolvente
+        let finEnvolvente = self.finEnvolvente
         var picoInicio = self.picoInicio, picoFinal = self.picoFinal, picoAgudos = self.picoAgudos
         var enVentanaAgudos = self.enVentanaAgudos
         for j in 0..<n {
@@ -216,6 +270,21 @@ final class Analizador {
             energiaVoz += vl * vl + vr * vr
             let gl = gravesL.procesar(a), gr = gravesR.procesar(b)
             energiaGraves += gl * gl + gr * gr
+            let g40l = graves40L.procesar(a), g40r = graves40R.procesar(b)
+            energiaGraves40 += g40l * g40l + g40r * g40r
+            if g < finEnvolvente {
+                let el = ataquesL.procesar(a), er = ataquesR.procesar(b)
+                if g >= Analizador.inicioEstereo {
+                    energiaBloque += el * el + er * er
+                    enBloqueEnvolvente += 1
+                    if enBloqueEnvolvente == Analizador.cuadrosEnvolvente {
+                        let rms = (energiaBloque / Double(2 * Analizador.cuadrosEnvolvente)).squareRoot()
+                        envolventeDB.append(max(-100, dbAmplitud(rms)))
+                        energiaBloque = 0
+                        enBloqueEnvolvente = 0
+                    }
+                }
+            }
             let al = agudosL.procesar(a), ar = agudosR.procesar(b)
             picoAgudos = max(picoAgudos, max(abs(al), abs(ar)))
             enVentanaAgudos += 1
@@ -237,6 +306,9 @@ final class Analizador {
         self.agudosL = agudosL; self.agudosR = agudosR; self.saltos = saltos
         self.sumaL = sumaL; self.sumaR = sumaR
         self.energiaTotal = energiaTotal; self.energiaVoz = energiaVoz; self.energiaGraves = energiaGraves
+        self.graves40L = graves40L; self.graves40R = graves40R; self.energiaGraves40 = energiaGraves40
+        self.ataquesL = ataquesL; self.ataquesR = ataquesR
+        self.energiaBloque = energiaBloque; self.enBloqueEnvolvente = enBloqueEnvolvente
         self.picoInicio = picoInicio; self.picoFinal = picoFinal; self.picoAgudos = picoAgudos
         self.enVentanaAgudos = enVentanaAgudos
         cuadros += n
@@ -275,6 +347,7 @@ final class Analizador {
         var noFinitos: Int
         var continuaL: Double, continuaR: Double
         var banda1a4kDB: Double, octava31DB: Double
+        var graves40a120DB: Double, modulacionSemicorcheaDB: Double?
         var saltos: Int, saltosEjemplos: [String]
         var ventanasAgudos: Int, agudosMedianaDB: Double?, agudosEjemplos: [String]
         var inicio10msDB: Double, final50msDB: Double
@@ -306,6 +379,9 @@ final class Analizador {
         return Resultado(sha: hex16(sha), shaPrefijo: shaPrefijo, noFinitos: noFinitos,
                          continuaL: sumaL / c, continuaR: sumaR / c,
                          banda1a4kDB: dbPotencia(energiaVoz / total), octava31DB: dbPotencia(energiaGraves / total),
+                         graves40a120DB: dbPotencia(energiaGraves40 / total),
+                         modulacionSemicorcheaDB: prominenciaModulacion(envolventeDB: envolventeDB, hz: 200,
+                                                                        pico: 6.0...8.0, referencia: 1.0...20.0),
                          saltos: saltos.cantidad, saltosEjemplos: saltos.ejemplos,
                          ventanasAgudos: sospechosas, agudosMedianaDB: mediana, agudosEjemplos: ejemplos,
                          inicio10msDB: dbAmplitud(picoInicio), final50msDB: dbAmplitud(picoFinal))

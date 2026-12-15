@@ -28,6 +28,10 @@ struct Linea: Codable {
     var limitadorDB: Double?
     var banda1a4kDB: Double?
     var octava31DB: Double?
+    /// Energía de 40 a 120 Hz sobre la total, y cuánto sobresale el ritmo de semicorcheas (6 a 8 Hz) en la
+    /// envolvente de 150 Hz a 3 kHz. Se miden en todos los estilos; solo el épico las juzga.
+    var graves40a120DB: Double?
+    var modulacionSemicorcheaDB: Double?
     var saltos: Int?
     var saltosEjemplos: [String]?
     var ventanasAgudos: Int?
@@ -79,6 +83,12 @@ enum Umbrales {
     static let banda1a4kOtros = -10.0, banda1a4kAmbient = -9.0
     static func banda1a4k(_ estilo: String) -> Double { estilo == "ambient" ? banda1a4kAmbient : banda1a4kOtros }
     static let octava31 = -20.0
+    /// Decisión 10.1: que la mezcla suave no deje aguado al épico bajo la voz. Piso de graves de 40 a 120 Hz,
+    /// piso de la corta sobre la mediana (el techo es el de todos los estilos) y ataques de semicorchea que
+    /// sobresalgan de la modulación de fondo.
+    static let graves40a120Epico: ClosedRange<Double> = -12.0 ... -6.0
+    static let cortaMinimaEpico = 1.0
+    static let modulacionEpico = 10.0
     static let inicio10ms = -60.0, final50ms = -90.0
     /// Balance y correlación del diseño, medidos solo en el cuerpo de la pieza: sin los primeros 3 s ni los
     /// últimos 8 s, como la momentánea y la corta (decisión del controlador tras el primer barrido rápido,
@@ -167,6 +177,21 @@ private let controles: [Control] = [
         guard let x = l.octava31DB else { return nil }
         return (x, x <= Umbrales.octava31, f1(x) + " dB")
     }, formato: { f1($0) + " dB" }),
+    Control(nombre: "Graves de 40 a 120 Hz (épico)", umbral: "de −12 a −6 dB del total", medir: { l in
+        guard l.estilo == "epico" else { return nil }
+        guard let x = l.graves40a120DB else { return (nil, false, "sin medir") }
+        return (x, Umbrales.graves40a120Epico.contains(x), f1(x) + " dB")
+    }, formato: { f1($0) + " dB" }),
+    Control(nombre: "Corta sobre la mediana, piso del épico", umbral: "+1 LU o más (el techo es el de la corta de todos)", medir: { l in
+        guard l.estilo == "epico" else { return nil }
+        guard let x = l.cortaSobreMediana else { return (nil, false, "sin medir") }
+        return (x, x >= Umbrales.cortaMinimaEpico, "+" + f1(x) + " LU")
+    }, formato: { "+" + f1($0) + " LU" }),
+    Control(nombre: "Ataques de semicorchea (épico)", umbral: "+10 dB o más sobre la modulación de fondo (de 6 a 8 Hz contra de 1 a 20 Hz)", medir: { l in
+        guard l.estilo == "epico" else { return nil }
+        guard let x = l.modulacionSemicorcheaDB else { return (nil, true, "sin envolvente que medir") }
+        return (x, x >= Umbrales.modulacionEpico, "+" + f1(x) + " dB")
+    }, formato: { "+" + f1($0) + " dB" }),
     Control(nombre: "Saltos (umbral de 15 dB, piso de −60 dBFS)", umbral: "0", medir: { l in
         guard let n = l.saltos else { return nil }
         let ej = (l.saltosEjemplos ?? []).joined(separator: ", ")
@@ -332,12 +357,13 @@ func resumen(_ lineas: [Linea], modo: String, commit: String, fecha: String) -> 
         }
         for s in sinMedirTodos { listadas.append("- Velocidad sin medir: \(estilo), \(s).") }
         t += listadas.isEmpty ? "Nada.\n" : listadas.joined(separator: "\n") + "\n"
-        t += "\n### Cada render\n\n| Render | LUFS ffmpeg / Seer | Pico real | Limitador | M / S sobre la mediana | 1 a 4 kHz | 31,5 Hz | Balance / correlación | Velocidad | SHA |\n|---|---|---|---|---|---|---|---|---|---|\n"
+        t += "\n### Cada render\n\n| Render | LUFS ffmpeg / Seer | Pico real | Limitador | M / S sobre la mediana | 1 a 4 kHz | 31,5 Hz | 40 a 120 Hz / ataques | Balance / correlación | Velocidad | SHA |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
         for l in renders {
             let lufs = "\(l.integradaFFmpeg.map(f1) ?? "?") / \(l.integradaMedidor.map(f2) ?? "?")"
             let ms = "\(l.momentaneaSobreMediana.map { "+" + f1($0) } ?? "–") / \(l.cortaSobreMediana.map { "+" + f1($0) } ?? "–")"
+            let ataques = "\(l.graves40a120DB.map(f1) ?? "–") / \(l.modulacionSemicorcheaDB.map { "+" + f1($0) } ?? "–")"
             let est = "\(l.balanceMaxDB.map(f1) ?? "–") / \(l.correlacionMin.map(f2) ?? "–")"
-            t += "| \(nombreRender(l)) | \(lufs) | \(l.picoRealDB.map(f1) ?? "?") | \(l.limitadorDB.map { f2(abs($0)) } ?? "?") | \(ms) | \(l.banda1a4kDB.map(f1) ?? "?") | \(l.octava31DB.map(f1) ?? "?") | \(est) | \(l.velocidad.map { f1($0) + "x" } ?? "?") | `\(l.sha ?? "?")` |\n"
+            t += "| \(nombreRender(l)) | \(lufs) | \(l.picoRealDB.map(f1) ?? "?") | \(l.limitadorDB.map { f2(abs($0)) } ?? "?") | \(ms) | \(l.banda1a4kDB.map(f1) ?? "?") | \(l.octava31DB.map(f1) ?? "?") | \(ataques) | \(est) | \(l.velocidad.map { f1($0) + "x" } ?? "?") | `\(l.sha ?? "?")` |\n"
         }
         t += "\n"
     }

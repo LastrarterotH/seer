@@ -10,6 +10,8 @@
 //   Escribe en Markdown el resumen de un archivo de líneas, con los umbrales de Informe.swift.
 // musica-medir --catalogo
 //   Una línea "<id> <versión>" por estilo.
+// musica-medir --probar
+//   Cuatro comprobaciones del análisis sobre señales hechas en memoria; sale con 0 si pasan todas.
 
 import CryptoKit
 import Foundation
@@ -25,7 +27,7 @@ func salir(_ codigo: Int32, _ texto: String) -> Never {
 func uso(_ motivo: String) -> Never {
     salir(2, "\(motivo)\nuso: musica-medir <estilo> <semilla> <segundos> [--comparar-con <segundos>...] [--repetir] "
           + "[--muestras <carpeta>]\n      musica-medir --resumen <líneas.jsonl> [--modo <texto>] [--commit <texto>]\n"
-          + "      musica-medir --catalogo")
+          + "      musica-medir --catalogo\n      musica-medir --probar")
 }
 
 func ahora() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
@@ -71,6 +73,61 @@ if args.first == "--resumen" {
     let formato = DateFormatter()
     formato.dateFormat = "yyyy-MM-dd HH:mm"
     print(resumen(lineas, modo: modo, commit: commit, fecha: formato.string(from: Date())), terminator: "")
+    exit(0)
+}
+
+if args.first == "--probar" {
+    /// Pasa una señal estéreo de 20 s por el mismo `Analizador` que usa un render.
+    func analizar(_ f: (Double) -> Double) -> Analizador.Resultado {
+        let total = 20 * Int(FRECUENCIA)
+        let a = Analizador(cuadrosPedidos: total, cuadrosPrefijo: 0)
+        var l = [Float](repeating: 0, count: 8192), r = l
+        var inter = [Float](repeating: 0, count: 2 * 8192)
+        var k = 0
+        while k < total {
+            let n = min(8192, total - k)
+            for j in 0..<n {
+                let v = Float(f(Double(k + j) / FRECUENCIA))
+                l[j] = v; r[j] = v
+                inter[2 * j] = v; inter[2 * j + 1] = v
+            }
+            inter.withUnsafeBytes { b in
+                a.agregar(l, r, n, intercalado: UnsafeRawBufferPointer(rebasing: b[0..<(8 * n)]))
+            }
+            k += n
+        }
+        return a.cerrar()
+    }
+    func seno(_ hz: Double, _ amplitud: Double) -> (Double) -> Double { { amplitud * sin(2 * Double.pi * hz * $0) } }
+    /// Seno de 400 Hz prendido y apagado a 6,93 Hz (mitad y mitad) con rampas de 2 ms.
+    func entrecortado(_ t: Double) -> Double {
+        let periodo = 1 / 6.93, fase = t.truncatingRemainder(dividingBy: periodo)
+        let rampa = 0.002, mitad = periodo / 2
+        let ganancia = fase < mitad ? min(1, fase / rampa) : max(0, 1 - (fase - mitad) / rampa)
+        return 0.3 * ganancia * sin(2 * Double.pi * 400 * t)
+    }
+    let amplitud20 = pow(10, -20.0 / 20)
+    let graves = analizar(seno(80, amplitud20)).graves40a120DB
+    let agudos = analizar(seno(1000, amplitud20)).graves40a120DB
+    let golpes = analizar(entrecortado).modulacionSemicorcheaDB
+    let continuo = analizar(seno(400, 0.3)).modulacionSemicorcheaDB
+    let comprobaciones: [(String, Double?, (Double) -> Bool)] = [
+        // A 80 Hz las dos etapas de Butterworth de segundo orden restan −0,52 dB (paso alto de 40 Hz) y −1,57 dB
+        // (paso bajo de 120 Hz): −2,09 dB. El rango de −12 a −6 dB del épico absorbe esa pérdida del centro de la banda.
+        ("seno de 80 Hz: graves de 40 a 120 Hz entre −2,6 y −1,6 dB", graves, { $0 >= -2.6 && $0 <= -1.6 }),
+        ("seno de 1 kHz: graves de 40 a 120 Hz bajo −30 dB", agudos, { $0 < -30 }),
+        ("seno de 400 Hz a 6,93 Hz: ataques de +15 dB o más", golpes, { $0 >= 15 }),
+        ("seno de 400 Hz constante: ataques de +3 dB o menos", continuo, { $0 <= 3 }),
+    ]
+    var pasaron = 0
+    for (nombre, valor, cumple) in comprobaciones {
+        if let v = valor, cumple(v) {
+            pasaron += 1
+        } else {
+            salir(1, "falló: \(nombre) (medido: \(valor.map { f2($0) } ?? "nil"))")
+        }
+    }
+    print("\(pasaron) de \(comprobaciones.count) comprobaciones del análisis pasaron")
     exit(0)
 }
 
@@ -188,6 +245,8 @@ do {
     linea.limitadorDB = informe.reduccionLimitadorDB
     linea.banda1a4kDB = r.banda1a4kDB
     linea.octava31DB = r.octava31DB
+    linea.graves40a120DB = r.graves40a120DB
+    linea.modulacionSemicorcheaDB = r.modulacionSemicorcheaDB
     linea.saltos = r.saltos
     linea.saltosEjemplos = r.saltosEjemplos
     linea.ventanasAgudos = r.ventanasAgudos
