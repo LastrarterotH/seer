@@ -7,10 +7,11 @@
 #               más 2654435761 y 4294967295 a 45 s (20 semillas más); las dos grandes porque "Otra versión" da
 #               semillas UInt32 cualesquiera. Son 35 renders por estilo, con la memoria a 10 s y a 1 h como en los otros modos
 #   --completo  semillas 1 a 5, con 10, 12, 15, 20, 45, 120, 600, 3600 y 7200 s, y las semillas 6 a 55
-#               a 45 s (50 semillas más); cerca de 2 h por estilo, con el Mac sin otra carga
+#               a 45 s (50 semillas más), y la memoria también a 2 h; cerca de 2 h por estilo, con el Mac sin otra carga
 #   El comienzo (contra T + 1, T + 10 y T + 60 s) y el determinismo se comprueban solo con las semillas 1 a 5
 #   y T de 600 s o menos (decisión 27). La memoria se mide aparte, con /usr/bin/time -l sobre
-#   musica-cli … --nada, a 10 s y a 1 h (semilla 1).
+#   musica-cli … --nada, a 10 s y a 1 h (semilla 1); en --completo también a 2 h, que solo se compara con el
+#   techo absoluto de 180 MB (el crecimiento de 10 MB sigue siendo de 10 s a 1 h).
 #   --listar    solo muestra los renders y las mediciones que haría, sin hacerlos
 #   Cada render lo mide `musica-medir <estilo> <semilla> <segundos>`; con T de 600 s o menos se le suman
 #   `--comparar-con T+1 T+10 T+60` (el comienzo) y `--repetir` (otro render entero: el determinismo).
@@ -97,9 +98,12 @@ for estilo in "${estilos[@]}"; do
         cat "$lineas"; rm -f "${lineas:?}"
         echo "/usr/bin/time -l $cli $estilo 1 10 - --nada"
         echo "/usr/bin/time -l $cli $estilo 1 3600 - --nada"
+        [ "$modo" != completo ] || echo "/usr/bin/time -l $cli $estilo 1 7200 - --nada"
         continue
     fi
-    for t in 10 3600; do
+    puntos_memoria=(10 3600)
+    [ "$modo" != completo ] || puntos_memoria+=(7200)
+    for t in "${puntos_memoria[@]}"; do
         echo "[$estilo] memoria a $t s" >&2
         tmp="$salida/.memoria-$estilo-$t.txt"
         /usr/bin/time -l "$cli" "$estilo" 1 "$t" - --nada > "$tmp" 2>&1
