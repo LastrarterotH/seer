@@ -82,6 +82,15 @@ enum OrdenEditor: Equatable {
 
 /// Qué hace una tecla de edición con lo elegido (diseño 3.4 y 3.5). nil: la tecla no es de edición
 /// (Espacio, flechas, J K L, lupa, ?, Esc, que siguen como en 3A).
+/// La velocidad de un pedazo por tecla. Un pedazo cortado no sale en el video final: no cambia y devuelve el aviso
+/// (los controles de la fila también están apagados). Un índice que ya no existe no hace nada.
+func velocidadPorTecla(_ p: inout Proyecto, pedazo i: Int, _ v: Double) -> AvisoEditor? {
+    guard p.contenido.indices.contains(i) else { return nil }
+    if p.contenido[i].cortado { return .pedazoCortado }
+    p.cambiarVelocidad(i, v)
+    return nil
+}
+
 func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -> OrdenEditor? {
     switch a {
     case .dividir:

@@ -148,7 +148,7 @@ enum AvisoEditor: Equatable {
     case deshecho, rehecho, nadaQueDeshacer, nadaQueRehacer, imanActivado, imanDesactivado, eligeAlgo, primeroYUltimo, noSeGuardo
     case zoomAgregado, yaHayZoom, noCabeZoom, zoomQuitado, camaraDividida(Double), camaraQuitada, camaraUnBloque, camaraMuyCerca
     case zoomAutomatico(Bool), aplicadoATodos(Int), camaraEn(PosicionCamara)
-    case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto
+    case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
@@ -276,6 +276,7 @@ func texto(_ a: AvisoEditor) -> String {
     case .tramoQuitado: return "Tramo de volumen quitado: vuelve al 100 %"
     case .eligeAudio: return "Elige un tramo de audio o arrastra sobre Audio para marcar un rango"
     case .tramoCorto: return "Un tramo necesita al menos 6 cuadros"
+    case .pedazoCortado: return "Ese pedazo no sale en el video final: recupéralo para cambiar su velocidad."
     case .limpiarVoz(let p): return "Limpiar voz al \(p) %: baja el ruido de fondo entre palabras"
     case .limpiarVozApagado: return "Limpiar voz apagado"
     case .vozNoLimpia: return "No se pudo limpiar la voz. Se oye la voz original"

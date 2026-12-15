@@ -286,7 +286,7 @@ func pruebasPrecision() {
                                      .eligeAlgo, .primeroYUltimo, .zoomAgregado, .yaHayZoom, .noCabeZoom, .zoomQuitado,
                                      .camaraDividida(50), .camaraQuitada, .camaraUnBloque, .zoomAutomatico(true), .zoomAutomatico(false),
                                      .aplicadoATodos(5), .camaraEn(.grande), .camaraEn(.oculta), .camaraEn(.esquina(.inferiorDerecha)),
-                                     .tramoSilenciado, .tramoAlCien, .tramoQuitado, .eligeAudio, .tramoCorto,
+                                     .tramoSilenciado, .tramoAlCien, .tramoQuitado, .eligeAudio, .tramoCorto, .pedazoCortado,
                                      .limpiarVoz(70), .limpiarVozApagado, .vozNoLimpia]
         var textos = avisos.map { texto($0) }
         textos += [textoLimpiando(0.4), texto(NoDisponibleEditor.preparandoAudio)]

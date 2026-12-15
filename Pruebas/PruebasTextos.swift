@@ -270,6 +270,7 @@ func pruebasTextos() {
         try igual(texto(.tramoQuitado), "Tramo de volumen quitado: vuelve al 100 %")
         try igual(texto(.eligeAudio), "Elige un tramo de audio o arrastra sobre Audio para marcar un rango")
         try igual(texto(.tramoCorto), "Un tramo necesita al menos 6 cuadros")
+        try igual(texto(.pedazoCortado), "Ese pedazo no sale en el video final: recupéralo para cambiar su velocidad.")
         try igual(formatoPorcentaje(0.4), "40 %"); try igual(formatoPorcentaje(0), "0 %, silencio")
         try igual(formatoPorcentaje(1), "100 %"); try igual(formatoPorcentaje(2), "200 %")
         try igual(formatoPorcentaje(.nan), "100 %")

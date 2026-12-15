@@ -264,12 +264,13 @@ private struct CampoVelocidad: View {
     let modelo: ModeloEditor
     let valor: Double
     var dibujada = false
+    var activo = true
     let aplicar: (Double, Bool) -> Void
 
     private func numero(_ v: Double) -> String { String(formatoVelocidad(v).dropFirst()) }
 
     var body: some View {
-        CajaCampo(etiqueta: "Velocidad", texto: numero(valor), ancho: 36, unidad: "×", dibujada: dibujada,
+        CajaCampo(etiqueta: "Velocidad", texto: numero(valor), ancho: 36, unidad: "×", activa: activo, dibujada: dibujada,
                   confirmar: { s in
                       let v = confirmarCampoVelocidad(s, actual: valor)
                       if abs(v - valor) > 1e-9 { aplicar(v, modelo.gestoDeCampoAbierto) }
@@ -437,8 +438,8 @@ struct FilaAjustesEditor: View {
                 if etiquetas { Text("Velocidad").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
                 Segmentos(opciones: velocidadesRapidas.map { v in
                     .init(titulo: formatoVelocidad(v), encendida: abs(f.velocidad - v) < 1e-9) { modelo.cambiarVelocidad(pedazo: i, v) }
-                }, compacto: !etiquetas, estrecho: !etiquetas)
-                CampoVelocidad(modelo: modelo, valor: f.velocidad, dibujada: dibujada) { v, r in
+                }, activo: f.velocidadActiva, compacto: !etiquetas, estrecho: !etiquetas)
+                CampoVelocidad(modelo: modelo, valor: f.velocidad, dibujada: dibujada, activo: f.velocidadActiva) { v, r in
                     modelo.cambiarDeCampo(enRafaga: r) { $0.cambiarVelocidad(i, v) }
                 }
             }

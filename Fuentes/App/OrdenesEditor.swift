@@ -64,7 +64,9 @@ extension ModeloEditor {
             avisar(quitado ? .camaraQuitada : .camaraUnBloque)
         case .velocidad(let i, let v):
             guard proyecto.contenido.indices.contains(i) else { return }
-            cambiarVelocidad(pedazo: i, v)
+            var aviso: AvisoEditor?
+            cambiar { aviso = velocidadPorTecla(&$0, pedazo: i, v) }
+            if let aviso { avisar(aviso) }
         case .moverPedazo(let i, let n):
             guard proyecto.contenido.indices.contains(i) else { return }
             var valido = false

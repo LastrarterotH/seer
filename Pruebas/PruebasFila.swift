@@ -26,8 +26,26 @@ func pruebasFila() {
 
     prueba("fila: pedazo acelerado") {
         try igual(fila(muestra(), 3), .pedazo(FilaPedazo(duracion: "14,00 s", empieza: "0:40,00", termina: "0:47,00",
-            empiezaActiva: true, terminaActiva: true, velocidad: 2, sonidoActivo: true, sonidoEfectivo: .acelerado,
+            empiezaActiva: true, terminaActiva: true, velocidad: 2, velocidadActiva: true, sonidoActivo: true, sonidoEfectivo: .acelerado,
             botonCorte: "Cortar", ayuda: "En el video final dura 0:07,00")))
+    }
+
+    prueba("fila: velocidad apagada en un pedazo cortado") {
+        var p = muestra()
+        try igual(try pedazoDe(fila(p, 1)).velocidadActiva, false)
+        p.contenido[1].velocidad = 2
+        try igual(try pedazoDe(fila(p, 1)).velocidadActiva, false)
+        try igual(try pedazoDe(fila(p, 3)).velocidadActiva, true)
+    }
+
+    prueba("tecla de velocidad: un pedazo cortado no cambia y avisa") {
+        var p = muestra()
+        let antes = p.contenido
+        try igual(velocidadPorTecla(&p, pedazo: 1, 4), AvisoEditor.pedazoCortado)
+        try esperar(p.contenido == antes, "el pedazo cortado no debía cambiar")
+        try igual(velocidadPorTecla(&p, pedazo: 0, 4), nil)
+        try igual(p.contenido[0].velocidad, 4)
+        try igual(velocidadPorTecla(&p, pedazo: 99, 4), nil)
     }
 
     prueba("fila: pedazo cortado, primero y último") {

@@ -7,6 +7,7 @@ struct FilaPedazo: Equatable {
     var empieza: String, termina: String
     var empiezaActiva: Bool, terminaActiva: Bool
     var velocidad: Double
+    var velocidadActiva: Bool
     var sonidoActivo: Bool
     var sonidoEfectivo: SonidoPedazo
     var botonCorte: String
@@ -55,7 +56,7 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
             duracion: formatoSegundos(p.fin - p.inicio),
             empieza: tf(p.inicio), termina: tf(p.fin),
             empiezaActiva: i > 0 && !p.cortado, terminaActiva: i < c.count - 1 && !p.cortado,
-            velocidad: p.velocidad,
+            velocidad: p.velocidad, velocidadActiva: !p.cortado,
             sonidoActivo: p.velocidad != 1,
             sonidoEfectivo: p.suena ? .acelerado : .silencio,
             botonCorte: p.cortado ? "Recuperar" : "Cortar",
