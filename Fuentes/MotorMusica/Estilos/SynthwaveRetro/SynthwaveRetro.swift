@@ -135,7 +135,7 @@ enum SynthwaveRetro {
                                                               modulacion: 6, frecuenciaModulacion: 0.35), volumen: -1)
         // Eco a corchea con puntillo (0,75 pulsos): la firma del estilo.
         let ecoInst = DelayPingPong(tiempo: tiempo.duracion(pulsos: 0.75), realimentacion: 0.42,
-                                    pasoBajo: 2600, pasoAlto: 420, ancho: 0.95)
+                                    pasoBajo: 2600, pasoAlto: 420, ancho: 0.8)
         let eco = pieza.retorno("eco", ecoInst, volumen: -3)
         eco.enviar(a: sala, db: -5)
 
@@ -143,7 +143,10 @@ enum SynthwaveRetro {
         var ajPad = AjustesPad()
         ajPad.sierras = 6
         ajPad.desafinacion = 15
-        ajPad.ancho = 0.6
+        // Pad menos ancho que el del primer diseño (0,6) y con las notas menos abiertas en el panorama, y eco de 0,8:
+        // en la entrada solo suenan el pad y el arpegio, y la correlación L/R de la semilla 12 bajaba de 0,3 (0,29).
+        // Con 0,6 daba 0,302 y con 0,5 daba 0,325 en esa semilla (no llegaba a 0,33); con 0,3, 0,359.
+        ajPad.ancho = 0.3
         ajPad.ataque = 1.1
         ajPad.liberacion = 3.2
         ajPad.corte = 2000
@@ -246,7 +249,7 @@ enum SynthwaveRetro {
             var az = pieza.azar("pad", s.indice)
             for (k, n) in v.enumerated() {
                 pad.nota(ini, Double(n), 0.5 * (1 + az.rango(-0.06, 0.06)), finNota - ini,
-                         pan: (Double(k) / Double(max(1, v.count - 1)) - 0.5) * 0.5)
+                         pan: (Double(k) / Double(max(1, v.count - 1)) - 0.5) * 0.3)
             }
         }
         // El corte del pad se abre en la entrada y se cierra en la cola.
