@@ -24,5 +24,8 @@ public enum CatalogoMusica {
         EstiloCatalogo(id: "synthwave", nombre: "Synthwave retro", version: 1, duracionMinima: 10,
                        descripcion: "Pad de sierras, arpegio con eco y caja de ritmos, todo sintetizado.",
                        instrumentos: []),
+        EstiloCatalogo(id: "steampunk", nombre: "Steampunk techno", version: 1, duracionMinima: 10,
+                       descripcion: "Tictac de relojería, vapor, bombo, bajo de pistón y caja de música.",
+                       instrumentos: []),
     ]
 }

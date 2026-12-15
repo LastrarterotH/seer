@@ -121,6 +121,9 @@ public enum GeneradorMusica {
         case "synthwave":
             return EstiloMotor(catalogo: c, planear: { try SynthwaveRetro.planear(semilla: $0, segundos: $1) },
                                armar: { try SynthwaveRetro.armar($0, muestras: $1) })
+        case "steampunk":
+            return EstiloMotor(catalogo: c, planear: { try SteampunkTechno.planear(semilla: $0, segundos: $1) },
+                               armar: { try SteampunkTechno.armar($0, muestras: $1) })
         default:
             return nil
         }
