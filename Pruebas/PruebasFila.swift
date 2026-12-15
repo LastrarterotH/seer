@@ -36,6 +36,9 @@ func pruebasFila() {
         p.contenido[1].velocidad = 2
         try igual(try pedazoDe(fila(p, 1)).velocidadActiva, false)
         try igual(try pedazoDe(fila(p, 3)).velocidadActiva, true)
+        // el sonido también: un pedazo cortado con velocidad distinta de 1 no sale en el video final
+        try igual(try pedazoDe(fila(p, 1)).sonidoActivo, false)
+        try igual(try pedazoDe(fila(p, 3)).sonidoActivo, true)
     }
 
     prueba("tecla de velocidad: un pedazo cortado no cambia y avisa") {

@@ -304,12 +304,12 @@ final class BarraContenido: BarraLinea {
         })
         velocidad.isEnabled = !p.cortado
         menu.addItem(velocidad)
-        // El sonido solo importa si el pedazo va más rápido o más lento que lo normal.
+        // El sonido solo importa si el pedazo va más rápido o más lento que lo normal y sale en el video final.
         let sonido = submenu("Sonido", [
             ItemAccion("Acelerado", marcado: p.suena) { m.cambiarSonido(pedazo: i, .acelerado) },
             ItemAccion("En silencio", marcado: !p.suena) { m.cambiarSonido(pedazo: i, .silencio) },
         ])
-        sonido.isEnabled = p.velocidad != 1
+        sonido.isEnabled = p.velocidad != 1 && !p.cortado
         menu.addItem(sonido)
         return menu
     }

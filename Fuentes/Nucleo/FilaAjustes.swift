@@ -57,7 +57,7 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
             empieza: tf(p.inicio), termina: tf(p.fin),
             empiezaActiva: i > 0 && !p.cortado, terminaActiva: i < c.count - 1 && !p.cortado,
             velocidad: p.velocidad, velocidadActiva: !p.cortado,
-            sonidoActivo: p.velocidad != 1,
+            sonidoActivo: p.velocidad != 1 && !p.cortado,
             sonidoEfectivo: p.suena ? .acelerado : .silencio,
             botonCorte: p.cortado ? "Recuperar" : "Cortar",
             ayuda: p.cortado ? "No sale en el video final"
