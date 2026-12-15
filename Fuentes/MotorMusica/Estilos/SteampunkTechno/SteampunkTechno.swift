@@ -27,7 +27,8 @@ enum SteampunkTechno {
     private static let TONICAS = [2, 4, 7]
     /// Densidad de cada tipo de sección y cuánto se mueve por semilla. En A es la probabilidad de cada diente del
     /// engranaje; en B, la de los extras (bombo sincopado y notas de la caja de música). La entrada y la primera A
-    /// conservan el 0,9 del primer diseño.
+    /// conservan el 0,9 del primer diseño. En C no hay nada que sortear con ella (ningún compás de C lee la
+    /// densidad), así que DENSIDAD_C no cambia el sonido; queda por simetría con las otras dos secciones.
     private static let DENSIDAD_A = 0.9, DENSIDAD_B = 0.85, DENSIDAD_C = 0.8, MOVIMIENTO_DENSIDAD = 0.07
     private static let COMPASES_SECCION = 8
     /// Compás de la entrada donde entran el bombo con el bajo y la caja de música con el colchón.

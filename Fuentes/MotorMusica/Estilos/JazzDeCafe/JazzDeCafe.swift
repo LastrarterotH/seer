@@ -1,4 +1,4 @@
-// Estilo "Jazz de café" (cafe, versión 1): un trío de bossa nova suave, todo con muestras grabadas.
+// Estilo "Jazz de café" (cafe, versión 1): un cuarteto de bossa nova suave, todo con muestras grabadas.
 //
 // Rhodes, vibráfono, bajo y una batería de escobillas (barrido en cada pulso, aro de bossa en la caja,
 // pedal en el 2 y el 4, bombo leve). Sin swing: la bossa va recta, en dos.
@@ -27,13 +27,15 @@ enum JazzDeCafe {
     private static let COMPASES_SECCION = 8
     /// Compás (dentro de la entrada) donde entra el Rhodes.
     private static let COMPAS_RHODES = 4
-    /// Primera A: el vibráfono entra aquí siempre; la densidad desde la que también asoma en el tercer compás de cada ciclo.
-    private static let COMPAS_PRIMERA_A = 8
+    /// Primera A (compás donde empieza, tras la entrada de una sección): el vibráfono entra aquí siempre.
+    private static let COMPAS_PRIMERA_A = COMPASES_SECCION
+    /// Densidad desde la que el vibráfono también asoma en el tercer compás de cada ciclo.
     private static let UMBRAL_VIBRA_TERCERO = 0.85
     /// Ganancia del máster bajo la del lo-fi (dB). Con 1,6 las semillas más graves quedaban bajo −17,5 LUFS.
     private static let AJUSTE_MASTER = 0.6
-    /// Paso bajo del bajo (Hz): el chasquido de la pulsación, en las notas graves y con la velocidad cerca del
-    /// cambio de capa, sobresalía del resto y marcaba saltos.
+    /// Paso bajo del bajo (Hz): los saltos del bajo aparecían en las notas graves con la velocidad cerca del
+    /// cambio de capa; cortar el agudo los quitó. La causa (el chasquido de la pulsación en esa capa del
+    /// muestreador) es la hipótesis más probable y no se comprobó.
     private static let LP_BAJO = 1800.0
     /// Segundos que tarda el bus de graves en llegar a su nivel al empezar la pieza.
     private static let ENTRADA_GRAVES = 0.03
@@ -449,14 +451,14 @@ enum JazzDeCafe {
             barrido.nota(max(0, tGolpe - 0.02), 40, 0.40, 2.0)
             caja.nota(tGolpe + retrasoAro, 38, velCaja(0.3), 0.1)
             bombo.nota(tGolpe, 36, velBombo(0.3), 0.1)
-            // una nota del vibráfono, la novena de Fa, como adorno del cierre
+            // una nota del vibráfono, la novena de la tónica, como adorno del cierre
             let nv = Nota.cercana(d.I.raiz + 2, a: 72)
             let tVib = tGolpe + 0.35
             vibrafono.nota(tVib, Double(nv), velVibrafono(nv, 0.34), min(2.5, plan.segundos - tVib), pan: -0.1)
         }
 
-        func coma(_ x: Double) -> String { String(format: "%.0f", x) }
-        plan.notas.append("Estilo Jazz de café (bossa suave) · \(d.ton.nombre) · \(coma(d.bpm)) BPM, en dos · ciclo de A: ii9 | V13 | Imaj9 | VI7(♭9)")
+        func entero(_ x: Double) -> String { String(format: "%.0f", x) }
+        plan.notas.append("Estilo Jazz de café (bossa suave) · \(d.ton.nombre) · \(entero(d.bpm)) BPM, en dos · ciclo de A: ii9 | V13 | Imaj9 | VI7(♭9)")
         plan.notas.append("Instrumentos grabados: Rhodes, bajo, batería con escobillas (barrido, aro de bossa, pedal y bombo leve), vibráfono")
         plan.notas.append("Forma: entrada de 8 compases (escobillas y bajo, Rhodes desde el compás 4), luego A, B y C de 8 compases que rotan con A' y C' al volver; el vibráfono entra con la primera A (compás 8); cada sección trae su variante de aro, comping y bajo")
         plan.notas.append("Final: cadencia ii-V y cierre en la tónica con maj9; el Rhodes, el bajo y el vibráfono se apagan solos antes del fundido, con un último golpe de escobilla")

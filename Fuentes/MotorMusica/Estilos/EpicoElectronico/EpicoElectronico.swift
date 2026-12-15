@@ -44,8 +44,8 @@ enum EpicoElectronico {
     private static let FUERZA_A = 0.84, FUERZA_B = 0.84, FUERZA_C = 0.76, FUERZA_D = 1.1
     /// El compás de la cadencia antes de la subida es la cima de la pieza: más arriba que D.
     private static let FUERZA_CIMA = 1.35
-    /// La cima crece dentro del compás: el bajo de −20 % a +20 % de su empuje y el arpegio de −40 % hasta el empuje
-    /// de D. En las piezas de 12 s, que solo miden el comienzo de la cadencia, la sonoridad corta sigue subiendo
+    /// La cima crece dentro del compás: el bajo de −20 % a +20 % de su empuje (el techo de `min(1, …)` en Sintes.swift
+    /// aplana en parte ese +20 % al final del compás) y el arpegio de −40 % hasta el empuje de D. En las piezas de 12 s, que solo miden el comienzo de la cadencia, la sonoridad corta sigue subiendo
     /// hasta el final del tramo medido.
     private static let CRECE_CIMA = 0.4
 

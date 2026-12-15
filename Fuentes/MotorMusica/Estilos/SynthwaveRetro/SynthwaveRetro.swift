@@ -16,7 +16,7 @@
 import Foundation
 
 enum SynthwaveRetro {
-    static let PULSOS_ACORDE = 8.0   // un acorde cada 2 compases
+    private static let PULSOS_ACORDE = 8.0   // un acorde cada 2 compases
 
     /// La semilla de referencia conserva el tempo, la tonalidad, la figura y el golpe fantasma del primer diseño.
     private static let SEMILLA_REFERENCIA: UInt64 = 2
@@ -265,7 +265,8 @@ enum SynthwaveRetro {
         func esPuente(_ c: CompasPlan) -> Bool { c.seccion.nombre.hasPrefix("C") && c.rol == .normal }
         /// El estribillo (B) suma charles en todas las corcheas y un bombo sincopado.
         func esEstribillo(_ c: CompasPlan) -> Bool { c.seccion.nombre.hasPrefix("B") && c.rol == .normal }
-        /// Compases "llenos": todo salvo la entrada y el puente (la cadencia cierra siempre a pleno).
+        /// Compases "llenos": todo salvo la entrada y el puente. La cadencia solo cierra a pleno si la pieza ya
+        /// pasó la entrada: en una pieza corta cae en la sección 0, donde no hay compases llenos ni charles.
         func esLleno(_ c: CompasPlan) -> Bool { c.indiceSeccion > 0 && !esPuente(c) }
 
         // MARK: - Arpegio
