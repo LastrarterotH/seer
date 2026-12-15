@@ -3,28 +3,26 @@ import CoreGraphics
 
 func pruebasPreferencias() {
     prueba("preferencias sobreviven ida y vuelta por UserDefaults") {
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var p = Preferencias()
-        p.fuente = .zona
-        p.zona = CGRect(x: 10, y: 20, width: 300, height: 200)
-        p.audio = .apps(["com.google.Chrome"])
-        p.microfono = .id("abc")
-        p.camara = .ninguno
-        p.fps = 30
-        p.atajo = Atajo.opciones[1]
-        p.guardar(en: d)
-        try igual(Preferencias.cargar(de: d), p)
+        try conDominioPrueba { _, d in
+            var p = Preferencias()
+            p.fuente = .zona
+            p.zona = CGRect(x: 10, y: 20, width: 300, height: 200)
+            p.audio = .apps(["com.google.Chrome"])
+            p.microfono = .id("abc")
+            p.camara = .ninguno
+            p.fps = 30
+            p.atajo = Atajo.opciones[1]
+            p.guardar(en: d)
+            try igual(Preferencias.cargar(de: d), p)
+        }
     }
 
     prueba("preferencias dañadas o ausentes dan los valores por defecto") {
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        try igual(Preferencias.cargar(de: d), Preferencias())
-        d.set(Data("no es json".utf8), forKey: "preferencias")
-        try igual(Preferencias.cargar(de: d), Preferencias())
+        try conDominioPrueba { _, d in
+            try igual(Preferencias.cargar(de: d), Preferencias())
+            d.set(Data("no es json".utf8), forKey: "preferencias")
+            try igual(Preferencias.cargar(de: d), Preferencias())
+        }
     }
 
     prueba("Preferencias sin atajoPausa toma ⌥⌘P y lo guarda ida y vuelta") {
@@ -33,13 +31,12 @@ func pruebasPreferencias() {
         let roto = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"atajoPausa":"basura","fps":30}"#.utf8))
         try igual(roto.atajoPausa, Atajo.porDefectoPausa)
         try igual(roto.fps, 30)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var p = Preferencias()
-        p.atajoPausa = Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P")
-        p.guardar(en: d)
-        try igual(Preferencias.cargar(de: d).atajoPausa, Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P"))
+        try conDominioPrueba { _, d in
+            var p = Preferencias()
+            p.atajoPausa = Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P")
+            p.guardar(en: d)
+            try igual(Preferencias.cargar(de: d).atajoPausa, Atajo(tecla: 35, modificadores: 4352, texto: "⌃⌘P"))
+        }
     }
 
     prueba("Preferencias sin atajoMarcador toma ⌥⌘M y lo guarda ida y vuelta") {
@@ -48,13 +45,12 @@ func pruebasPreferencias() {
         let roto = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"atajoMarcador":"basura","fps":30}"#.utf8))
         try igual(roto.atajoMarcador, Atajo.porDefectoMarcador)
         try igual(roto.fps, 30)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var p = Preferencias()
-        p.atajoMarcador = Atajo(tecla: 46, modificadores: 4352, texto: "⌃⌘M")
-        p.guardar(en: d)
-        try igual(Preferencias.cargar(de: d).atajoMarcador, Atajo(tecla: 46, modificadores: 4352, texto: "⌃⌘M"))
+        try conDominioPrueba { _, d in
+            var p = Preferencias()
+            p.atajoMarcador = Atajo(tecla: 46, modificadores: 4352, texto: "⌃⌘M")
+            p.guardar(en: d)
+            try igual(Preferencias.cargar(de: d).atajoMarcador, Atajo(tecla: 46, modificadores: 4352, texto: "⌃⌘M"))
+        }
     }
 
     prueba("Preferencias sin ocultarIconosEscritorio la toma como true y la guarda ida y vuelta") {
@@ -63,13 +59,12 @@ func pruebasPreferencias() {
         try esperar(sin.ocultarIconosEscritorio)
         let roto = try JSONDecoder().decode(Preferencias.self, from: Data(#"{"ocultarIconosEscritorio":"basura","fps":30}"#.utf8))
         try esperar(roto.ocultarIconosEscritorio)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var p = Preferencias()
-        p.ocultarIconosEscritorio = false
-        p.guardar(en: d)
-        try esperar(!Preferencias.cargar(de: d).ocultarIconosEscritorio)
+        try conDominioPrueba { _, d in
+            var p = Preferencias()
+            p.ocultarIconosEscritorio = false
+            p.guardar(en: d)
+            try esperar(!Preferencias.cargar(de: d).ocultarIconosEscritorio)
+        }
     }
 
     prueba("atajos") {
@@ -111,13 +106,12 @@ func pruebasPreferencias() {
     }
 
     prueba("cargar de UserDefaults conserva lo legible de un JSON viejo") {
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        d.set(Data(jsonDeHoy.replacingOccurrences(of: #""fps":30,"#, with: "").utf8), forKey: "preferencias")
-        let p = Preferencias.cargar(de: d)
-        try igual(p.fps, 60)
-        try igual(p.microfono, .id("abc"))
+        try conDominioPrueba { _, d in
+            d.set(Data(jsonDeHoy.replacingOccurrences(of: #""fps":30,"#, with: "").utf8), forKey: "preferencias")
+            let p = Preferencias.cargar(de: d)
+            try igual(p.fps, 60)
+            try igual(p.microfono, .id("abc"))
+        }
     }
 
     prueba("valores por defecto de una instalación nueva") {
@@ -130,27 +124,25 @@ func pruebasPreferencias() {
     }
 
     prueba("los campos nuevos sobreviven ida y vuelta") {
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var p = Preferencias()
-        p.cuentaRegresiva = 5
-        p.carpeta = "/tmp/seer"
-        p.primerUsoVisto = true
-        p.guardar(en: d)
-        try igual(Preferencias.cargar(de: d), p)
+        try conDominioPrueba { _, d in
+            var p = Preferencias()
+            p.cuentaRegresiva = 5
+            p.carpeta = "/tmp/seer"
+            p.primerUsoVisto = true
+            p.guardar(en: d)
+            try igual(Preferencias.cargar(de: d), p)
+        }
     }
 
     prueba("Preferencias sin carpetaExportados la lee como nil y la guarda ida y vuelta") {
         let p = try JSONDecoder().decode(Preferencias.self, from: Data(jsonDeHoy.utf8))
         try igual(p.carpetaExportados, nil)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var q = Preferencias()
-        q.carpetaExportados = "/tmp/videos"
-        q.guardar(en: d)
-        try igual(Preferencias.cargar(de: d).carpetaExportados, "/tmp/videos")
+        try conDominioPrueba { _, d in
+            var q = Preferencias()
+            q.carpetaExportados = "/tmp/videos"
+            q.guardar(en: d)
+            try igual(Preferencias.cargar(de: d).carpetaExportados, "/tmp/videos")
+        }
     }
 
     prueba("preferencias: la carpeta de la última exportación") {
@@ -162,13 +154,12 @@ func pruebasPreferencias() {
         let p = try leer(#"{"carpetaUltimaExportacion": 5, "fps": 30}"#)
         try igual(p.carpetaUltimaExportacion, nil)
         try igual(p.fps, 30)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var q = Preferencias()
-        q.carpetaUltimaExportacion = "/u/Clases"
-        q.guardar(en: d)
-        try igual(Preferencias.cargar(de: d), q)
+        try conDominioPrueba { _, d in
+            var q = Preferencias()
+            q.carpetaUltimaExportacion = "/u/Clases"
+            q.guardar(en: d)
+            try igual(Preferencias.cargar(de: d), q)
+        }
     }
 
     prueba("preferencias: estilo de la música") {
@@ -179,13 +170,12 @@ func pruebasPreferencias() {
         try igual(p.estiloMusica, nil)
         try igual(p.fps, 30)
         try igual(p.cuentaRegresiva, 5)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var q = Preferencias()
-        q.estiloMusica = "lofi"
-        q.guardar(en: d)
-        try igual(Preferencias.cargar(de: d), q)
+        try conDominioPrueba { _, d in
+            var q = Preferencias()
+            q.estiloMusica = "lofi"
+            q.guardar(en: d)
+            try igual(Preferencias.cargar(de: d), q)
+        }
     }
 
     prueba("preferencias: los campos nuevos tienen valor por defecto") {
@@ -205,14 +195,13 @@ func pruebasPreferencias() {
         try igual(roto.preguntarAlGuardar, true)
         try igual(roto.carpetaUltimoProyecto, nil)
         try igual(roto.fps, 30)
-        let nombre = "grabadora-prueba-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: nombre)!
-        defer { d.removePersistentDomain(forName: nombre) }
-        var q = Preferencias()
-        q.preguntarAlGuardar = false
-        q.carpetaUltimoProyecto = "/u/Clases"
-        q.guardar(en: d)
-        try igual(Preferencias.cargar(de: d), q)
+        try conDominioPrueba { _, d in
+            var q = Preferencias()
+            q.preguntarAlGuardar = false
+            q.carpetaUltimoProyecto = "/u/Clases"
+            q.guardar(en: d)
+            try igual(Preferencias.cargar(de: d), q)
+        }
     }
 
     prueba("preferencias: cambiar en Ajustes una carpeta olvida la última elegida en su panel") {
@@ -291,5 +280,37 @@ func pruebasPreferencias() {
         try igual(ev(15, "", cmd: true), .invalido)
         // `desde` solo entrega los válidos.
         try igual(Atajo.desde(tecla: 13, caracter: "w", comando: true, opcion: false, control: false, mayusculas: false), nil)
+    }
+
+    prueba("pruebas: un dominio de prueba no deja su plist, aunque la prueba falle") {
+        let plist = { (n: String) in
+            FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Preferences/\((n as NSString).lastPathComponent).plist").path
+        }
+        var anotado = ""
+        try conDominioPrueba { nombre, d in
+            d.set(1, forKey: "x")
+            d.synchronize()
+            anotado = nombre
+        }
+        try esperar((anotado as NSString).lastPathComponent.hasPrefix("grabadora-prueba-"), "no anotó el nombre")
+        try esperar(anotado.contains("/.build/preferencias-de-prueba/"), "el dominio no vive en .build: \(anotado)")
+        try esperar(!FileManager.default.fileExists(atPath: plist(anotado)), "quedó \(anotado).plist en Preferencias")
+        try esperar(!FileManager.default.fileExists(atPath: anotado + ".plist"), "quedó \(anotado).plist")
+
+        var anotadoFalla = ""
+        var lanzo = false
+        do {
+            try conDominioPrueba { nombre, d in
+                d.set(1, forKey: "x")
+                d.synchronize()
+                anotadoFalla = nombre
+                throw Falla(description: "a propósito")
+            }
+        } catch { lanzo = true }
+        try esperar(lanzo, "el error del cuerpo no salió")
+        try esperar(anotadoFalla.contains("/.build/preferencias-de-prueba/"), "el dominio que falla no vive en .build: \(anotadoFalla)")
+        try esperar(!FileManager.default.fileExists(atPath: plist(anotadoFalla)), "quedó \(anotadoFalla).plist en Preferencias")
+        try esperar(!FileManager.default.fileExists(atPath: anotadoFalla + ".plist"), "quedó \(anotadoFalla).plist")
     }
 }

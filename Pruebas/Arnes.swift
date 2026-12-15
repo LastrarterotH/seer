@@ -508,3 +508,19 @@ func carpetaConVoz(_ nombre: String, duracion: Double, conLimpio: Bool) throws -
 
 /// Verdadero si las pruebas corren como administrador, donde chmod 000 no impide leer.
 func corriendoComoAdministrador() -> Bool { geteuid() == 0 }
+
+/// Corre `cuerpo` con un `UserDefaults` de un dominio propio. El dominio es una ruta absoluta dentro de
+/// `<repo>/.build/preferencias-de-prueba/` (`grabadora-prueba-<UUID>`), así su plist no cae en `~/Library/Preferences`, donde
+/// `cfprefsd` deja un archivo vacío por cada dominio por nombre. `nombre` es esa ruta. Al salir, también si `cuerpo` lanza,
+/// borra el dominio y su `<nombre>.plist`. `probar.sh` corre desde la raíz del repo, de ahí `currentDirectoryPath`.
+func conDominioPrueba(_ cuerpo: (_ nombre: String, _ d: UserDefaults) throws -> Void) rethrows {
+    let carpeta = FileManager.default.currentDirectoryPath + "/.build/preferencias-de-prueba"
+    try? FileManager.default.createDirectory(atPath: carpeta, withIntermediateDirectories: true)
+    let nombre = carpeta + "/grabadora-prueba-\(UUID().uuidString)"
+    let d = UserDefaults(suiteName: nombre)!
+    defer {
+        d.removePersistentDomain(forName: nombre)
+        if FileManager.default.fileExists(atPath: nombre + ".plist") { try? FileManager.default.removeItem(atPath: nombre + ".plist") }
+    }
+    try cuerpo(nombre, d)
+}
