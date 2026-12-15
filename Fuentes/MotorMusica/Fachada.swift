@@ -118,6 +118,9 @@ public enum GeneradorMusica {
         case "cafe":
             return EstiloMotor(catalogo: c, planear: { try JazzDeCafe.planear(semilla: $0, segundos: $1) },
                                armar: { try JazzDeCafe.armar($0, muestras: $1) })
+        case "synthwave":
+            return EstiloMotor(catalogo: c, planear: { try SynthwaveRetro.planear(semilla: $0, segundos: $1) },
+                               armar: { try SynthwaveRetro.armar($0, muestras: $1) })
         default:
             return nil
         }

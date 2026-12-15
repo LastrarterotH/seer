@@ -121,13 +121,14 @@ private func revisarEstiloNuevo(_ id: String, semilla: UInt64, tempo: ClosedRang
 func pruebasMotorMusica() {
     prueba("motor: catálogo") {
         let e = CatalogoMusica.estilos
-        try igual(e.map(\.id), ["lofi", "ambient", "cafe"])
-        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso", "Jazz de café"])
+        try igual(e.map(\.id), ["lofi", "ambient", "cafe", "synthwave"])
+        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso", "Jazz de café", "Synthwave retro"])
         try igual(e.map(\.descripcion), ["Piano eléctrico, bajo y batería suave.",
                                           "Cuerdas y piano sobre un fondo sostenido, sin batería.",
-                                          "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono."])
-        try igual(e.map(\.version), [1, 1, 1])
-        try igual(e.map(\.duracionMinima), [10, 10, 10])
+                                          "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
+                                          "Pad de sierras, arpegio con eco y caja de ritmos, todo sintetizado."])
+        try igual(e.map(\.version), [1, 1, 1, 1])
+        try igual(e.map(\.duracionMinima), [10, 10, 10, 10])
         for estilo in e {
             for instrumento in estilo.instrumentos {
                 var esCarpeta: ObjCBool = false
@@ -190,6 +191,16 @@ func pruebasMotorMusica() {
 
     prueba("motor: cafe, referencia, forma y 3 h") {
         try revisarEstiloNuevo("cafe", semilla: 1, tempo: 132...132, swing: "0.50", tonalidad: "Fa mayor")
+    }
+
+    prueba("motor: huella de synthwave") {
+        let m = try primerosCuadros(PedidoMusica(estilo: "synthwave", semilla: 2, cuadros: 960_000), cuadrosHuella)
+        try igual(m.count, cuadrosHuella * 2)
+        try compararHuella("synthwave-v1", m)
+    }
+
+    prueba("motor: synthwave, referencia, forma y 3 h") {
+        try revisarEstiloNuevo("synthwave", semilla: 2, tempo: 104...104, swing: "0.50", tonalidad: "La menor")
     }
 
     prueba("motor: una huella que falta se imprime lista para pegar en el JSON") {
