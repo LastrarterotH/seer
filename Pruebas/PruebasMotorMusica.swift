@@ -89,15 +89,45 @@ private func compararHuella(_ clave: String, _ muestras: [Float]) throws {
     }
 }
 
+/// Lo que cumple cada estilo nuevo de la 1.3 (lo usan las pruebas de referencia de cafe y de los que siguen):
+/// con la semilla de referencia y 600 s, el tempo, el swing y la tonalidad de la cabecera del plan, y al menos
+/// tres tipos de sección además de la primera; con 3 h y la semilla más grande, la cadencia llega tarde.
+private func revisarEstiloNuevo(_ id: String, semilla: UInt64, tempo: ClosedRange<Double>, swing: String,
+                                tonalidad: String) throws {
+    let texto = try GeneradorMusica.textoPlan(PedidoMusica(estilo: id, semilla: semilla, cuadros: 28_800_000),
+                                              muestras: carpetaMuestrasMusica)
+    let lineas = texto.split(separator: "\n").map(String.init)
+    guard let lineaTempo = lineas.first(where: { $0.hasPrefix("# Tempo ") }) else {
+        throw Falla(description: "\(id): el plan no trae la línea de tempo")
+    }
+    let numero = lineaTempo.dropFirst("# Tempo ".count).prefix { $0.isNumber || $0 == "." }
+    guard let bpm = Double(numero) else { throw Falla(description: "\(id): no se lee el tempo de \"\(lineaTempo)\"") }
+    try esperar(tempo.contains(bpm), "\(id): el tempo \(bpm) BPM está fuera de \(tempo)")
+    try esperar(lineaTempo.contains("swing \(swing)"), "\(id): falta swing \(swing) en \"\(lineaTempo)\"")
+    try esperar(lineas.contains("# Tonalidad: \(tonalidad)"), "\(id): falta la tonalidad \(tonalidad)")
+    guard let lineaForma = lineas.first(where: { $0.hasPrefix("# Forma: ") }) else {
+        throw Falla(description: "\(id): el plan no trae la forma")
+    }
+    let nombres = lineaForma.dropFirst("# Forma: ".count).split(separator: " ").map { palabra in
+        String(palabra.prefix { $0 != "(" }).replacingOccurrences(of: "'", with: "")
+    }
+    let otros = Set(nombres.dropFirst().filter { $0 != nombres.first })
+    try esperar(otros.count >= 3, "\(id): la forma solo tiene \(otros.count) tipos de sección además de la primera: \(lineaForma)")
+    let cadencia = try GeneradorMusica.inicioCadencia(PedidoMusica(estilo: id, semilla: 4_294_967_295,
+                                                                   cuadros: 518_400_000))
+    try esperar(cadencia > 10_700, "\(id): con 3 h la cadencia empieza en \(cadencia) s, antes de 10 700 s")
+}
+
 func pruebasMotorMusica() {
     prueba("motor: catálogo") {
         let e = CatalogoMusica.estilos
-        try igual(e.map(\.id), ["lofi", "ambient"])
-        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso"])
+        try igual(e.map(\.id), ["lofi", "ambient", "cafe"])
+        try igual(e.map(\.nombre), ["Lo-fi tranquilo", "Ambient luminoso", "Jazz de café"])
         try igual(e.map(\.descripcion), ["Piano eléctrico, bajo y batería suave.",
-                                          "Cuerdas y piano sobre un fondo sostenido, sin batería."])
-        try igual(e.map(\.version), [1, 1])
-        try igual(e.map(\.duracionMinima), [10, 10])
+                                          "Cuerdas y piano sobre un fondo sostenido, sin batería.",
+                                          "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono."])
+        try igual(e.map(\.version), [1, 1, 1])
+        try igual(e.map(\.duracionMinima), [10, 10, 10])
         for estilo in e {
             for instrumento in estilo.instrumentos {
                 var esCarpeta: ObjCBool = false
@@ -150,6 +180,16 @@ func pruebasMotorMusica() {
         let m = try primerosCuadros(PedidoMusica(estilo: "ambient", semilla: 1, cuadros: 960_000), cuadrosHuella)
         try igual(m.count, cuadrosHuella * 2)
         try compararHuella("ambient-v1", m)
+    }
+
+    prueba("motor: huella de cafe") {
+        let m = try primerosCuadros(PedidoMusica(estilo: "cafe", semilla: 1, cuadros: 960_000), cuadrosHuella)
+        try igual(m.count, cuadrosHuella * 2)
+        try compararHuella("cafe-v1", m)
+    }
+
+    prueba("motor: cafe, referencia, forma y 3 h") {
+        try revisarEstiloNuevo("cafe", semilla: 1, tempo: 132...132, swing: "0.50", tonalidad: "Fa mayor")
     }
 
     prueba("motor: una huella que falta se imprime lista para pegar en el JSON") {

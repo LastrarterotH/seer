@@ -10,7 +10,7 @@ public struct EstiloCatalogo: Equatable {
 }
 
 public enum CatalogoMusica {
-    /// Lo-fi y ambient, en ese orden.
+    /// Del más tranquilo al más enérgico (diseño 3.1 de la 1.3).
     public static let estilos: [EstiloCatalogo] = [
         EstiloCatalogo(id: "lofi", nombre: "Lo-fi tranquilo", version: 1, duracionMinima: 10,
                        descripcion: "Piano eléctrico, bajo y batería suave.",
@@ -18,5 +18,8 @@ public enum CatalogoMusica {
         EstiloCatalogo(id: "ambient", nombre: "Ambient luminoso", version: 1, duracionMinima: 10,
                        descripcion: "Cuerdas y piano sobre un fondo sostenido, sin batería.",
                        instrumentos: ["cuerdas", "piano"]),
+        EstiloCatalogo(id: "cafe", nombre: "Jazz de café", version: 1, duracionMinima: 10,
+                       descripcion: "Trío de bossa nova suave: escobillas, bajo, piano eléctrico y vibráfono.",
+                       instrumentos: ["rhodes", "vibrafono", "bajo", "bateria"]),
     ]
 }
