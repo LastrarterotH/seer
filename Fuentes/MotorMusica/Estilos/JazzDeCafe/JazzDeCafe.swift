@@ -2,9 +2,9 @@
 //
 // Rhodes, vibráfono, bajo y una batería de escobillas (barrido en cada pulso, aro de bossa en la caja,
 // pedal en el 2 y el 4, bombo leve). Sin swing: la bossa va recta, en dos.
-// Forma: una entrada de 8 compases (escobillas y bajo, y el Rhodes desde el compás 4) y secciones de 8
+// Forma: una entrada de 4 compases (escobillas y bajo, y el Rhodes desde el compás 2) y secciones de 8
 // compases que rotan A, B y C (con A' y C' al volver). A es el ciclo Gm9 | C13 | Fmaj9 | D7(♭9) (en Fa);
-// B pasa por el IV y el iii; C baja por el II9. El vibráfono entra con la primera A (compás 8).
+// B pasa por el IV y el iii; C baja por el II9. El vibráfono entra con la primera A (compás 4).
 // Las decisiones por semilla son el tempo y la tonalidad; cada sección trae su densidad y su variante
 // (aro, comping del Rhodes y dibujo del bajo). La semilla 1 es la referencia: 132 BPM y Fa mayor.
 // Final: cadencia ii-V, cierre en la tónica con maj9 y un último golpe de escobilla que se apaga solo.
@@ -25,10 +25,12 @@ enum JazzDeCafe {
     /// La primera A conserva la densidad del primer diseño (vibráfono con probabilidad 0,8).
     private static let DENSIDAD_PRIMERA_A = 0.8
     private static let COMPASES_SECCION = 8
+    /// La entrada dura un ciclo de A: se arma pronto para que el cuerpo llegue antes en las piezas cortas.
+    private static let COMPASES_ENTRADA = 4
     /// Compás (dentro de la entrada) donde entra el Rhodes.
-    private static let COMPAS_RHODES = 4
-    /// Primera A (compás donde empieza, tras la entrada de una sección): el vibráfono entra aquí siempre.
-    private static let COMPAS_PRIMERA_A = COMPASES_SECCION
+    private static let COMPAS_RHODES = 2
+    /// Primera A (compás donde empieza, tras la entrada): el vibráfono entra aquí siempre.
+    private static let COMPAS_PRIMERA_A = COMPASES_ENTRADA
     /// Densidad desde la que el vibráfono también asoma en el tercer compás de cada ciclo.
     private static let UMBRAL_VIBRA_TERCERO = 0.85
     /// Ganancia del máster bajo la del lo-fi (dB). Con 1,6 las semillas más graves quedaban bajo −17,5 LUFS.
@@ -76,7 +78,7 @@ enum JazzDeCafe {
     private static func seccion(_ i: Int, _ d: Decisiones, _ azar: inout Azar) -> Seccion {
         let sorteo = azar.rango(-MOVIMIENTO_DENSIDAD, MOVIMIENTO_DENSIDAD)
         if i == 0 {
-            return Seccion(nombre: "Entrada", compases: COMPASES_SECCION, ciclo: d.cicloA, densidad: 1, variante: 0,
+            return Seccion(nombre: "Entrada", compases: COMPASES_ENTRADA, ciclo: d.cicloA, densidad: 1, variante: 0,
                            esIntro: true)
         }
         let vuelta = (i - 1) / 3
@@ -338,7 +340,7 @@ enum JazzDeCafe {
             if let anticipo { nb(14, raizBajo(anticipo, cerca: raiz), 0.66, 3) }
             anticipado = anticipo != nil && anticipo == sig.acorde && sig.rol != .final
 
-            // Rhodes: el ritmo sincopado de la bossa, apoyado en la clave; entra en el compás 4 de la entrada
+            // Rhodes: el ritmo sincopado de la bossa, apoyado en la clave; entra en el compás 2 de la entrada
             if c.indiceSeccion > 0 || k >= COMPAS_RHODES {
                 var ap = pieza.azar("cafe-piano", b)
                 let golpes: [(Double, Double, Double)]
@@ -460,7 +462,7 @@ enum JazzDeCafe {
         func entero(_ x: Double) -> String { String(format: "%.0f", x) }
         plan.notas.append("Estilo Jazz de café (bossa suave) · \(d.ton.nombre) · \(entero(d.bpm)) BPM, en dos · ciclo de A: ii9 | V13 | Imaj9 | VI7(♭9)")
         plan.notas.append("Instrumentos grabados: Rhodes, bajo, batería con escobillas (barrido, aro de bossa, pedal y bombo leve), vibráfono")
-        plan.notas.append("Forma: entrada de 8 compases (escobillas y bajo, Rhodes desde el compás 4), luego A, B y C de 8 compases que rotan con A' y C' al volver; el vibráfono entra con la primera A (compás 8); cada sección trae su variante de aro, comping y bajo")
+        plan.notas.append("Forma: entrada de 4 compases (escobillas y bajo, Rhodes desde el compás 2), luego A, B y C de 8 compases que rotan con A' y C' al volver; el vibráfono entra con la primera A (compás 4); cada sección trae su variante de aro, comping y bajo")
         plan.notas.append("Final: cadencia ii-V y cierre en la tónica con maj9; el Rhodes, el bajo y el vibráfono se apagan solos antes del fundido, con un último golpe de escobilla")
     }
 }
