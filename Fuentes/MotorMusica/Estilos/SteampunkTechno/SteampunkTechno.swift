@@ -5,8 +5,8 @@
 // apagan, bombo redondo en los cuatro tiempos, bajo de pistón en corcheas, caja de música de campanas FM y un
 // colchón bajito de sierras filtradas.
 //
-// Forma: una entrada de 8 compases (el tictac y el vapor abren solos; en el compás 3 entran el bombo y el bajo, con el
-// bombo subiendo de a poco, y en el 7 la caja de música y el colchón) y secciones de 8 compases que rotan A, B y C
+// Forma: una entrada de 4 compases (el tictac y el vapor abren solos; en el compás 1 entran el bombo y el bajo, con el
+// bombo subiendo de a poco, y en el 2 la caja de música y el colchón) y secciones de 8 compases que rotan A, B y C
 // (con A' y C' al volver). A, el engranaje, sigue el ciclo Do · Si♭ · La · Re m con la caja de música del primer
 // diseño; B, la presión, va por Si♭, Do, La y Re m con la caja arpegiando el acorde y un bombo sincopado; C, el
 // respiro, afloja la máquina (sin dientes de engranaje, sin bombo, bajo largo y caja de música lenta) y prepara la
@@ -31,8 +31,12 @@ enum SteampunkTechno {
     /// densidad), así que DENSIDAD_C no cambia el sonido; queda por simetría con las otras dos secciones.
     private static let DENSIDAD_A = 0.9, DENSIDAD_B = 0.85, DENSIDAD_C = 0.8, MOVIMIENTO_DENSIDAD = 0.07
     private static let COMPASES_SECCION = 8
+    /// La entrada dura un ciclo de A: se arma pronto para que el cuerpo llegue antes en las piezas cortas.
+    private static let COMPASES_ENTRADA = 4
     /// Compás de la entrada donde entran el bombo con el bajo y la caja de música con el colchón.
-    private static let COMPAS_RITMO = 3, COMPAS_MUSICA = 7
+    private static let COMPAS_RITMO = 1, COMPAS_MUSICA = 1
+    /// Las frases de la caja de música alternan cada 4 compases desde este compás (el mismo reparto de la entrada de 8).
+    private static let COMPAS_BASE_FRASE = 3
     /// Segundos que tarda el bus de graves en llegar a su nivel al empezar la pieza, y compases que tarda el bombo en
     /// subir a su nivel desde su entrada (la entrada del bombo no puede saltar más de 6 LU).
     private static let ENTRADA_GRAVES = 0.03
@@ -77,7 +81,7 @@ enum SteampunkTechno {
     private static func seccion(_ i: Int, _ d: Decisiones, _ azar: inout Azar) -> Seccion {
         let sorteo = azar.rango(-MOVIMIENTO_DENSIDAD, MOVIMIENTO_DENSIDAD)
         if i == 0 {
-            return Seccion(nombre: "Entrada", compases: COMPASES_SECCION, ciclo: d.cicloA, densidad: DENSIDAD_A,
+            return Seccion(nombre: "Entrada", compases: COMPASES_ENTRADA, ciclo: d.cicloA, densidad: DENSIDAD_A,
                            variante: 0, esIntro: true)
         }
         let vuelta = (i - 1) / 3
@@ -334,7 +338,7 @@ enum SteampunkTechno {
                     cajaMusica.nota(tiempo.segundos(compas: b), Double(pool[idx]), 0.46, 1.0)
                     cajaMusica.nota(tiempo.segundos(compas: b, pulso: 2), Double(pool[min(pool.count - 1, idx + 2)]), 0.4, 1.0)
                 } else {
-                    let frase = (((b - COMPAS_MUSICA) / 4) + (d.frasesInvertidas ? 1 : 0) + c.seccion.variante) % 2
+                    let frase = (((b - COMPAS_BASE_FRASE) / 4) + (d.frasesInvertidas ? 1 : 0) + c.seccion.variante) % 2
                     let idx = ((b % 4) + 4) % 4
                     for f in FRASES[frase][idx] {
                         cajaMusica.nota(tiempo.segundos(compas: b, semicorchea: Double(f.0)), Double(f.1 + transporte), 0.5, 0.2)
@@ -393,7 +397,7 @@ enum SteampunkTechno {
         plan.notas.append("Estilo Steampunk techno · \(d.ton.nombre) · \(coma(d.tiempo.bpm)) BPM · swing de semicorcheas \(d.tiempo.swing)")
         plan.notas.append("Ciclo de A: VII, VI, V, i (un compás cada uno); B va por VI, VII, V, i y C por i, VI, VII, V; cadencia VI-V y final en la tónica")
         plan.notas.append("Sonidos propios: tictac FM inarmónico de tres tonos (Relojeria.swift) y soplido de vapor de ruido filtrado con pasa banda que se abre")
-        plan.notas.append("Forma: entrada de 8 compases (bombo y bajo en el 3, caja de música y colchón en el 7), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es la presión (caja arpegiando, bombo sincopado) y C el respiro (sin dientes de engranaje ni bombo, con un soplido que prepara la vuelta); en la cadencia el tictac se frena")
+        plan.notas.append("Forma: entrada de 4 compases (bombo y bajo en el 1, caja de música y colchón en el 2), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es la presión (caja arpegiando, bombo sincopado) y C el respiro (sin dientes de engranaje ni bombo, con un soplido que prepara la vuelta); en la cadencia el tictac se frena")
     }
 
     /// Frases de la caja de música de A, por compás del ciclo (índice = compás % 4): (semicorchea, nota MIDI en Re menor).
