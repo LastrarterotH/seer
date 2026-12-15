@@ -5,8 +5,9 @@
 // corcheas con saltos de octava y una caja de ritmos (bombo en 1 y 3, caja en 2 y 4 con una reverb grande y
 // oscura, charles casi ausente). Menor, dos compases por acorde, de 96 a 112 BPM según la semilla.
 //
-// Forma: una entrada de 8 compases (el pad abre solo, el arpegio entra en el compás 1, el bajo y el bombo en el
-// 4 y la caja en el 6) y secciones de 8 compases que rotan A, B y C (con A' y C' al volver). A es i - VI - III -
+// Forma: una entrada de 8 compases (el pad abre solo medio compás, el arpegio entra en el pulso 2 del compás 0, el
+// bajo y el bombo en el compás 1 y la caja en el 2: se arma en dos compases para que las piezas cortas no den un
+// salto; la cadencia dentro de la entrada respeta ese orden) y secciones de 8 compases que rotan A, B y C (con A' y C' al volver). A es i - VI - III -
 // VII; B, el estribillo, va por VI, VII, i y v y suma charles en todas las corcheas y un bombo sincopado; C, el
 // puente, baja la energía (sin caja ni charles, bombo solo en el 1, bajo sin saltos) sobre III, VII, iv y v.
 // Cada sección trae su densidad y su variante (figura del arpegio). La semilla 2 es la referencia: 104 BPM y La
@@ -31,8 +32,8 @@ enum SynthwaveRetro {
     /// La primera A conserva el material del primer diseño (densidad 0,7 y sin extras).
     private static let DENSIDAD_PRIMERA_A = 0.7
     private static let COMPASES_SECCION = 8
-    /// Compás de la entrada donde entran el arpegio, el bajo con el bombo y la caja.
-    private static let COMPAS_ARPEGIO = 1, COMPAS_BAJO = 4, COMPAS_CAJA = 6
+    /// Compás de la entrada donde entran el arpegio (desde el pulso 2), el bajo con el bombo y la caja.
+    private static let COMPAS_ARPEGIO = 0, COMPAS_BAJO = 1, COMPAS_CAJA = 2
     /// Compás impar (desde este, dentro de la entrada) donde empiezan los golpes fantasma de la referencia.
     private static let COMPAS_FANTASMA = 7
     /// Paso alto del bus de graves (Hz), el del primer diseño. La nota más grave del bajo es La1 (55 Hz, en La menor;
@@ -177,10 +178,10 @@ enum SynthwaveRetro {
                            Chorus(retardo: 0.012, profundidad: 0.002, frecuencia: 0.4, mezcla: 0.25)]
         arp.enviar(a: eco, db: -4)
         arp.enviar(a: sala, db: -8)
-        let tEntraArp = Double(COMPAS_ARPEGIO) * compasS
+        let tEntraArp = (Double(COMPAS_ARPEGIO) + 0.5) * compasS
         let tAbre = Double(COMPAS_BAJO) * compasS
-        filtroArp.corte.rampa(tEntraArp, tAbre + 3 * compasS, hasta: 2300, desde: 700, curva: .exponencial)
-        arp.volumen.rampa(tEntraArp, tEntraArp + 2 * compasS, hasta: VOL_ARP, desde: VOL_ARP - 14, curva: .suave)
+        filtroArp.corte.rampa(tEntraArp, tAbre + 2 * compasS, hasta: 2300, desde: 1100, curva: .exponencial)
+        arp.volumen.rampa(tEntraArp, tEntraArp + compasS, hasta: VOL_ARP, desde: VOL_ARP - 10, curva: .suave)
 
         // Bajo sintetizado, redondo y con algo de armónicos.
         var ajBajo = AjustesBajo()
@@ -253,7 +254,7 @@ enum SynthwaveRetro {
             }
         }
         // El corte del pad se abre en la entrada y se cierra en la cola.
-        padInst.corte.rampa(0, 3 * compasS, hasta: 2200, desde: 500, curva: .exponencial)
+        padInst.corte.rampa(0, 1.5 * compasS, hasta: 2200, desde: 900, curva: .exponencial)
         padInst.corte.rampa(golpe, fin, hasta: 800, curva: .exponencial)
         pad.volumen.rampa(max(golpe + 1, fin - 3.5), fin, hasta: pad.volumen.valor - 20, curva: .suave)
 
@@ -286,7 +287,9 @@ enum SynthwaveRetro {
             let figura = figuras[(d.figura + c.seccion.variante) % figuras.count]
             let desde = esEstribillo(c) ? 8 : 12
             let sube = esLleno(c)
-            for k in 0..<16 {
+            // en el primer compás de la entrada el arpegio entra en el pulso 2 (el pad abre solo medio compás)
+            let primero = enEntrada(c) && c.compasEnSeccion == 0 ? 8 : 0
+            for k in primero..<16 {
                 let pulso = Double(c.indice) * ppc + Double(k) / 4
                 let s = plan.segmento(enPulso: pulso)
                 let pool = notasArp(s.acorde)
@@ -328,8 +331,10 @@ enum SynthwaveRetro {
             let entrada = enEntrada(c)
             let puente = esPuente(c)
             let lleno = esLleno(c)
-            let hayBajo = !entrada || k >= COMPAS_BAJO
-            let hayCaja = (!entrada || k >= COMPAS_CAJA) && !puente
+            // la cadencia que cae dentro de la entrada sigue el mismo orden de entradas (no suma el cuerpo de golpe)
+            let enPrimeraSeccion = c.indiceSeccion == 0
+            let hayBajo = !enPrimeraSeccion || k >= COMPAS_BAJO
+            let hayCaja = (!enPrimeraSeccion || k >= COMPAS_CAJA) && !puente
             let hayCharles = c.indiceSeccion > 0 && !puente
             if !hayBajo { continue }
             var ab = pieza.azar("bajo", b)
@@ -404,7 +409,7 @@ enum SynthwaveRetro {
         func coma(_ x: Double) -> String { String(format: "%.0f", x) }
         plan.notas.append("Estilo Synthwave retro · \(d.ton.nombre) · \(coma(d.tiempo.bpm)) BPM · ciclo de A: i VI III VII, dos compases por acorde")
         plan.notas.append("Instrumentos sintetizados: pad de sierras, arpegio de cuerda pulsada con eco, bajo, bombo, caja y charles")
-        plan.notas.append("Forma: entrada de 8 compases (arpegio en el 1, bajo y bombo en el 4, caja en el 6), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es el estribillo (VI VII i v) y C el puente (III VII iv v, sin caja ni charles); cada sección trae su figura de arpegio")
+        plan.notas.append("Forma: entrada de 8 compases (arpegio en el pulso 2 del compás 0, bajo y bombo en el 1, caja en el 2), luego A, B y C de 8 compases que rotan con A' y C' al volver; B es el estribillo (VI VII i v) y C el puente (III VII iv v, sin caja ni charles); cada sección trae su figura de arpegio")
         plan.notas.append("Final: cadencia VI-VII y cierre en la tónica con un golpe de bombo y bajo que se apaga solo y el arpegio perdiéndose en el eco")
     }
 }
