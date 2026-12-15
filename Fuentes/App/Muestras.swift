@@ -257,7 +257,7 @@ enum Muestras {
         escritos.append(try guardar(editor(ancho: 1100, alto: 720, pestana: .estilos),
                                     en: carpeta.appendingPathComponent("editor-estilos-chico-lista.png")))
         // La pestaña Música (música de fondo, tarea 10). musica-apagada: sin receta; musica-preparando: encendida y preparando
-        // al 40 %; musica-lista: encendida con el volumen al 150 %; musica-falla: con falla; musica-video-corto: el interruptor
+        // al 40 %; musica-lista: encendida con el volumen al 150 %; musica-seis-estilos: "Épico electrónico" resaltado (las seis filas y la fila de volumen); musica-falla: con falla; musica-video-corto: el interruptor
         // inactivo; musica-estilo-nuevo: una receta con un estilo que este programa no conoce.
         func receta(_ estilo: String = "lofi", volumen: Double = 1) -> MusicaProyecto {
             var r = MusicaProyecto(estilo: estilo, version: 1, semilla: 7)
@@ -270,6 +270,8 @@ enum Muestras {
                                     en: carpeta.appendingPathComponent("musica-preparando.png")))
         escritos.append(try guardar(panelEstilos(.musica, musica: (receta(volumen: 1.5), .lista)),
                                     en: carpeta.appendingPathComponent("musica-lista.png")))
+        escritos.append(try guardar(panelEstilos(.musica, musica: (receta("epico"), .lista)),
+                                    en: carpeta.appendingPathComponent("musica-seis-estilos.png")))
         escritos.append(try guardar(panelEstilos(.musica, musica: (receta(), .fallo)),
                                     en: carpeta.appendingPathComponent("musica-falla.png")))
         escritos.append(try guardar(panelEstilos(.musica, musica: (nil, .videoCorto)),

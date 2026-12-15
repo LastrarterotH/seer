@@ -578,6 +578,7 @@ func pruebasMusicaComposicion() {
     prueba("pestaña Música: el estilo que se resalta sin receta") {
         try igual(estiloMusicaInicial(recordado: "ambient"), "ambient")
         try igual(estiloMusicaInicial(recordado: "lofi"), "lofi")
+        try igual(estiloMusicaInicial(recordado: "epico"), "epico")
         try igual(estiloMusicaInicial(recordado: "jazz"), "lofi")
         try igual(estiloMusicaInicial(recordado: ""), "lofi")
         try igual(estiloMusicaInicial(recordado: nil), "lofi")
