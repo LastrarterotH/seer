@@ -783,7 +783,9 @@ func pruebasMusicaExportacion() {
         try esperar(r.avisos.contains { esAviso($0, "Se exportó sin música: no se pudo generar la música.") }, "\(r.avisos)")
         let (a, b) = (try leerEstereo(base), try leerEstereo(salida))
         try igual(a.l.count, b.l.count)
-        try esperar(diferenciaMaxima(a.l, b.l) < 1e-4 && diferenciaMaxima(a.r, b.r) < 1e-4, "la voz cambió")
+        // Dos exportaciones del mismo material no siempre dan el mismo AAC bit a bit: la mezcla del sistema
+        // puede variar el PCM en 2e-7 y el codificador lo lleva a 9e-5 como mucho (medido en un M4 con macOS 27).
+        try esperar(diferenciaMaxima(a.l, b.l) < 3e-4 && diferenciaMaxima(a.r, b.r) < 3e-4, "la voz cambió")
         try esperar(energia(b.l, desde: 2.5, hasta: 5.5) > 0.05, "no hay voz")
     }
     prueba("exportación: apagada sale igual que sin receta") {
@@ -804,7 +806,9 @@ func pruebasMusicaExportacion() {
         try esperar(llamadas.todo.isEmpty, "se pidió música: \(llamadas.todo)")
         let (a, b) = (try leerEstereo(apagada), try leerEstereo(sinReceta))
         try igual(a.l.count, b.l.count)
-        try esperar(diferenciaMaxima(a.l, b.l) < 1e-6 && diferenciaMaxima(a.r, b.r) < 1e-6, "no salen iguales")
+        // El mismo margen que en la prueba de arriba: lo que no puede pasar es que se cuele música, y eso daría
+        // una diferencia mucho mayor.
+        try esperar(diferenciaMaxima(a.l, b.l) < 3e-4 && diferenciaMaxima(a.r, b.r) < 3e-4, "no salen iguales")
         try igual(try pistasDelArchivo(apagada), try pistasDelArchivo(sinReceta))
     }
     prueba("exportación: pide la música que falta") {
@@ -984,7 +988,7 @@ func pruebasMusicaExportacion() {
         try esperar(r.avisos.contains { esAviso($0, "Se exportó sin música: no se pudo mezclar la música.") }, "\(r.avisos)")
         let (a, b) = (try leerEstereo(base), try leerEstereo(salida))
         try igual(a.l.count, b.l.count)
-        try esperar(diferenciaMaxima(a.l, b.l) < 1e-4 && diferenciaMaxima(a.r, b.r) < 1e-4, "suena la música o cambió la voz")
+        try esperar(diferenciaMaxima(a.l, b.l) < 3e-4 && diferenciaMaxima(a.r, b.r) < 3e-4, "suena la música o cambió la voz")
     }
     prueba("exportación: falla la actividad de voz") {
         let c = try carpetaExp("actividad", duracion: 12, voz: [(2, 4)])
@@ -1001,7 +1005,7 @@ func pruebasMusicaExportacion() {
         try esperar(!r.avisos.contains { if case .tecnico(let t) = $0 { return t.contains("/") }; return false }, "lleva rutas: \(r.avisos)")
         let (a, b) = (try leerEstereo(base), try leerEstereo(salida))
         try igual(a.l.count, b.l.count)
-        try esperar(diferenciaMaxima(a.l, b.l) < 1e-4, "la voz cambió")
+        try esperar(diferenciaMaxima(a.l, b.l) < 3e-4, "la voz cambió")
     }
     prueba("exportación: video de menos de 10 s") {
         let c = try carpetaExp("corto", duracion: 8, voz: [(2, 4)])
