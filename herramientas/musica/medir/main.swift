@@ -170,6 +170,8 @@ if let c = carpetaMuestras {
         .appendingPathComponent("Recursos").appendingPathComponent("Musica")
 }
 
+// los controles comparan renders enteros del mismo proceso: cada instrumento se decodifica una sola vez
+GeneradorMusica.reutilizarMuestrasEntreRenders = true
 let pedido = PedidoMusica(estilo: estilo, semilla: semilla, cuadros: cuadrosDe(segundos))
 var linea = Linea(tipo: "render", estilo: estilo, segundos: segundos)
 linea.version = CatalogoMusica.estilos.first { $0.id == estilo }?.version

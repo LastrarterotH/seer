@@ -49,6 +49,14 @@ public enum GeneradorMusica {
     /// Cuadros de cada bloque que recibe `entregar` (el último, lo que sobre).
     static let cuadrosPorEntrega = 4096
 
+    /// Solo para las herramientas de medición. Con `true`, cada instrumento de muestras se decodifica una
+    /// sola vez por proceso y los renders siguientes reutilizan lo ya preparado (ver `BancoMuestras`).
+    /// Por defecto es `false`: Seer y `musica-cli` no retienen memoria entre renders.
+    public static var reutilizarMuestrasEntreRenders: Bool {
+        get { BancoMuestras.compartirEntreRenders }
+        set { BancoMuestras.compartirEntreRenders = newValue }
+    }
+
     /// Solo planea, sin renderizar ni leer muestras. Segundos del comienzo de la cadencia.
     public static func inicioCadencia(_ p: PedidoMusica) throws -> Double {
         let e = try validar(p)

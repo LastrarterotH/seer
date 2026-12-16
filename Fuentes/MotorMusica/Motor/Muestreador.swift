@@ -309,6 +309,8 @@ final class InstrumentoEnDisco {
 /// `!unDisparo`; por eso las cuatro cargas de la batería del lo-fi (bombo, caja, barrido y charles, todas
 /// con `unDisparo`) decodifican una sola vez. Vive en la `Pieza` y se suelta con ella al volver `generar`.
 /// Un estilo que cargue el mismo instrumento con otros ajustes de zona tendría que sumarlos a la clave.
+/// Con `compartirEntreRenders` encendido (solo las herramientas de medición), los instrumentos quedan además
+/// en un almacén del proceso.
 final class BancoMuestras {
     private struct Clave: Hashable {
         let carpeta: String
@@ -317,10 +319,28 @@ final class BancoMuestras {
 
     private var instrumentos: [Clave: InstrumentoEnDisco] = [:]
 
+    /// Solo para las herramientas de medición: con `true`, los instrumentos decodificados quedan en un
+    /// almacén del proceso y los renders siguientes los reutilizan en vez de decodificar otra vez. El
+    /// decodificador del sistema (AAC) no siempre entrega los mismos bits en dos decodificaciones del
+    /// mismo proceso (diferencias de unos -135 dBFS), y los controles de determinismo y de comienzo
+    /// comparan renders enteros. Seer y `musica-cli` lo dejan en `false` (no retienen memoria entre renders).
+    nonisolated(unsafe) static var compartirEntreRenders = false
+    private static let cerrojo = NSLock()
+    nonisolated(unsafe) private static var delProceso: [Clave: InstrumentoEnDisco] = [:]
+
     /// Las zonas del instrumento: las del banco si ya se cargaron con la misma clave; si no, de disco.
     func instrumento(carpeta: String, unDisparo: Bool) throws -> InstrumentoEnDisco {
         let clave = Clave(carpeta: carpeta, unDisparo: unDisparo)
         if let ya = instrumentos[clave] { return ya }
+        if BancoMuestras.compartirEntreRenders {
+            BancoMuestras.cerrojo.lock()
+            defer { BancoMuestras.cerrojo.unlock() }
+            if let ya = BancoMuestras.delProceso[clave] { instrumentos[clave] = ya; return ya }
+            let nuevo = try InstrumentoEnDisco(carpeta: carpeta, usarBucle: !unDisparo)
+            BancoMuestras.delProceso[clave] = nuevo
+            instrumentos[clave] = nuevo
+            return nuevo
+        }
         let nuevo = try InstrumentoEnDisco(carpeta: carpeta, usarBucle: !unDisparo)
         instrumentos[clave] = nuevo
         return nuevo
