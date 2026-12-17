@@ -683,7 +683,10 @@ enum Muestras {
         let v = PreviaEditor(frame: NSRect(origin: .zero, size: zona))
         let lienzo = lienzoSalida(m.proyecto.salida, proporcion: m.proyecto.estilo.proporcion, grabacion: m.eventos.tamanoPuntos)
         v.aspecto = Double(lienzo.width) / Double(lienzo.height)
-        let tam = tamanoPrevia(puntos: rectEscena(zona: zona, aspecto: v.aspecto).size, escala: 2)
+        v.proporcion = m.proyecto.estilo.proporcion
+        v.grabacion = m.eventos.tamanoPuntos
+        let escena = escenaCalzada(zona: zona, aspecto: v.aspecto, escala: 2, proporcion: v.proporcion, grabacion: v.grabacion)
+        let tam = tamanoPrevia(puntos: escena.size, escala: 2)
         var p = m.proyecto
         p.salida.ancho = Int(tam.width)
         p.salida.alto = Int(tam.height)

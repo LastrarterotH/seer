@@ -136,6 +136,39 @@ func pruebasReproduccion() {
                   CGRect(x: 18, y: 106, width: 364, height: 204))
     }
 
+    prueba("vista previa: la escena mide justo lo que dibuja el motor") {
+        // Lo que dibuja el motor para una escena: medidas pares y, con "Como la grabación", el ancho sacado del alto.
+        func cuadro(_ r: CGRect, _ escala: Double, _ p: ProporcionCuadro, _ g: CGSize) -> CGSize {
+            let t = tamanoPrevia(puntos: r.size, escala: escala)
+            return lienzoSalida(Salida(ancho: Int(t.width), alto: Int(t.height)), proporcion: p, grabacion: g)
+        }
+        let grabacion = CGSize(width: 1552, height: 970)
+        // Sin Retina, cualquier tamaño de ventana: la escena y el cuadro miden lo mismo, y la escena cae en píxeles enteros.
+        for (ancho, alto) in [(1440.0, 415.0), (1401.0, 640.0), (1234.0, 777.0), (1000.0, 901.0), (997.0, 612.0)] {
+            for p in [ProporcionCuadro.dieciseisNovenos, .grabacion] {
+                let aspecto = p == .grabacion ? 1552.0 / 970 : 16.0 / 9
+                let zona = CGSize(width: ancho, height: alto)
+                let r = escenaCalzada(zona: zona, aspecto: aspecto, escala: 1, proporcion: p, grabacion: grabacion)
+                try igual(r.size, cuadro(r, 1, p, grabacion))
+                try esperar(r.minX == r.minX.rounded() && r.minY == r.minY.rounded(), "la escena no cae en píxeles enteros: \(r)")
+                try esperar(r.minX >= 0 && r.minY >= 0 && r.maxX <= ancho && r.maxY <= alto, "la escena se sale de la zona: \(r)")
+                let antes = rectEscena(zona: zona, aspecto: aspecto)
+                try esperar(abs(r.width - antes.width) <= 4 && abs(r.height - antes.height) <= 4, "cambió más de 4 px: \(antes) → \(r)")
+            }
+        }
+        // El caso que se veía blando: la escena de 673 × 379 y el cuadro de 672 × 378, estirado un píxel.
+        try igual(rectEscena(zona: CGSize(width: 1440, height: 415), aspecto: 16.0 / 9).size, CGSize(width: 673, height: 379))
+        try igual(escenaCalzada(zona: CGSize(width: 1440, height: 415), aspecto: 16.0 / 9, escala: 1, proporcion: .dieciseisNovenos,
+                                grabacion: grabacion), CGRect(x: 384, y: 19, width: 672, height: 378))
+        // En Retina los puntos ya son píxeles pares: en 16:9 queda como estaba.
+        try igual(escenaCalzada(zona: CGSize(width: 1440, height: 415), aspecto: 16.0 / 9, escala: 2, proporcion: .dieciseisNovenos,
+                                grabacion: grabacion), rectEscena(zona: CGSize(width: 1440, height: 415), aspecto: 16.0 / 9))
+        // Una escena más grande que el tope de la vista previa se sigue estirando: queda como la da rectEscena.
+        let grande = CGSize(width: 2400, height: 1400)
+        try igual(escenaCalzada(zona: grande, aspecto: 16.0 / 9, escala: 2, proporcion: .dieciseisNovenos, grabacion: grabacion),
+                  rectEscena(zona: grande, aspecto: 16.0 / 9))
+    }
+
     prueba("composición: el origen ya calculado se usa sin volver a leer el video") {
         let cuadros = stride(from: 0.0, to: 3, by: 1.0 / 30).map { (t: $0, color: azul) }
         let c = try prepararCarpeta("comp-origen-dado", pantalla: cuadros, duracion: 3, camara: true)

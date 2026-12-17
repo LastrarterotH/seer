@@ -648,6 +648,8 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         guard let vista else { return }
         let lienzo = lienzoSalida(salida, proporcion: modelo.proyecto.estilo.proporcion, grabacion: modelo.eventos.tamanoPuntos)
         vista.aspecto = Double(lienzo.width) / Double(max(lienzo.height, 1))
+        vista.proporcion = modelo.proyecto.estilo.proporcion
+        vista.grabacion = modelo.eventos.tamanoPuntos
         switch modo {
         case .reproductor(let t):
             quietoPedido = nil
@@ -724,6 +726,10 @@ final class PreviaEditor: NSView {
     }
     /// Ancho / alto de la salida.
     var aspecto: Double = 16.0 / 9 { didSet { if aspecto != oldValue { needsLayout = true } } }
+    /// La proporción del cuadro y las medidas de la grabación en puntos: con ellas la escena calza con el cuadro que dibuja
+    /// el motor (`escenaCalzada`).
+    var proporcion = ProporcionCuadro.dieciseisNovenos { didSet { if proporcion != oldValue { needsLayout = true } } }
+    var grabacion = CGSize.zero { didSet { if grabacion != oldValue { needsLayout = true } } }
     /// El tamaño de la escena en puntos y la escala de la pantalla, cada vez que cambian.
     var alCambiarEscena: ((CGSize, Double) -> Void)?
     /// El texto de la nota "Viendo…"; nil la oculta.
@@ -785,7 +791,7 @@ final class PreviaEditor: NSView {
         super.layout()
         let escala = Double(window?.backingScaleFactor ?? 2)
         textoNota.contentsScale = escala
-        let r = rectEscena(zona: bounds.size, aspecto: aspecto)
+        let r = escenaCalzada(zona: bounds.size, aspecto: aspecto, escala: escala, proporcion: proporcion, grabacion: grabacion)
         let marco = CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height)   // capas: y hacia arriba
         sombra.frame = marco.insetBy(dx: -0.5, dy: -0.5)
         sombra.shadowPath = CGPath(roundedRect: sombra.bounds, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil)

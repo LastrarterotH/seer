@@ -73,6 +73,27 @@ func rectEscena(zona: CGSize, aspecto: Double, margen: Double = 18) -> CGRect {
     return CGRect(x: ((Double(zona.width) - w) / 2).rounded(), y: ((Double(zona.height) - h) / 2).rounded(), width: w, height: h)
 }
 
+/// La escena de `rectEscena` calzada con el cuadro que el motor va a dibujar para ella. El motor dibuja con medidas pares
+/// (`tamanoPrevia`) y, con "Como la grabación", saca el ancho del alto (`lienzoSalida`): el cuadro puede medir uno o dos
+/// píxeles menos que la escena. Si la capa lo estirara para llenarla, cada píxel se mezclaría con su vecino y toda la vista
+/// previa se vería blanda en una pantalla sin Retina. Aquí la escena toma justo la medida del cuadro, centrada y en píxeles
+/// enteros: se muestra píxel por píxel.
+///
+/// Con el tope de `tamanoPrevia` (una escena de más de 1920 × 1080 píxeles) el cuadro es bastante más chico y sí se estira:
+/// ahí la escena queda como la da `rectEscena`.
+func escenaCalzada(zona: CGSize, aspecto: Double, escala: Double, proporcion: ProporcionCuadro, grabacion: CGSize,
+                   margen: Double = 18) -> CGRect {
+    let r = rectEscena(zona: zona, aspecto: aspecto, margen: margen)
+    guard r.width > 0, r.height > 0, escala > 0, escala.isFinite else { return r }
+    let t = tamanoPrevia(puntos: r.size, escala: escala)
+    let l = lienzoSalida(Salida(ancho: Int(t.width), alto: Int(t.height)), proporcion: proporcion, grabacion: grabacion)
+    let w = Double(l.width) / escala, h = Double(l.height) / escala
+    if w == Double(r.width), h == Double(r.height) { return r }
+    guard abs(w - Double(r.width)) * escala <= 4, abs(h - Double(r.height)) * escala <= 4,
+          w <= Double(zona.width), h <= Double(zona.height), w > 0, h > 0 else { return r }
+    return CGRect(x: ((Double(zona.width) - w) / 2).rounded(), y: ((Double(zona.height) - h) / 2).rounded(), width: w, height: h)
+}
+
 /// Al armar una composición nueva (por ejemplo, al cambiar Limpiar voz), la vista previa sigue sonando solo si el contenido es
 /// el mismo (así el tiempo del video final es el mismo), se estaba reproduciendo (no el bucle de escucha) y nada lo impide.
 func sigueReproduciendoAlRearmar(contenidoAntes: [Pedazo]?, contenidoDespues: [Pedazo], reproduciendo: Bool, enBucle: Bool,
