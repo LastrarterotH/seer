@@ -85,8 +85,48 @@ enum Fotografo {
             CGImageDestinationAddImage(d, foto, nil)
             if CGImageDestinationFinalize(d) { escritos.append(url) }
         }
+        escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
         return escritos
+    }
+
+    /// La tecla de velocidad sobre un pedazo cortado, por el camino de una tecla de verdad pero sin teclear nada en el Mac:
+    /// el evento se le entrega a la ventana de prueba con `sendEvent`, que lo pasa a su primer respondedor. Primero sobre el
+    /// pedazo entero (la velocidad cambia) y después sobre el mismo pedazo cortado (no cambia y sale el aviso). Imprime lo
+    /// que pasó y deja `editor-real-pedazo-cortado.png` con el aviso a la vista. Necesita una grabación con dos pedazos o
+    /// más; lo que cambia no se guarda en el proyecto si el editor está en espejo.
+    private static func teclaSobrePedazoCortado(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        guard modelo.proyecto.contenido.count >= 2 else {
+            print("Tecla sobre un pedazo cortado: la grabación tiene menos de dos pedazos, no se prueba.")
+            return []
+        }
+        func tecla(_ caracter: String, codigo: UInt16) {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: ventana.windowNumber, context: nil, characters: caracter,
+                                           charactersIgnoringModifiers: caracter, isARepeat: false, keyCode: codigo) else { return }
+            ventana.sendEvent(e)
+            girar(0.4)
+        }
+        let i = 1
+        modelo.pestanaEstilo = .fondo
+        modelo.seleccion = .pedazo(i)
+        girar(0.4)
+        let inicial = modelo.proyecto.contenido[i].velocidad
+        tecla("2", codigo: 19)
+        print("Tecla 2 sobre un pedazo entero: velocidad \(inicial) → \(modelo.proyecto.contenido[i].velocidad)")
+        tecla("1", codigo: 18)
+        modelo.ejecutar(.alternarCorte(i))
+        modelo.seleccion = .pedazo(i)
+        girar(3.2)                                    // que se vaya el aviso del corte (dura 2,6 s)
+        let antes = modelo.proyecto.contenido[i].velocidad
+        tecla("2", codigo: 19)
+        print("Tecla 2 sobre el pedazo cortado (cortado: \(modelo.proyecto.contenido[i].cortado)): velocidad \(antes) → "
+              + "\(modelo.proyecto.contenido[i].velocidad); aviso: \(modelo.aviso ?? "ninguno")")
+        guard let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor) else { return [] }
+        let url = carpeta.appendingPathComponent("editor-real-pedazo-cortado.png")
+        guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return [] }
+        CGImageDestinationAddImage(d, foto, nil)
+        return CGImageDestinationFinalize(d) ? [url] : []
     }
 
     /// Deja correr el ciclo principal `segundos`: las ventanas se pintan y las respuestas del sistema llegan.
