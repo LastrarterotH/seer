@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-// El tamaño del video al exportar: la opción "Original" y el aviso cuando el video agranda la grabación (por ejemplo, una
-// ventana grabada en un monitor externo sin Retina exportada a 1440p: el texto se ve blando).
+// El tamaño del video al exportar: la opción "Original", que en una grabación de una pantalla sin Retina exporta al doble
+// exacto para que el texto se vea nítido aunque el reproductor agrande el video.
 
 /// El área que ocupa la grabación dentro del lienzo, en píxeles del lienzo con origen arriba a la izquierda: el aspecto de
 /// la grabación dentro del lienzo menos el margen, centrada. En 16:9 el margen es `margen * alto` por los cuatro lados;
@@ -29,13 +29,33 @@ func areaGrabacion(lienzo: CGSize, estilo: Estilo, puntos: CGSize) -> CGRect {
 /// El video más grande que ofrece "Original": lo que aceptan H.264 y casi todos los reproductores.
 let maximoOriginal = CGSize(width: 3840, height: 2160)
 
-/// "Original": el alto del video igual al de la grabación en píxeles, para que no se agrande (con Tamaño 100 % queda
-/// píxel por píxel). Par, y sin que el cuadro pase de `maximoOriginal`.
-func altoOriginal(estilo: Estilo, eventos: Eventos) -> Int {
+/// Si "Original" exporta la grabación al doble exacto: cuando viene de una pantalla sin Retina (un píxel por punto) y el
+/// doble cabe en `maximoOriginal`.
+///
+/// Un video con el texto a un píxel por punto se ve blando en cuanto el reproductor lo agranda un poco (pantalla completa,
+/// una ventana más grande): mezcla cada píxel con su vecino. Al doble, el reproductor achica en vez de agrandar. Medido con
+/// una página de texto grabada a 1.552 × 970 y vista a pantalla completa en un monitor de 1080p: 78 % del contraste de los
+/// bordes exportada a su tamaño, 99 % exportada al doble. Cuesta unas tres veces más de tiempo y de peso.
+func originalAlDoble(estilo: Estilo, eventos: Eventos) -> Bool {
+    guard eventos.escala < 1.5, eventos.altoPixeles > 0, eventos.anchoPixeles > 0 else { return false }
+    let alto = Double(eventos.altoPixeles) * 2
+    let proporcion = proporcionDelCuadro(estilo: estilo, eventos: eventos)
+    return alto <= Double(maximoOriginal.height) && alto * proporcion <= Double(maximoOriginal.width) + 1
+}
+
+/// Ancho / alto del cuadro: el de la grabación con "Como la grabación", 16:9 si no.
+private func proporcionDelCuadro(estilo: Estilo, eventos: Eventos) -> Double {
     let puntos = eventos.tamanoPuntos
-    let proporcion = estilo.proporcion == .grabacion && puntos.width > 0 && puntos.height > 0
-        ? Double(puntos.width / puntos.height) : 16.0 / 9.0
-    var alto = min(Double(eventos.altoPixeles), Double(maximoOriginal.height))
+    return estilo.proporcion == .grabacion && puntos.width > 0 && puntos.height > 0 ? Double(puntos.width / puntos.height) : 16.0 / 9.0
+}
+
+/// "Original": el alto del video igual al de la grabación en píxeles, para que no se agrande (con Tamaño 100 % queda
+/// píxel por píxel), o el doble si la grabación es de una pantalla sin Retina (`originalAlDoble`). Par, y sin que el cuadro
+/// pase de `maximoOriginal`.
+func altoOriginal(estilo: Estilo, eventos: Eventos) -> Int {
+    let proporcion = proporcionDelCuadro(estilo: estilo, eventos: eventos)
+    let veces = originalAlDoble(estilo: estilo, eventos: eventos) ? 2.0 : 1.0
+    var alto = min(Double(eventos.altoPixeles) * veces, Double(maximoOriginal.height))
     if alto * proporcion > Double(maximoOriginal.width) { alto = Double(maximoOriginal.width) / proporcion }
     return max(2, Int((alto / 2).rounded(.down)) * 2)
 }
@@ -67,11 +87,32 @@ func medidasGrabacion(_ eventos: Eventos, locale: Locale = .current) -> String {
     return "\(n(eventos.anchoPixeles)) × \(n(eventos.altoPixeles))"
 }
 
-/// El aviso de la hoja de Exportar si la resolución `nombre` agranda la grabación más de un 5 %; nil si no.
-func avisoAgrandamiento(salida: Salida, nombre: String, estilo: Estilo, eventos: Eventos, locale: Locale = .current) -> String? {
-    let f = agrandamiento(salida: salida, estilo: estilo, eventos: eventos)
-    guard f > 1.05 else { return nil }
-    let veces = String(format: "%.1f", f).replacingOccurrences(of: ".", with: ",")
-    return "Tu grabación mide \(medidasGrabacion(eventos, locale: locale)). A \(nombre) se agranda \(veces) veces "
-        + "y el texto se verá menos nítido. Con \"Original\" queda a su tamaño."
+/// La frase de la hoja de Exportar con "Original" elegido: por qué el video sale al doble, o que sale al tamaño de la
+/// grabación cuando 1080p o 1440p la agrandarían más de un 5 %. nil si no hay nada que decir (una grabación más grande que
+/// 1440p).
+///
+/// Con 1080p o 1440p ya no hay aviso: el filtro que agranda (`Reescalador`) deja el texto al 98 % o más del contraste de
+/// los bordes hasta el doble, que es hasta donde se midió.
+func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) -> String? {
+    let medidas = "Tu grabación mide \(medidasGrabacion(eventos, locale: locale))."
+    if originalAlDoble(estilo: estilo, eventos: eventos) {
+        return medidas + " Se exporta al doble para que el texto se vea nítido aunque lo agranden."
+    }
+    func agranda(_ ancho: Int, _ alto: Int) -> Bool {
+        var s = Salida()
+        s.ancho = ancho; s.alto = alto
+        return agrandamiento(salida: s, estilo: estilo, eventos: eventos) > 1.05
+    }
+    guard agranda(1920, 1080) || agranda(2560, 1440) else { return nil }
+    return medidas + " Así no se agranda y el texto se ve nítido."
+}
+
+/// Si la hoja de Exportar abre con "Original" marcado: cuando el proyecto ya lo tenía elegido (un alto que no es 1080 ni
+/// 1440) o cuando todavía no se eligió nada (nunca se exportó y la salida es la de fábrica) y "Original" exporta al doble,
+/// que es lo que se ve más nítido.
+func abreEnOriginal(_ proyecto: Proyecto, eventos: Eventos) -> Bool {
+    let s = proyecto.salida
+    if s.alto != 1080 && s.alto != 1440 { return true }
+    let sinElegir = proyecto.ultimoVideo == nil && s == Salida()
+    return sinElegir && originalAlDoble(estilo: proyecto.estilo, eventos: eventos)
 }

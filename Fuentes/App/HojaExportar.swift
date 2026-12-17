@@ -19,7 +19,8 @@ struct HojaExportar: View {
     let alCancelar: () -> Void
     let alExportar: (Salida) -> Void
     @State private var alto: Int
-    /// "Original": el alto de la grabación en vez de 1080 o 1440 (`salidaOriginal`).
+    /// "Original": el alto de la grabación, o el doble si es de una pantalla sin Retina, en vez de 1080 o 1440
+    /// (`salidaOriginal`).
     @State private var original: Bool
     @State private var fps: Int
     @State private var codec: Codec
@@ -30,12 +31,12 @@ struct HojaExportar: View {
         self.alExportar = alExportar
         let s = modelo.proyecto.salida
         _alto = State(initialValue: s.alto >= 1440 ? 1440 : 1080)
-        _original = State(initialValue: s.alto != 1080 && s.alto != 1440)
+        _original = State(initialValue: abreEnOriginal(modelo.proyecto, eventos: modelo.eventos))
         _fps = State(initialValue: s.fps == 30 ? 30 : 60)
         _codec = State(initialValue: s.codec)
     }
 
-    /// 1080p es 1920 × 1080; 1440p, 2560 × 1440, y Original, el alto de la grabación.
+    /// 1080p es 1920 × 1080; 1440p, 2560 × 1440, y Original, el alto de la grabación (o el doble, sin Retina).
     private var salida: Salida {
         var s = salidaFija(alto)
         if original { s = salidaOriginal(s, estilo: modelo.proyecto.estilo, eventos: modelo.eventos) }
@@ -51,20 +52,10 @@ struct HojaExportar: View {
         return s
     }
 
-    private func aviso(_ alto: Int) -> String? {
-        avisoAgrandamiento(salida: salidaFija(alto), nombre: "\(alto)p", estilo: modelo.proyecto.estilo, eventos: modelo.eventos)
-    }
-
-    /// La línea bajo las opciones cuando 1080p o 1440p agrandarían la grabación (un monitor sin Retina, una zona chica):
-    /// el aviso de lo elegido, o que así no se agranda. nil si ninguna la agranda. Lleva al lado la versión más larga, para
-    /// reservar su alto: la hoja se mide una sola vez al abrirse.
-    private var lineaTamano: (texto: String, aviso: Bool, reserva: String)? {
-        let a1080 = aviso(1080), a1440 = aviso(1440)
-        guard let reserva = a1440 ?? a1080 else { return nil }
-        let e = modelo.eventos
-        if !original, let a = alto == 1440 ? a1440 : a1080 { return (a, true, reserva) }
-        return ("Tu grabación mide \(medidasGrabacion(e)). Así no se agranda y el texto se ve nítido.", false, reserva)
-    }
+    /// La línea bajo las opciones con "Original" elegido (`fraseOriginal`): que sale al doble, o que así no se agranda. nil
+    /// si la grabación no tiene nada que decir. Con 1080p o 1440p su lugar queda vacío: la hoja se mide una sola vez al
+    /// abrirse.
+    private var fraseTamano: String? { fraseOriginal(estilo: modelo.proyecto.estilo, eventos: modelo.eventos) }
 
     var body: some View {
         let duracion = modelo.mapa.duracionFinal
@@ -93,15 +84,15 @@ struct HojaExportar: View {
                     .foregroundStyle(PaletaEditor.gris.color)
                     .padding(.top, 8)
             }
-            if let linea = lineaTamano {
-                ZStack(alignment: .topLeading) {
-                    Text(linea.reserva).hidden()
-                    Text(linea.texto).foregroundStyle((linea.aviso ? PaletaEditor.texto : PaletaEditor.gris).color)
-                }
-                .font(.system(size: 11.5))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 8)
+            if let frase = fraseTamano {
+                Text(frase)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(PaletaEditor.gris.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+                    .opacity(original ? 1 : 0)
+                    .accessibilityHidden(!original)
             }
             HStack(spacing: 8) {
                 if let motivo {

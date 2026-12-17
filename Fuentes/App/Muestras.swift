@@ -232,6 +232,10 @@ enum Muestras {
         // cursores-lamina: los 31 dibujos a 3x sobre blanco y sobre #1C1C22.
         escritos.append(try guardar(panelEstilos(.cursor, cursor: { $0.nombre = "tecnomante"; $0.variante = "espada" }),
                                     en: carpeta.appendingPathComponent("estilos-cursor.png")))
+        // estilos-cursor-1x: la misma pestaña como se ve en una pantalla sin Retina (un píxel por punto), para revisar con lupa
+        // que los filetes y los íconos caen en píxeles enteros.
+        escritos.append(try guardar(panelEstilos(.cursor, cursor: { $0.nombre = "tecnomante"; $0.variante = "espada" }, escala: 1),
+                                    en: carpeta.appendingPathComponent("estilos-cursor-1x.png")))
         escritos.append(try guardar(panelEstilos(.cursor, cursor: { $0.siemprePuntero = true }),
                                     en: carpeta.appendingPathComponent("estilos-cursor-formas.png")))
         // estilos-cursor-color: la familia Color elegida (la última de la fila) queda a la vista en la fila de familias.
@@ -445,9 +449,7 @@ enum Muestras {
         eventos.microfonoInicio = 0
         eventos.appsInicio = 0
         var proyecto = Proyecto.inicial(eventos: eventos)
-        if monitor {                               // un monitor externo sin Retina: "Como la grabación" al 100 % y exportando a 1440p
-            proyecto.salida.ancho = 2560
-            proyecto.salida.alto = 1440
+        if monitor {                               // un monitor externo sin Retina: "Como la grabación" al 100 %; la hoja abre en Original, al doble
             proyecto.estilo.proporcion = .grabacion
             proyecto.estilo.margen = 0
         }
@@ -587,7 +589,8 @@ enum Muestras {
                                      cursor: ((inout EstiloCursor) -> Void)? = nil, estilos: EstilosGuardados? = nil,
                                      guardando: Bool = false, destinoEstilos: Bool = false,
                                      cruzEnLaPrimera: Bool = false,
-                                     musica: (receta: MusicaProyecto?, estado: EstadoMusica)? = nil) throws -> CGImage {
+                                     musica: (receta: MusicaProyecto?, estado: EstadoMusica)? = nil,
+                                     escala: CGFloat = 2) throws -> CGImage {
         let g = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         let eventos = Eventos(anchoPixeles: 2560, altoPixeles: 1440, escala: 2, duracion: 125, pantallaInicio: 0,
                               camaraInicio: sinCamara ? nil : 0,
@@ -610,7 +613,7 @@ enum Muestras {
                                                     cruzEnLaPrimera: cruzEnLaPrimera)
             .frame(width: MedidasEditor.panel, height: alto)
             .environment(\.colorScheme, .light))
-        r.scale = 2
+        r.scale = escala
         guard let img = r.cgImage else { throw Falla.dibujo("el panel de estilos") }
         return img
     }
