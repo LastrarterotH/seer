@@ -273,10 +273,12 @@ enum Principal {
           --medir-captura <carpeta> [ancho alto] [pagina]
                                          captura una ventana de prueba propia y guarda cómo llegan sus píxeles;
                                          lánzalo con: open -n -W -a /Applications/Seer.app --args --medir-captura …
-          --fotografiar <carpeta> [<proyecto.seer>]
+          --fotografiar <carpeta> [<proyecto.seer> [--puntero]]
                                          abre la interfaz con datos de ejemplo en una ventana propia y guarda su foto,
-                                         con los píxeles de esta pantalla; con un proyecto, también su editor de verdad;
-                                         se lanza igual que --medir-captura
+                                         con los píxeles de esta pantalla; con un proyecto, también su editor de verdad
+                                         (pásale una copia: el editor guarda lo que cambia); con --puntero solo prueba el
+                                         puntero en los bordes de los bloques de zoom, y para eso toma el Mac unos
+                                         segundos si lleva un rato sin uso; se lanza igual que --medir-captura
         """)
         exit(codigo)
     }

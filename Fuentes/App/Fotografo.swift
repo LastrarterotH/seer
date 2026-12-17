@@ -13,21 +13,34 @@ import SwiftUI
 /// detrás de las demás ventanas y sin activar la app, y lo fotografía con cada pestaña del panel de estilos. El editor
 /// guarda el proyecto como siempre: conviene pasarle una copia.
 ///
+/// Con `--puntero` al final no fotografía nada: prueba el puntero de verdad sobre los bordes de los bloques de zoom
+/// (`punteroEnBordesDeZoom`). Es lo único que toma el Mac, unos segundos, y solo si lleva un rato sin uso.
+///
 /// Necesita el permiso de grabación de pantalla; si falta, no lo pide: avisa y termina. Hay que lanzarlo con
 /// `open -n -W -a Seer.app --args --fotografiar <carpeta>` para que el permiso sea el de la app.
 @MainActor
 enum Fotografo {
     static func correr(_ a: [String]) -> Never {
-        guard a.count == 1 || a.count == 2 else { Principal.usoYSalir() }
+        var a = a
+        let conPuntero = a.last == "--puntero"
+        if conPuntero { a.removeLast() }
+        guard a.count == 1 || a.count == 2, !conPuntero || a.count == 2 else { Principal.usoYSalir() }
         let carpeta = URL(fileURLWithPath: (a[0] as NSString).expandingTildeInPath)
         let proyecto = a.count == 2 ? URL(fileURLWithPath: (a[1] as NSString).expandingTildeInPath) : nil
         guard CGPreflightScreenCaptureAccess() else {
             print("Sin permiso de grabación de pantalla: no se fotografió nada.")
             exit(2)
         }
+        if conPuntero {
+            let quieto = segundosSinUso()
+            guard quieto >= 45 else { print("Puntero: el Mac está en uso (última entrada hace \(Int(quieto)) s). No se probó."); exit(3) }
+            alFrenteAntes = NSWorkspace.shared.frontmostApplication       // antes de pedir el frente: a esa se le devuelve
+        }
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(conPuntero ? .regular : .accessory)
         app.finishLaunching()
+        // macOS solo le da el frente a una app recién lanzada (o a la que el usuario eligió): se pide desde el arranque.
+        if conPuntero { app.activate(ignoringOtherApps: true) }
         guard let pantalla = NSScreen.screens.first else { print("Sin pantalla."); exit(1) }
         let ventana = NSWindow(contentRect: NSRect(x: pantalla.frame.minX + 40, y: pantalla.frame.minY + 40, width: 200, height: 200),
                                styleMask: [.borderless], backing: .buffered, defer: false)
@@ -54,8 +67,8 @@ enum Fotografo {
             return foto
         }
         do {
-            var escritos = try Muestras.fotografiar(en: carpeta)
-            if let proyecto { escritos += editorDeVerdad(proyecto, en: carpeta, pantalla: pantalla) }
+            var escritos = conPuntero ? [] : try Muestras.fotografiar(en: carpeta)
+            if let proyecto { escritos += editorDeVerdad(proyecto, en: carpeta, pantalla: pantalla, soloPuntero: conPuntero) }
             for u in escritos { print("Fotografié \(u.path)") }
             print("Escala de la pantalla: \(pantalla.backingScaleFactor)")
             exit(0)
@@ -66,7 +79,7 @@ enum Fotografo {
     }
 
     /// El editor de verdad sobre `proyecto`, en el área visible de `pantalla`: una foto por pestaña del panel de estilos.
-    private static func editorDeVerdad(_ proyecto: URL, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+    private static func editorDeVerdad(_ proyecto: URL, en carpeta: URL, pantalla: NSScreen, soloPuntero: Bool = false) -> [URL] {
         let app = ModeloApp(preferencias: Preferencias(), guardarEn: nil)
         let editor = VentanaEditor(carpeta: proyecto, app: app, grabacion: nil, exportar: { _, _ in }, alCerrar: { _ in })
         let ventana = editor.abrirDetras(pantalla.visibleFrame)
@@ -75,6 +88,11 @@ enum Fotografo {
         while editor.modelo == nil && Date() < limite { girar(0.1) }
         guard let modelo = editor.modelo else { print("El editor no terminó de cargar \(proyecto.path)."); return [] }
         girar(2.5)                                    // la vista previa y las miniaturas de la línea de tiempo
+        if soloPuntero {
+            punteroEnBordesDeZoom(modelo, ventana: ventana)
+            ventana.orderOut(nil)
+            return []
+        }
         var escritos: [URL] = []
         for (nombre, pestana) in [("fondo", PestanaEstilo.fondo), ("cursor", .cursor), ("camara", .camara), ("estilos", .estilos), ("musica", .musica)] {
             modelo.pestanaEstilo = pestana
@@ -89,6 +107,185 @@ enum Fotografo {
         escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
         return escritos
+    }
+
+    /// Como `girar`, pero además atiende los eventos de la app (activarse, el mouse de verdad, los pedidos de puntero de
+    /// AppKit): `girar` solo deja correr el ciclo y esos eventos se quedarían en la cola.
+    private static func bombear(_ segundos: Double) {
+        let fin = Date().addingTimeInterval(segundos)
+        repeat {
+            while let e = NSApp.nextEvent(matching: .any, until: min(fin, Date().addingTimeInterval(0.01)), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(e)
+            }
+        } while Date() < fin
+    }
+
+    /// La app que estaba al frente cuando se lanzó `--puntero`.
+    private static var alFrenteAntes: NSRunningApplication?
+
+    /// Segundos desde la última entrada de teclado o mouse del equipo (no cuenta los eventos que arma un programa).
+    private static func segundosSinUso() -> Double {
+        let tipos: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .keyDown, .flagsChanged, .scrollWheel]
+        return tipos.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? 0
+    }
+
+    /// `--puntero`: el puntero de verdad sobre los bordes de los bloques de zoom. Es la única comprobación que toma el Mac:
+    /// pasa el editor al frente y mueve el puntero del mouse unos segundos. Por eso solo corre si el Mac lleva 45 s sin uso
+    /// y la sesión no está bloqueada, se detiene si alguien mueve el mouse o teclea, y al terminar devuelve el puntero a
+    /// su lugar y la app que estaba al frente. En cada borde deja el puntero quieto y provoca lo que antes lo devolvía a la
+    /// flecha (redibujos por el cabezal, cambios de selección, pasos de un punto), anotando en cada vuelta qué puntero
+    /// tiene la app y cuál muestra el sistema. Al final repite un borde sin `cursorUpdate` en el área de seguimiento (como
+    /// era antes del arreglo), para saber si la prueba habría visto el defecto.
+    private static func punteroEnBordesDeZoom(_ modelo: ModeloEditor, ventana: NSWindow) {
+        func lineaDeTiempo(_ v: NSView?) -> LineaTiempo? {
+            guard let v else { return nil }
+            if let l = v as? LineaTiempo { return l }
+            for h in v.subviews { if let l = lineaDeTiempo(h) { return l } }
+            return nil
+        }
+        let quieto = segundosSinUso()
+        guard quieto >= 45 else { print("Puntero: el Mac está en uso (última entrada hace \(Int(quieto)) s). No se probó."); return }
+        if let sesion = CGSessionCopyCurrentDictionary() as? [String: Any], (sesion["CGSSessionScreenIsLocked"] as? Bool) == true {
+            print("Puntero: la sesión está bloqueada. No se probó."); return
+        }
+        guard let linea = lineaDeTiempo(ventana.contentView), let principal = NSScreen.screens.first else {
+            print("Puntero: no encontré la línea de tiempo."); return
+        }
+        let ancho = Double(linea.bounds.width - MedidasEditor.cabeceras)
+        guard let (indice, zoom) = (modelo.proyecto.zooms.enumerated().first { _, z in
+            let xa = modelo.vista.x(z.inicio), xb = modelo.vista.x(z.fin)
+            return xa > 20 && xb < ancho - 20 && xb - xa > 60
+        }) else { print("Puntero: no hay un bloque de zoom entero a la vista."); return }
+        let xa = CGFloat(modelo.vista.x(zoom.inicio)), xb = CGFloat(modelo.vista.x(zoom.fin))
+
+        // La fila de la barra Zoom: donde el menú de clic derecho, fuera de un bloque, ofrece "Agregar zoom aquí".
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: tipo == .mouseMoved ? 0 : 1, pressure: 0)
+        }
+        func enVentana(x: CGFloat, y: CGFloat) -> NSPoint {
+            linea.convert(NSPoint(x: x + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - y), to: nil)
+        }
+        let xLibre = xa > 80 ? xa - 40 : xb + 40
+        var filas: [CGFloat] = []
+        var y = MedidasLinea.regla + 3
+        while y < linea.bounds.height - 2 {
+            if let e = evento(.rightMouseDown, enVentana(x: xLibre, y: y)), let menu = linea.menu(for: e),
+               menu.items.contains(where: { $0.title == "Agregar zoom aquí" }) { filas.append(y) }
+            y += 3
+        }
+        modelo.seleccion = nil
+        guard let arriba = filas.first, let abajo = filas.last else { print("Puntero: no encontré la barra Zoom."); return }
+        let yZoom = ((arriba + abajo) / 2).rounded()
+
+        // Tomar el Mac.
+        let anterior = alFrenteAntes
+        let dondeEstaba = CGEvent(source: nil)?.location
+        let conEventos = CGPreflightPostEventAccess()
+        var destino = dondeEstaba ?? .zero
+        var interrumpido = false
+        let inicio = Date()
+        defer {
+            if let dondeEstaba { CGWarpMouseCursorPosition(dondeEstaba) }
+            CGAssociateMouseAndMouseCursorPosition(1)
+            ventana.orderOut(nil)
+            anterior?.activate()
+            bombear(0.3)
+        }
+        ventana.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+        let limite = Date().addingTimeInterval(2)
+        while !(NSApp.isActive && ventana.isKeyWindow) && Date() < limite { bombear(0.1) }
+        guard NSApp.isActive, ventana.isKeyWindow else {
+            print("Puntero: el editor de prueba no quedó al frente (app activa: \(NSApp.isActive); ventana con el teclado: \(ventana.isKeyWindow); "
+                  + "al frente: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"), "
+                  + "\(NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() ? "esta prueba" : "otra app")). No se probó.")
+            return
+        }
+
+        func nombre(_ c: NSCursor?) -> String {
+            guard let c else { return "ninguno" }
+            let conocidos: [(String, NSCursor)] = [("estirar", .resizeLeftRight), ("flecha", .arrow), ("mano", .openHand), ("mano cerrada", .closedHand)]
+            if let (n, _) = conocidos.first(where: { $0.1 == c }) { return n }
+            if let (n, _) = conocidos.first(where: { $0.1.hotSpot == c.hotSpot && $0.1.image.size == c.image.size }) { return n }
+            return "otro"
+        }
+        /// Si alguien usó el mouse o el teclado desde que empezó la prueba: se deja todo.
+        func alguienToco() -> Bool {
+            if interrumpido { return true }
+            let ahora = CGEvent(source: nil)?.location ?? destino
+            let teclas = min(CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown),
+                             CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .leftMouseDown))
+            if abs(ahora.x - destino.x) > 3 || abs(ahora.y - destino.y) > 3 || teclas < Date().timeIntervalSince(inicio) { interrumpido = true }
+            return interrumpido
+        }
+        func mover(x: CGFloat) {
+            guard !alguienToco() else { return }
+            let p = enVentana(x: x, y: yZoom)
+            let enPantalla = ventana.convertPoint(toScreen: p)
+            destino = CGPoint(x: enPantalla.x, y: principal.frame.maxY - enPantalla.y)
+            CGWarpMouseCursorPosition(destino)
+            CGAssociateMouseAndMouseCursorPosition(1)
+            if conEventos {
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: destino, mouseButton: .left)?.post(tap: .cghidEventTap)
+                bombear(0.05)
+            } else {
+                bombear(0.05)
+                if let e = evento(.mouseMoved, p) { linea.mouseMoved(with: e) }
+            }
+        }
+        func muestrear(_ segundos: Double, en cuenta: inout [String: Int]) {
+            let fin = Date().addingTimeInterval(segundos)
+            repeat {
+                bombear(0.016)
+                cuenta["\(nombre(NSCursor.current)) (sistema: \(nombre(NSCursor.currentSystem)))", default: 0] += 1
+            } while Date() < fin && !alguienToco()
+        }
+        func resumen(_ c: [String: Int]) -> String {
+            c.sorted { $0.value > $1.value }.map { "\($0.key) × \($0.value)" }.joined(separator: ", ")
+        }
+        func borde(_ nombreBorde: String, x: CGFloat) {
+            var quieto: [String: Int] = [:], redibujos: [String: Int] = [:], seleccion: [String: Int] = [:], pasos: [String: Int] = [:]
+            mover(x: x)
+            muestrear(0.4, en: &quieto)
+            let base = modelo.cabezal
+            for k in 1...12 { modelo.cabezal = base + Double(k) / Double(modelo.fps); muestrear(0.05, en: &redibujos) }
+            modelo.cabezal = base
+            for _ in 0..<2 {
+                modelo.seleccion = .zoom(indice); muestrear(0.25, en: &seleccion)
+                modelo.seleccion = nil; muestrear(0.25, en: &seleccion)
+            }
+            for dx in [-3, -2, -1, 0, 1, 2, 3] as [CGFloat] { mover(x: x + dx); muestrear(0.1, en: &pasos) }
+            print("Puntero en el borde \(nombreBorde): quieto [\(resumen(quieto))]; con redibujos [\(resumen(redibujos))]; "
+                  + "con cambios de selección [\(resumen(seleccion))]; en pasos de un punto [\(resumen(pasos))]")
+        }
+        print("Puntero: tomo el Mac (sin uso hace \(Int(quieto)) s); muevo el puntero \(conEventos ? "con eventos del sistema" : "con saltos y avisando a la línea").")
+        var dentro: [String: Int] = [:], fuera: [String: Int] = [:]
+        mover(x: (xa + xb) / 2); muestrear(0.3, en: &dentro)
+        mover(x: xLibre); muestrear(0.3, en: &fuera)
+        print("Puntero dentro del bloque [\(resumen(dentro))]; fuera del bloque [\(resumen(fuera))]; la línea \(modelo.recorrido == nil ? "no " : "")recibió el movimiento")
+        borde("izquierdo", x: xa)
+        borde("derecho", x: xb)
+        // Control: como era antes del arreglo, sin `cursorUpdate` en el área de seguimiento.
+        linea.trackingAreas.forEach(linea.removeTrackingArea)
+        linea.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                             owner: linea, userInfo: nil))
+        var control: [String: Int] = [:]
+        mover(x: xb)
+        muestrear(0.3, en: &control)
+        let base = modelo.cabezal
+        for k in 1...12 { modelo.cabezal = base + Double(k) / Double(modelo.fps); muestrear(0.05, en: &control) }
+        modelo.cabezal = base
+        for _ in 0..<2 {
+            modelo.seleccion = .zoom(indice); muestrear(0.25, en: &control)
+            modelo.seleccion = nil; muestrear(0.25, en: &control)
+        }
+        let siguioSinArreglo = !(linea.trackingAreas.contains { $0.options.contains(.cursorUpdate) })
+        linea.updateTrackingAreas()
+        print("Control sin el arreglo, borde derecho (\(siguioSinArreglo ? "el área siguió sin cursorUpdate" : "AppKit repuso el área: no vale")): [\(resumen(control))]")
+        print(interrumpido ? "Puntero: alguien usó el Mac durante la prueba. Se detuvo: los números de arriba quedaron incompletos."
+                           : "Puntero: prueba completa en \(String(format: "%.1f", Date().timeIntervalSince(inicio))) s.")
     }
 
     /// La pestaña Música con la ventana en su tamaño mínimo: el panel tiene que poder desplazarse hasta el volumen. Achica la
