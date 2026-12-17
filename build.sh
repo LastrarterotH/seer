@@ -1,9 +1,30 @@
 #!/bin/bash
 # Compila Seer, la firma y la instala en /Applications.
-#   ./build.sh            compila e instala
-#   ./build.sh --local    compila y deja la app en .build/ sin instalar
+#   ./build.sh                  compila, firma e instala
+#   ./build.sh --local          compila y firma, y deja la app en .build/ sin instalar
+#   ./build.sh --firma-suelta   firma sin certificado (se puede combinar con --local)
+#
+# La firma: macOS guarda los permisos de pantalla, cámara y micrófono atados a quién firmó la app. Con la firma
+# suelta ("ad hoc") cada compilación es otra app para macOS, y el permiso de pantalla queda encendido en Ajustes
+# pero ya no vale. Por eso Seer se firma con un certificado propio, hecho aquí mismo la primera vez y guardado en
+#   ~/Library/Application Support/Seer/firma/
+# en un llavero aparte: no toca el llavero de inicio de sesión ni pide contraseña.
+# Mientras esa carpeta exista, volver a compilar conserva los permisos. Si se borra, se hace una firma nueva
+# y macOS los pide otra vez.
+# Si no hay firma propia y en el llavero está el certificado "Grabadora Local" (el de herramientas/certificado.sh),
+# se usa ese.
 set -e
 cd "$(dirname "$0")"
+
+instalar=1
+propia=1
+for opcion in "$@"; do
+    case "$opcion" in
+        --local) instalar=0 ;;
+        --firma-suelta) propia=0 ;;
+        *) echo "No conozco la opción $opcion. Sirven --local y --firma-suelta."; exit 1 ;;
+    esac
+done
 
 sdk=""
 for candidato in MacOSX26.5.sdk MacOSX26.sdk MacOSX15.4.sdk MacOSX.sdk; do
@@ -81,21 +102,106 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-if security find-identity -v -p codesigning | grep -q '"Grabadora Local"'; then
-    codesign --force --options runtime --entitlements Grabadora.entitlements --sign "Grabadora Local" "$app"
-else
-    echo "Sin certificado: macOS pedirá los permisos de nuevo en cada versión."
-    codesign --force --options runtime --entitlements Grabadora.entitlements --sign - "$app"
-fi
-echo "Lista: $app"
+# ---------- La firma ----------
+firma="$HOME/Library/Application Support/Seer/firma"
+llavero="$firma/seer.keychain-db"
+identidad="Seer (firma local)"
+con=(--sign -)
 
-if [ "$1" = "--local" ]; then exit 0; fi
+# Hace el certificado y lo guarda en un llavero propio, sin bloqueo automático y que solo codesign puede usar.
+crear_firma() {
+    local clave temporal estado=0
+    temporal="$(mktemp -d)" || return 1
+    {
+        mkdir -p "$firma" && chmod 700 "$firma" &&
+        clave="$(/usr/bin/openssl rand -hex 24)" &&
+        ( umask 077; printf '%s' "$clave" > "$firma/clave" ) &&
+        printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' \
+            '[dn]' "CN = $identidad" \
+            '[ext]' 'basicConstraints = critical,CA:false' 'keyUsage = critical,digitalSignature' \
+            'extendedKeyUsage = critical,codeSigning' > "$temporal/cert.cnf" &&
+        /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config "$temporal/cert.cnf" \
+            -keyout "$temporal/llave.pem" -out "$temporal/cert.pem" 2>/dev/null &&
+        /usr/bin/openssl pkcs12 -export -inkey "$temporal/llave.pem" -in "$temporal/cert.pem" \
+            -out "$temporal/id.p12" -passout "pass:$clave" -name "$identidad" &&
+        rm -f "$llavero" &&
+        security create-keychain -p "$clave" "$llavero" &&
+        security set-keychain-settings "$llavero" &&
+        security unlock-keychain -p "$clave" "$llavero" &&
+        security import "$temporal/id.p12" -k "$llavero" -P "$clave" -T /usr/bin/codesign >/dev/null &&
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$clave" "$llavero" >/dev/null
+    } || estado=1
+    rm -rf "$temporal"
+    [ "$estado" = 0 ] || rm -f "$llavero" "$firma/clave"
+    return "$estado"
+}
+
+# La firma propia que ya existe manda siempre: así una misma máquina firma igual todas las versiones.
+if [ "$propia" = 1 ]; then
+    if [ ! -f "$llavero" ] || [ ! -f "$firma/clave" ]; then
+        if security find-identity -v -p codesigning | grep -q '"Grabadora Local"'; then
+            con=(--sign "Grabadora Local")
+        else
+            echo "Haciendo la firma propia de Seer (solo esta vez)…"
+            crear_firma || propia=0
+        fi
+    fi
+    if [ "$propia" = 1 ] && [ "${con[1]}" = "-" ]; then
+        if security unlock-keychain -p "$(cat "$firma/clave")" "$llavero" 2>/dev/null; then
+            con=(--keychain "$llavero" --sign "$identidad")
+        else
+            propia=0
+        fi
+    fi
+    [ "$propia" = 1 ] || echo "No se pudo usar la firma propia ($firma)."
+fi
+[ "$propia" = 1 ] || echo "Firma suelta: macOS pedirá los permisos de nuevo en cada compilación."
+
+# Los atributos extendidos invalidan la firma: se limpian antes. Si firmar o verificar falla, el script se detiene y lo dice.
+firmar() {
+    local salida
+    xattr -cr "$1"
+    salida="$(codesign --force --options runtime --entitlements Grabadora.entitlements "${con[@]}" "$1" 2>&1)" \
+        || { echo "$salida"; echo "No se pudo firmar $1."; exit 1; }
+    codesign --verify --strict --deep "$1" || { echo "La firma de $1 no pasó la verificación."; exit 1; }
+}
+
+# Por esto reconoce macOS a la app cuando guarda un permiso.
+requisito() { codesign -d -r- "$1" 2>&1 | sed -n 's/^#* *designated => //p'; }
+
+firmar "$app"
+echo "Lista: $app"
+echo "Firmada como: $(requisito "$app")"
+
+if [ "$instalar" = 0 ]; then exit 0; fi
 
 destino="/Applications"
 [ -w "$destino" ] || destino="$HOME/Applications"
 mkdir -p "$destino"
+antes=""
+[ -d "$destino/Seer.app" ] && antes="$(requisito "$destino/Seer.app")"
 pkill -x "Seer" 2>/dev/null || true
 pkill -x "Grabadora" 2>/dev/null || true
 rm -rf "${destino:?}/Seer.app" "${destino:?}/Grabadora.app"
 cp -R "$app" "$destino/"
+# Copiar puede traer atributos de vuelta: si la firma ya no verifica en su lugar, se firma de nuevo ahí.
+codesign --verify --strict --deep "$destino/Seer.app" 2>/dev/null || firmar "$destino/Seer.app"
 echo "Instalada en $destino/Seer.app"
+
+# Si la firma no es la de la app que había, para macOS esta es otra app: los permisos anteriores ya no valen,
+# y el de pantalla sigue encendido en Ajustes aunque no sirva. Se borran esas anotaciones (solo las de Seer)
+# para que macOS los pida como la primera vez.
+if [ "$antes" != "$(requisito "$destino/Seer.app")" ]; then
+    for permiso in ScreenCapture Camera Microphone; do
+        tccutil reset "$permiso" local.grabadora-pantalla >/dev/null 2>&1 || true
+    done
+    if [ -n "$antes" ]; then
+        echo
+        echo "Para macOS esta Seer es una app nueva: al usarla te pedirá otra vez los permisos de pantalla, cámara y micrófono."
+        if [ "$propia" = 1 ]; then
+            echo "Con la firma propia, las próximas compilaciones los conservan."
+        else
+            echo "Con la firma suelta hay que repetirlo en cada compilación."
+        fi
+    fi
+fi

@@ -1,5 +1,7 @@
 #!/bin/bash
 # Crea el certificado de firma local "Grabadora Local" (una sola vez).
+# Ya no hace falta: build.sh crea solo una firma propia, sin tocar el llavero de inicio de sesión (ver su comienzo).
+# Se conserva para quien ya firmaba con este certificado.
 # Con una firma estable, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones.
 # Modifica el llavero de inicio de sesión y abre el cuadro de contraseña de macOS.
 set -e

@@ -285,6 +285,7 @@
         <p class="parrafo">Necesitas un Mac con chip de Apple (M1 o posterior) y macOS 15.2 o posterior. Para revisarlo: menú Apple &gt; Acerca de esta Mac.</p>
         <p class="parrafo">Los pasos 4 a 6 se hacen una sola vez: después se abre con doble clic. macOS los pide porque Seer no está notarizada por Apple, algo que requiere una cuenta pagada de desarrollador.</p>
         <p class="parrafo"><b>Para actualizar:</b> cierra Seer (ícono del ojo &gt; Salir), descarga el Seer.zip nuevo y reemplaza la app en Aplicaciones. Tus grabaciones y tus estilos se conservan. macOS puede volver a pedir "Abrir igualmente" (pasos 4 a 6).</p>
+        <p class="parrafo"><b>Si vienes de la 1.2 o de una anterior:</b> desde la 1.3 Seer lleva otra firma, y macOS deja de reconocer el permiso de pantalla que le habías dado, aunque lo siga mostrando encendido. Se arregla una sola vez: en Ajustes del Sistema &gt; Privacidad y seguridad &gt; Grabación de pantalla y audio del sistema, elige Seer en la lista, quítala con el botón "−" y agrégala de nuevo con "+". Las versiones siguientes ya no lo piden.</p>
         <p class="parrafo"><b>Para enterarte de versiones nuevas:</b> en GitHub, aprieta "Watch", elige "Custom" y marca "Releases". Te llega un correo con cada versión publicada y lo que cambió.</p>
       </div>
       <ol class="pasos">
@@ -302,13 +303,12 @@
         <p class="rotulo">Compilarla tú</p>
         <h3 style="font-size:24px;letter-spacing:-.025em;margin:0">Si prefieres compilarla.</h3>
         <p class="parrafo" style="font-size:15.5px">Necesita lo mismo de arriba más las herramientas de línea de comandos de Apple: <code>xcode-select --install</code>. No necesita Xcode.</p>
-        <p class="parrafo" style="font-size:15.5px"><b>Sobre <code>herramientas/certificado.sh</code>.</b> No hace falta correrlo para que <code>./build.sh</code> funcione. Crea una sola vez un certificado de firma local, "Grabadora Local", en tu llavero de inicio de sesión (te pide la contraseña de macOS para confiar en él). <code>build.sh</code> firma con ese certificado si existe y, si no, con una firma ad hoc. Con el certificado, macOS recuerda los permisos de pantalla, cámara y micrófono entre versiones. Sin él, los pide de nuevo cada vez que reinstalas. Si lo quieres, córrelo antes del primer <code>./build.sh</code>.</p>
+        <p class="parrafo" style="font-size:15.5px"><b>Sobre la firma.</b> macOS recuerda los permisos de pantalla, cámara y micrófono según quién firmó la app. La primera vez, <code>build.sh</code> crea un certificado de firma propio de tu Mac y lo guarda en <code>~/Library/Application Support/Seer/firma/</code>, en un llavero aparte: no toca tu llavero de inicio de sesión ni pide contraseña. Con él, volver a compilar conserva los permisos. Si borras esa carpeta, se crea otra firma y macOS los pide de nuevo. Con <code>./build.sh --firma-suelta</code> la app queda con firma ad hoc, y los permisos se piden en cada compilación. Si no hay firma propia y ya tenías el certificado "Grabadora Local" de <code>herramientas/certificado.sh</code>, <code>build.sh</code> sigue usando ese.</p>
         <p class="parrafo" style="font-size:15.5px"><b>Para actualizar:</b> en la carpeta donde clonaste el código, corre <code>git pull</code> y <code>./build.sh</code>. Tus grabaciones y tus estilos se conservan.</p>
       </div>
       <pre class="terminal"><span class="p">$</span> git clone https://github.com/LastrarterotH/seer.git
 <span class="p">$</span> cd seer
-<span class="p">$</span> herramientas/certificado.sh  <span class="c"># opcional</span>
-<span class="p">$</span> ./build.sh   <span class="c"># compila e instala</span></pre>
+<span class="p">$</span> ./build.sh   <span class="c"># compila, firma e instala</span></pre>
     </div>
   </section>
 </main>
