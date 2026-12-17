@@ -22,10 +22,17 @@ enum EstadoMusica: Equatable {
     var notaEsAviso: Bool { self == .fallo || self == .estiloDesconocido }
 }
 
-/// El estilo con que nace una receta nueva y el que la pestaña resalta sin receta: el recordado si el catálogo lo conoce y,
-/// si no, "lofi".
+/// El estilo con que nace una receta nueva al encender el interruptor: el recordado si el catálogo lo conoce y, si no,
+/// "lofi".
 func estiloMusicaInicial(recordado: String?) -> String {
     recordado.flatMap(estiloMusica)?.id ?? "lofi"
+}
+
+/// El estilo que la pestaña muestra elegido: el de la receta, solo mientras la música está encendida. Con la música
+/// apagada o sin receta no hay ninguno elegido: nada suena todavía, y elegir uno la enciende.
+func estiloMusicaResaltado(_ receta: MusicaProyecto?) -> String? {
+    guard let receta, receta.encendida else { return nil }
+    return estiloMusica(receta.estilo)?.id
 }
 
 /// Con D < 10, `.videoCorto` manda sobre todo (también sin receta o apagada). Después: sin receta o apagada, `.apagada`;

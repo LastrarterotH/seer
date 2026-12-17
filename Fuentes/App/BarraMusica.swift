@@ -20,6 +20,8 @@ private struct PinturaMusica {
     var aros: [(centro: CGPoint, golpe: GolpeMusica)]
     var pastillas: [Int: (marco: CGRect, texto: String)]
     var elegido: Int?
+    /// Está elegida la música completa.
+    var entera: Bool
     var rango: (inicio: Double, fin: Double)?            // segundos de la grabación
     /// Lo resaltado: lo que hay bajo el puntero o lo que se arrastra.
     var resaltado: GolpeMusica
@@ -68,8 +70,9 @@ final class BarraMusica: BarraLinea {
     private func leer(_ c: ContextoLinea) -> Lectura? {
         guard let receta = c.modelo.proyecto.audio.musica else { return nil }
         let mapa = c.vista.mapa ?? .identidad(duracion: c.duracion)
-        return Lectura(receta: receta, tramos: tramosMusicaEnLinea(receta.tramos, vista: c.vista),
-                       pedido: pedidoMusica(receta, mapa: mapa), duracionFinal: c.vista.largo(c.duracion), mapa: mapa)
+        let pedido = pedidoMusica(receta, mapa: mapa)
+        return Lectura(receta: receta, tramos: tramosMusicaEnLinea(receta.tramos, vista: c.vista, pedido: pedido),
+                       pedido: pedido, duracionFinal: c.vista.largo(c.duracion), mapa: mapa)
     }
 
     func redibujar(_ c: ContextoLinea) {
@@ -92,8 +95,9 @@ final class BarraMusica: BarraLinea {
         for t in l.tramos {
             let yv = enLinea((t.inicio + t.fin) / 2).y
             esquinas += [enLinea(t.inicio), enLinea(t.fin)]
-            aros.append((enLinea(max(0, t.inicio - t.entrada)), .fundido(t.indice, entrada: true)))
-            aros.append((enLinea(min(l.duracionFinal, t.fin + t.salida)), .fundido(t.indice, entrada: false)))
+            // Un aro solo donde el fundido se nota: al 100 %, o tapado entero por un vecino, no hay nada que mover.
+            if t.aroEntrada { aros.append((enLinea(max(0, t.inicio - t.entrada)), .fundido(t.indice, entrada: true))) }
+            if t.aroSalida { aros.append((enLinea(min(l.duracionFinal, t.fin + t.salida)), .fundido(t.indice, entrada: false))) }
             // La pastilla, centrada en el tramo y a la altura de su línea, solo si cabe entera con 5 pt de aire a cada lado.
             let xa = CGFloat(v.xFinal(t.inicio)).rounded(), xb = CGFloat(v.xFinal(t.fin)).rounded()
             let texto = formatoPorcentaje(t.volumen)
@@ -118,7 +122,8 @@ final class BarraMusica: BarraLinea {
         let (paso, x0, onda) = columnas(c, l)
         let pintura = PinturaMusica(vista: v, duracionFinal: l.duracionFinal, tramos: l.tramos,
                                     linea: linea, esquinas: esquinas, aros: aros, pastillas: etiquetas, elegido: elegido,
-                                    rango: rango, resaltado: resaltado, paso: paso, x0: x0, onda: onda)
+                                    entera: m.seleccion == .musica, rango: rango, resaltado: resaltado, paso: paso, x0: x0,
+                                    onda: onda)
         capa.dibujar = { ctx, size in pintarMusica(ctx, size: size, pintura) }
         capa.setNeedsDisplay()
     }
@@ -178,7 +183,7 @@ final class BarraMusica: BarraLinea {
         switch golpeFino(CGPoint(x: x, y: y), c) {
         case .borde(let i, let alInicio): return .borde(i, inicio: alInicio)
         case .linea(let i), .cuerpo(let i), .fundido(let i, _): return .bloque(i)
-        case .punta, .lineaRango, .nada: return .nada
+        case .punta, .lineaRango, .lineaLibre, .nada: return .nada
         }
     }
 
@@ -233,6 +238,9 @@ final class BarraMusica: BarraLinea {
         /// El tramo nace en este gesto, sobre este rango (segundos de la grabación). Cada paso de un gesto parte del proyecto
         /// de antes (`enGesto`), así que cada paso lo vuelve a poner, con el volumen de ese paso.
         var rangoNuevo: (inicio: Double, fin: Double)?
+        /// El borde que se arrastra es un corte entre este tramo y el que le sigue (pegados): se mueve el corte, y uno crece
+        /// lo que el otro se achica.
+        var corte: Int?
     }
 
     func ratonAbajo(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
@@ -250,7 +258,7 @@ final class BarraMusica: BarraLinea {
         case .punta:
             m.seleccion = .musica
             m.rango = nil
-        case .nada, .lineaRango: break                 // se decide al mover o al soltar
+        case .nada, .lineaRango, .lineaLibre: break    // se decide al mover o al soltar
         }
         gesto = nuevo
         redibujar(c)
@@ -286,8 +294,12 @@ final class BarraMusica: BarraLinea {
             case .borde(let i, let alInicio):
                 guard max(dx, dy) >= 3, tramos.indices.contains(i) else { return }
                 g.modo = .arrastre
+                // Pegado a su vecino, el borde es un corte entre los dos: se mueve el corte.
+                if alInicio, m.proyecto.tramosPegados(.musica, i - 1) { g.corte = i - 1 }
+                if !alInicio, m.proyecto.tramosPegados(.musica, i) { g.corte = i }
                 g.arrastre = ArrastreBloque(seleccion: .tramo(.musica, i), golpe: .borde(i, inicio: alInicio), inicio: tramos[i].inicio,
-                                            fin: tramos[i].fin, en: Double(g.x0), contexto: c)
+                                            fin: tramos[i].fin, en: Double(g.x0), contexto: c, prefijos: g.corte == nil,
+                                            sinAnclaEn: g.corte == nil ? nil : (alInicio ? tramos[i].inicio : tramos[i].fin))
             case .linea(let i), .cuerpo(let i):
                 guard max(dx, dy) >= 4, tramos.indices.contains(i) else { return }
                 if dy > dx {
@@ -303,10 +315,19 @@ final class BarraMusica: BarraLinea {
                     g.arrastre = ArrastreBloque(seleccion: .tramo(.musica, i), golpe: .bloque(i), inicio: tramos[i].inicio,
                                                 fin: tramos[i].fin, en: Double(g.x0), contexto: c)
                 }
-            case .nada, .lineaRango:
-                if g.enRango, dy >= 4, dy > dx, let r = m.rango, r.barra == .audio(.musica) {
-                    // Tirar de la línea dentro del rango: nace el tramo al 100 % y se le mueve el volumen, en un solo paso.
-                    let nuevo = (inicio: max(r.inicio, 0), fin: min(r.fin, c.duracion))
+            case .nada, .lineaRango, .lineaLibre:
+                // Tirar hacia arriba o hacia abajo donde no hay tramo: nace uno al 100 % y se le mueve el volumen, en un solo
+                // paso. Dentro del rango marcado ocupa el rango; si no, todo el trecho libre (entre los tramos vecinos o
+                // las puntas de la música).
+                var trecho: (inicio: Double, fin: Double)?
+                if dy >= 4, dy > dx {
+                    if g.enRango, let r = m.rango, r.barra == .audio(.musica) {
+                        trecho = (max(r.inicio, 0), min(r.fin, c.duracion))
+                    } else {
+                        trecho = m.proyecto.trechoLibreMusica(en: c.vista.t(Double(g.x0)), duracion: c.duracion)
+                    }
+                }
+                if let nuevo = trecho {
                     m.reproductor?.pausar()
                     m.empezarGesto()
                     var indice: Int?
@@ -352,7 +373,11 @@ final class BarraMusica: BarraLinea {
         arrastre.mover(x: Double(p.x), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
             switch golpe {
             case .borde(let i, let alInicio):
-                m.enGesto { $0.fijarBordeTramo(.musica, i, inicio: alInicio, a: alInicio ? inicio : fin, duracion: c.duracion, fps: c.fps) }
+                if let k = g.corte {
+                    m.enGesto { $0.moverCorteTramos(.musica, k, a: alInicio ? inicio : fin, fps: c.fps) }
+                } else {
+                    m.enGesto { $0.fijarBordeTramo(.musica, i, inicio: alInicio, a: alInicio ? inicio : fin, duracion: c.duracion, fps: c.fps) }
+                }
             case .linea(let i), .cuerpo(let i):
                 m.enGesto { $0.moverTramo(.musica, i, aInicio: inicio, duracion: c.duracion) }
             default: break
@@ -449,12 +474,12 @@ final class BarraMusica: BarraLinea {
             c.linea?.ocultarPunta()
             if let r = m.rango, r.fin - r.inicio < 1 / Double(c.fps) - 1e-9 { m.rango = nil }   // menos de un cuadro no queda
         case .pendiente:
-            // Un clic: sobre un tramo o un aro ya lo eligió `ratonAbajo`; en vacío suelta lo elegido y el rango. Salvo en
-            // los aros, mueve el cabezal.
+            // Un clic: sobre un tramo o un aro ya lo eligió `ratonAbajo`; donde no hay tramo elige la música completa (así C
+            // la divide a ella) y suelta el rango. Salvo en los aros, mueve el cabezal. Un doble clic divide la música ahí.
             m.reproductor?.pausar()
             switch g.golpe {
-            case .nada, .lineaRango:
-                m.seleccion = nil
+            case .nada, .lineaRango, .lineaLibre:
+                m.seleccion = pistaMusicaVisible(m.proyecto) ? .musica : nil
                 m.rango = nil
             case .fundido, .punta:
                 sobre = golpeFino(p, c)
@@ -464,6 +489,7 @@ final class BarraMusica: BarraLinea {
             }
             let t = tiempoCabezalEn(x: min(max(Double(p.x), 0), c.vista.ancho), vista: c.vista, duracion: c.duracion, fps: c.fps)
             if m.cabezal != t { m.cabezal = t }
+            if e.clickCount == 2 { m.dividirMusica(en: t) }
         }
         sobre = golpeFino(p, c)
         redibujar(c)
@@ -479,14 +505,27 @@ final class BarraMusica: BarraLinea {
             menu.addItem(ItemAccion("Silenciar") { m.ejecutar(.silenciarRango(r)) })
             return menu
         }
+        // "Dividir aquí" parte la música donde está el puntero, haya o no un tramo debajo.
+        let aqui = tiempoCabezalEn(x: min(max(Double(p.x), 0), c.vista.ancho), vista: c.vista, duracion: c.duracion, fps: c.fps)
+        let dividir = ItemAccion("Dividir aquí") {
+            if m.cabezal != aqui { m.cabezal = aqui }
+            m.dividirMusica(en: aqui)
+        }
         // El menú actúa sobre el tramo aunque el puntero esté pegado a un borde: sin umbral de borde.
         let bloques = m.proyecto.tramos(.musica).map { ($0.inicio, $0.fin) }
-        guard case .bloque(let i) = golpeBloques(x: Double(p.x), bloques: bloques, vista: c.vista, umbral: 0, anchoMinimo: 8) else { return nil }
+        guard case .bloque(let i) = golpeBloques(x: Double(p.x), bloques: bloques, vista: c.vista, umbral: 0, anchoMinimo: 8) else {
+            guard pistaMusicaVisible(m.proyecto), Double(p.x) >= c.vista.x(0), Double(p.x) <= c.vista.x(c.duracion) else { return nil }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(dividir)
+            return menu
+        }
         m.seleccion = .tramo(.musica, i)
         m.rango = nil
         let enSilencio = m.proyecto.tramos(.musica)[i].volumen == 0
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.addItem(dividir)
         menu.addItem(ItemAccion(enSilencio ? "Devolver al 100 %" : "Silenciar") { m.ejecutar(.alternarSilencio(.musica, i)) })
         menu.addItem(ItemAccion("Quitar tramo") { m.ejecutar(.quitarTramo(.musica, i)) })
         return menu
@@ -669,6 +708,7 @@ private func pintarMusica(_ ctx: CGContext, size: CGSize, _ p: PinturaMusica) {
 
     // La línea engrosada donde se la está por tomar: en un tramo o dentro del rango marcado.
     if case .linea(let i) = p.resaltado, let t = p.tramos.first(where: { $0.indice == i }) { engrosar(x(t.inicio), x(t.fin)) }
+    if case .lineaLibre(let a, let b) = p.resaltado { engrosar(x(a), x(b)) }
     if p.resaltado == .lineaRango, let r = p.rango { engrosar(CGFloat(v.x(r.inicio)).rounded(), CGFloat(v.x(r.fin)).rounded()) }
     // Las esquinas de los tramos, sobre la línea.
     ctx.setFillColor(PaletaEditor.Musica.l.cg)
@@ -685,6 +725,13 @@ private func pintarMusica(_ ctx: CGContext, size: CGSize, _ p: PinturaMusica) {
                      PaletaEditor.Musica.pillT.ns)
         }
         if p.elegido == t.indice { marcoDeBloque(ctx, CGRect(x: xa - 1, y: y0, width: max(4, xb - xa + 2), height: h), radio: 4) }
+    }
+    // La música completa elegida: su marco, sin asas (no tiene bordes que arrastrar).
+    if p.entera {
+        ctx.addPath(redondo(bloque.insetBy(dx: 0.75, dy: 0.75), 6))
+        ctx.setStrokeColor(PaletaEditor.texto.cg)
+        ctx.setLineWidth(1.5)
+        ctx.strokePath()
     }
     // Los aros de fundido, sobre la línea y encima de todo: se agarran antes que lo demás.
     for a in p.aros { aro(ctx, x: a.centro.x, y: a.centro.y, lleno: p.resaltado == a.golpe) }

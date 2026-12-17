@@ -355,6 +355,8 @@ struct FilaDeMusica: View {
                          ayuda: ayudaSalidaMusica, dibujada: dibujada) { s, r in
                 modelo.fijarFundidoMusica(entrada: false, s, enRafaga: r)
             }
+            BotonFila(titulo: "Dividir", tecla: "C") { modelo.ejecutar(.dividirMusica) }
+                .help(ayudaDividirMusica)
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }

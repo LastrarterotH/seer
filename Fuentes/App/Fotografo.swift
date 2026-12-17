@@ -324,9 +324,10 @@ enum Fotografo {
     }
 
     /// La pista de Música, por el camino del mouse de verdad pero sin tocar el del Mac (los eventos se le entregan a la
-    /// ventana de prueba con `sendEvent`): marcar un rango, tirar de la línea dentro del rango (nace el tramo), tirar de la
-    /// línea del tramo, los aros de fundido, los bordes, el cuerpo, las dos puntas de la música, la cabecera, los menús y ⌫
-    /// sobre un rango. Imprime lo que pasó en cada paso y deja una foto por estado (`editor-real-pista-musica-…`). Necesita
+    /// ventana de prueba con `sendEvent`). Primero lo que se intenta sin saber nada: tirar de la línea sin marcar un rango,
+    /// un clic y C para dividir, tirar de una sola parte, doble clic, mover un corte. Después: marcar un rango, tirar de la
+    /// línea dentro del rango (nace el tramo), tirar de la línea del tramo, los aros de fundido, los bordes, el cuerpo, las
+    /// dos puntas de la música, la cabecera, los menús y ⌫ sobre un rango. Imprime lo que pasó en cada paso y deja una foto por estado (`editor-real-pista-musica-…`). Necesita
     /// una grabación con la música de fondo encendida; el editor guarda lo que cambia, así que se le pasa una copia.
     private static func pistaDeMusica(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
         guard pistaMusicaVisible(modelo.proyecto) else {
@@ -374,10 +375,24 @@ enum Fotografo {
             linea.convert(NSPoint(x: CGFloat(modelo.vista.xFinal(tf)) + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - (arriba + CGFloat(y))),
                           to: nil)
         }
-        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint) -> NSEvent? {
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint, clics: Int = 1) -> NSEvent? {
             NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: clics,
                                pressure: tipo == .leftMouseUp || tipo == .mouseMoved ? 0 : 1)
+        }
+        /// Un clic (o el segundo de un doble clic) sin moverse.
+        func clic(_ p: NSPoint, clics: Int = 1) {
+            if let e = evento(.leftMouseDown, p, clics: clics) { ventana.sendEvent(e) }
+            girar(0.05)
+            if let e = evento(.leftMouseUp, p, clics: clics) { ventana.sendEvent(e) }
+            girar(0.3)
+        }
+        func teclaC() {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: ventana.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c",
+                                           isARepeat: false, keyCode: 8) else { return }
+            ventana.sendEvent(e)
+            girar(0.4)
         }
         func bajar(_ p: NSPoint) { if let e = evento(.leftMouseDown, p) { ventana.sendEvent(e) }; girar(0.05) }
         func llevar(de a: NSPoint, a b: NSPoint, pasos: Int = 10) {
@@ -405,6 +420,77 @@ enum Fotografo {
             guard let receta = modelo.proyecto.audio.musica else { return GeometriaMusica.y100 }
             return GeometriaMusica.y(pedidoMusica(receta, mapa: modelo.mapa).pedido(en: tf))
         }
+
+        // 0. Lo primero que se intenta, sin marcar nada antes. El mouse sobre la línea: se engrosa entera.
+        func menuEn(_ p: NSPoint) -> [String] {
+            guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return [] }
+            return linea.menu(for: e)?.items.map(\.title) ?? []
+        }
+        pasar(punto(largo * 0.5, y(1)))
+        foto("0a-mouse-en-la-linea-sin-tramos")
+        // Tirar de la línea 16 pt hacia abajo, sin rango: baja la música entera (un tramo de punta a punta, al 60 %).
+        bajar(punto(largo * 0.5, y(1)))
+        llevar(de: punto(largo * 0.5, y(1)), a: punto(largo * 0.5, y(1) + 16))
+        foto("0b-tirando-de-la-linea-sin-rango")
+        soltar(punto(largo * 0.5, y(1) + 16))
+        print("Tirar 16 pt hacia abajo de la línea, sin rango: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        modelo.deshacer()
+        girar(0.3)
+        print("Un deshacer después: \(estado())")
+        // Tirar desde la onda (lejos de la línea) también vale.
+        arrastrar(de: punto(largo * 0.3, 34), a: punto(largo * 0.3, 34 - 10))
+        print("Tirar 10 pt hacia arriba desde la onda: \(estado())")
+        modelo.deshacer()
+        girar(0.3)
+        // Un clic en la pista elige la música y lleva el cabezal; C la divide ahí.
+        clic(punto(largo * 0.3, 30))
+        print("Clic en la pista: \(estado()); cabezal en \(String(format: "%.2f", modelo.cabezal)) s")
+        foto("0c-musica-elegida-con-un-clic")
+        teclaC()
+        print("C con la música elegida: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // Otro clic más allá (cae en la parte de la derecha) y otra C: tres partes.
+        clic(punto(largo * 0.55, 30))
+        teclaC()
+        print("Clic y C más adelante: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        foto("0d-tres-partes-al-100")
+        // Tirar de la línea de la parte del medio, 24 pt hacia abajo: solo ella baja.
+        arrastrar(de: punto(largo * 0.42, y(1)), a: punto(largo * 0.42, y(1) + 24))
+        print("Tirar 24 pt hacia abajo de la parte del medio: \(estado())")
+        foto("0e-la-parte-del-medio-baja")
+        // Doble clic en la tercera parte: otro corte ahí.
+        clic(punto(largo * 0.8, 30))
+        clic(punto(largo * 0.8, 30), clics: 2)
+        print("Doble clic en la tercera parte: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // C sobre un corte que ya existe: no divide y lo dice.
+        teclaC()
+        print("C otra vez en el mismo lugar: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // El corte entre la primera parte y la del medio, 1,5 s a la derecha: se mueve el corte, sin abrir un hueco.
+        if modelo.proyecto.tramos(.musica).count >= 2 {
+            let corte = modelo.vista.aFinal(modelo.proyecto.tramos(.musica)[1].inicio)
+            arrastrar(de: punto(corte, 32), a: punto(corte + 1.5, 32))
+            print("El corte 1,5 s a la derecha: \(estado())")
+        }
+        pasar(punto(largo * 0.15, y(1)))
+        foto("0f-cuatro-partes-con-el-mouse-en-la-primera")
+        print("Clic derecho en una parte: \(menuEn(punto(largo * 0.15, 30)))")
+        // Quitar la parte del medio con su tecla: vuelve al 100 % y sus vecinas quedan.
+        modelo.seleccion = .tramo(.musica, 1)
+        if let orden = ordenTecla(.quitar, seleccion: modelo.seleccion, rango: nil) { modelo.ejecutar(orden) }
+        girar(0.3)
+        print("⌫ sobre la parte del medio: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        print("Clic derecho en el trecho que quedó libre: \(menuEn(punto(largo * 0.42, 30)))")
+        // C sobre un rango marcado en la pista: lo separa como parte, sin cambiar cómo suena.
+        modelo.seleccion = nil
+        modelo.rango = RangoMarcado(barra: .audio(.musica), inicio: modelo.vista.aGrabacion(largo * 0.36), fin: modelo.vista.aGrabacion(largo * 0.5))
+        girar(0.2)
+        teclaC()
+        print("C sobre un rango en Música: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // La pista vuelve a quedar sin tramos para lo que sigue.
+        modelo.cambiar { $0.audio.musica?.tramos = [] }
+        modelo.seleccion = nil
+        modelo.rango = nil
+        girar(0.4)
 
         // 1. Arrastrar de lado en vacío marca un rango.
         let ra = largo * 0.22, rb = largo * 0.40

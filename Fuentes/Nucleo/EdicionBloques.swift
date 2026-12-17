@@ -305,6 +305,80 @@ extension Proyecto {
         }
     }
 
+    // MARK: Dividir la música
+
+    /// El trecho de la pista de Música sin tramo que contiene `t`: del fin del tramo anterior (o 0) al comienzo del
+    /// siguiente (o `duracion`). Suena al 100 % y se comporta como una parte más: tirar de su línea lo vuelve un tramo.
+    /// nil si `t` cae dentro de un tramo, fuera de la grabación o no hay música.
+    func trechoLibreMusica(en t: Double, duracion: Double) -> (inicio: Double, fin: Double)? {
+        guard let receta = audio.musica, t.isFinite, t >= 0, t <= duracion else { return nil }
+        var inicio = 0.0, fin = duracion
+        for z in receta.tramos {
+            if z.fin <= t + tolerancia { inicio = max(inicio, z.fin) }
+            else if z.inicio >= t - tolerancia { fin = min(fin, z.inicio); break }
+            else { return nil }
+        }
+        return fin - inicio > tolerancia ? (inicio, fin) : nil
+    }
+
+    /// Divide la música en `t`. Dentro de un tramo lo parte en dos con el mismo volumen y los mismos fundidos; en un trecho
+    /// libre deja dos tramos al 100 %, uno a cada lado (un tramo al 100 % no cambia cómo suena: solo marca la parte). Cada
+    /// parte necesita al menos 6 cuadros. Devuelve el índice del tramo que empieza en `t`.
+    mutating func dividirMusica(en t: Double, duracion: Double, fps: Int) -> DivisionMusica {
+        guard audio.musica != nil else { return .sinMusica }
+        guard t.isFinite, t >= 0, t <= duracion else { return .muyCerca }
+        let m = minimoBloque(fps)
+        let libre = trechoLibreMusica(en: t, duracion: duracion)
+        return conTramos(.musica) { z -> DivisionMusica in
+            if let i = z.firstIndex(where: { $0.inicio < t - tolerancia && $0.fin > t + tolerancia }) {
+                guard t - z[i].inicio >= m - tolerancia, z[i].fin - t >= m - tolerancia else { return .muyCerca }
+                var derecha = z[i]
+                derecha.inicio = t
+                z[i].fin = t
+                z.insert(derecha, at: i + 1)
+                return .dividida(i + 1)
+            }
+            guard let libre, t - libre.inicio >= m - tolerancia, libre.fin - t >= m - tolerancia else { return .muyCerca }
+            let i = z.firstIndex { $0.inicio >= libre.fin - tolerancia } ?? z.count
+            z.insert(TramoAudio(inicio: t, fin: libre.fin, volumen: 1), at: i)
+            z.insert(TramoAudio(inicio: libre.inicio, fin: t, volumen: 1), at: i)
+            return .dividida(i + 1)
+        }
+    }
+
+    /// Separa como parte propia lo que va de `a` a `b`: divide la música en los dos puntos, sin cambiar cómo suena. Donde
+    /// ya hay un corte (o queda a menos de 6 cuadros de uno) no agrega otro. Devuelve el índice del tramo que quedó en medio
+    /// del rango; nil si el rango mide menos de 6 cuadros o no hay música.
+    mutating func separarMusica(desde a: Double, hasta b: Double, duracion: Double, fps: Int) -> Int? {
+        guard audio.musica != nil, a.isFinite, b.isFinite else { return nil }
+        let (a, b) = (max(0, min(a, b)), min(duracion, max(a, b)))
+        guard b - a >= minimoBloque(fps) - tolerancia else { return nil }
+        _ = dividirMusica(en: a, duracion: duracion, fps: fps)
+        _ = dividirMusica(en: b, duracion: duracion, fps: fps)
+        let medio = (a + b) / 2
+        return tramos(.musica).firstIndex { $0.inicio <= medio && $0.fin >= medio }
+    }
+
+    /// El tramo `i` y el que le sigue se tocan: entre los dos hay un corte, no un trecho libre.
+    func tramosPegados(_ c: Carril, _ i: Int) -> Bool {
+        let z = tramos(c)
+        return i >= 0 && i + 1 < z.count && abs(z[i].fin - z[i + 1].inicio) < 1e-6
+    }
+
+    /// Mueve el corte entre el tramo `i` y el que le sigue (pegados): uno crece lo que el otro se achica, y cada uno queda
+    /// de 6 cuadros o más.
+    mutating func moverCorteTramos(_ c: Carril, _ i: Int, a t: Double, fps: Int) {
+        guard t.isFinite, tramosPegados(c, i) else { return }
+        let m = minimoBloque(fps)
+        conTramos(c) { z in
+            let bajo = z[i].inicio + m, alto = z[i + 1].fin - m
+            guard bajo <= alto + tolerancia else { return }
+            let v = limitar(t, bajo, max(bajo, alto))
+            z[i].fin = v
+            z[i + 1].inicio = v
+        }
+    }
+
     /// La entrada o la salida de toda la música: 0 a 15 s, al décimo, sin pasar del largo del video final. Sin receta no
     /// hace nada; ignora NaN e infinito.
     mutating func fijarFundidoMusica(entrada: Bool, a s: Double, duracionFinal: Double) {
@@ -313,6 +387,15 @@ extension Proyecto {
         let v = alDecimoDeSegundo(limitar(s, 0, tope))
         if entrada { audio.musica!.entrada = v } else { audio.musica!.salida = v }
     }
+}
+
+/// Lo que pasó al dividir la música (`Proyecto.dividirMusica`).
+enum DivisionMusica: Equatable {
+    /// Quedó dividida: el índice del tramo que empieza en el punto.
+    case dividida(Int)
+    /// A menos de 6 cuadros de otro corte, de un borde o de una punta.
+    case muyCerca
+    case sinMusica
 }
 
 /// Un décimo exacto de segundo: 1,3 + 0,1 da 1,4.

@@ -13,6 +13,20 @@ extension ModeloEditor {
             dividirAqui(cabezal)
         case .dividirCamara:
             dividirCamara(en: cabezal)
+        case .dividirMusica:
+            dividirMusica(en: cabezal)
+        case .tramoEnRango(let r):
+            guard r.barra == .audio(.musica) else { return }
+            let duracion = eventos.duracion
+            var indice: Int?
+            cambiar { indice = $0.separarMusica(desde: r.inicio, hasta: r.fin, duracion: duracion, fps: fps) }
+            if let indice {
+                seleccion = .tramo(.musica, indice)
+                rango = nil
+                avisar(.tramoSeparado)
+            } else {
+                avisar(.tramoCorto)
+            }
         case .alternarCorte(let i):
             cortarORecuperar(i)                     // ⌫ en un pedazo cortado recupera su costura entera
         case .cortarRango(let r):
@@ -107,6 +121,24 @@ extension ModeloEditor {
             avisar(.camaraDividida(t))
         } else {
             avisar(proyecto.avisoSinDividirCamara(en: t))
+        }
+    }
+
+    /// Divide la música en `t` y deja elegida la parte que empieza ahí: tirar de su línea le cambia el volumen solo a
+    /// ella. Un paso de deshacer.
+    func dividirMusica(en t: Double) {
+        let duracion = eventos.duracion
+        var resultado = DivisionMusica.sinMusica
+        cambiar { resultado = $0.dividirMusica(en: t, duracion: duracion, fps: fps) }
+        switch resultado {
+        case .dividida(let i):
+            seleccion = .tramo(.musica, i)
+            rango = nil
+            avisar(.musicaDividida(t))
+        case .muyCerca:
+            avisar(.musicaMuyCerca)
+        case .sinMusica:
+            break
         }
     }
 

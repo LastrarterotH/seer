@@ -50,8 +50,9 @@ final class ArrastreBloque {
     private let prefijos: Bool
 
     /// `x` es el puntero al empezar (puntos del área de barras): en el cuerpo, de ahí sale a cuántos puntos del inicio se agarró.
+    /// `sinAnclaEn`: un instante que no hace de ancla (el corte que se mueve es también el borde de su vecino).
     init(seleccion: Seleccion, golpe: GolpeBarra, inicio: Double, fin: Double, en x: Double, contexto c: ContextoLinea,
-         prefijos: Bool = true) {
+         prefijos: Bool = true, sinAnclaEn: Double? = nil) {
         self.seleccion = seleccion
         self.prefijos = prefijos
         inicio0 = inicio
@@ -61,6 +62,7 @@ final class ArrastreBloque {
         var todas = anclas(proyecto: m.proyecto, clics: m.eventos.clics, cabezal: m.cabezal, excluir: seleccion)
         // El fin de un bloque de cámara que se mueve es el inicio del siguiente: tampoco es un ancla para él.
         if case .camara = seleccion, case .cuerpo = modo { todas.removeAll { $0.tipo == .camara && abs($0.t - fin) < 1e-9 } }
+        if let suelto = sinAnclaEn { todas.removeAll { $0.tipo != .cabezal && abs($0.t - suelto) < 1e-6 } }
         puntos = todas
         m.empezarGesto()
     }

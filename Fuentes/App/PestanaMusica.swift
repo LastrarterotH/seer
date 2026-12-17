@@ -13,10 +13,9 @@ struct PestanaMusica: View {
     var body: some View {
         let receta = modelo.proyecto.audio.musica
         let estado = modelo.musica
-        let elegido = receta.flatMap { estiloMusica($0.estilo) }
-        // Sin receta se resalta lo que sonaría al encender: el estilo recordado (la misma regla que la receta nueva).
+        // Con la música apagada no hay ningún estilo elegido: se elige uno y eso la enciende.
         let activa = estado.versionYVolumenActivos
-        let resaltado = receta == nil ? estiloMusica(estiloMusicaInicial(recordado: modelo.estiloMusicaRecordado)) : elegido
+        let resaltado = estiloMusicaResaltado(receta).flatMap(estiloMusica)
         VStack(alignment: .leading, spacing: 0) {
             InterruptorConNota(titulo: etiquetaMusicaDeFondo, nota: notaMusica(estado),
                                etiquetaAccesible: etiquetaInterruptorMusica(estado), notaEsAviso: estado.notaEsAviso,

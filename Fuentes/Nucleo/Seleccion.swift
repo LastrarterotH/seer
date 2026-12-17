@@ -82,7 +82,8 @@ func tiempoDentroDeZoom(_ t: Double, zoom: BloqueZoom, fps: Int) -> Double {
 }
 
 enum OrdenEditor: Equatable {
-    case dividirContenido, dividirCamara, alternarCorte(Int), cortarRango(RangoMarcado), agregarZoom
+    case dividirContenido, dividirCamara, dividirMusica, alternarCorte(Int), cortarRango(RangoMarcado), agregarZoom
+    case tramoEnRango(RangoMarcado)                                             // C sobre un rango de Música: su tramo al 100 %
     case quitarZoom(Int), quitarCamara(Int), velocidad(Int, Double)
     case moverPedazo(Int, Int), moverZoom(Int, Int), moverCamara(Int, Int)      // cuadros (±1)
     case silenciarRango(RangoMarcado), alternarSilencio(Carril, Int), quitarTramo(Carril, Int)
@@ -105,6 +106,11 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
     switch a {
     case .dividir:
         if case .camara = seleccion { return .dividirCamara }
+        // Con la música elegida (entera o uno de sus tramos), C la divide a ella; con un rango marcado en su pista, lo
+        // separa como tramo.
+        if case .musica = seleccion { return .dividirMusica }
+        if case .tramo(.musica, _) = seleccion { return .dividirMusica }
+        if seleccion == nil, let r = rango, r.barra == .audio(.musica) { return .tramoEnRango(r) }
         return .dividirContenido
     case .quitar:
         switch seleccion {

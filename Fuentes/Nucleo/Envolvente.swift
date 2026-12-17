@@ -37,9 +37,11 @@ struct Envolvente: Equatable {
     let entradaTotal: Double, salidaTotal: Double, duracionTotal: Double
     /// El resultado no pasa de 1 (la música: un tramo sobre 100 % sube la curva, pero nunca por encima del archivo).
     let tope: Bool
-    /// Los tramos son de la pista de Música: cada uno con su Entrada y su Salida, y el paso entre dos vecinos va de aro a
-    /// aro (`curvaTramosMusica`). false en Voz y Apps, que siguen con su rampa fija (`curvaTramosDeAudio`).
+    /// Los tramos son de la pista de Música: cada uno con su Entrada y su Salida, y donde se pisan se combinan sus desvíos
+    /// (`curvaTramosMusica`). false en Voz y Apps, que siguen con su rampa fija (`curvaTramosDeAudio`).
     let tramosDeMusica: Bool
+    /// La Entrada más larga de los tramos de música: un tramo que empieza más lejos que eso todavía no se nota.
+    let alcanceEntrada: Double
 
     /// Solo la curva: sin tramos ni ganancias.
     init(curva: [PuntoCurva]) {
@@ -51,6 +53,7 @@ struct Envolvente: Equatable {
         entradaTotal = 0; salidaTotal = 0; duracionTotal = 0
         tope = false
         tramosDeMusica = false
+        alcanceEntrada = 0
     }
 
     /// La música: su curva bajo la voz por los tramos de volumen de su pista (cada uno con su Entrada y su Salida) y por
@@ -69,6 +72,7 @@ struct Envolvente: Equatable {
         entradaTotal = max(0, entrada); salidaTotal = max(0, salida); duracionTotal = mapa.duracionFinal
         tope = true
         tramosDeMusica = true
+        alcanceEntrada = tramos.map(\.entrada).max() ?? 0
     }
 
     /// `empalmes`, en segundos de la grabación: en cada uno el audio pasa por 0 con una V de `fundidoEmpalme` a cada lado,
@@ -86,6 +90,7 @@ struct Envolvente: Equatable {
         entradaTotal = 0; salidaTotal = 0; duracionTotal = 0
         tope = false
         tramosDeMusica = false
+        alcanceEntrada = 0
     }
 
     /// Sin tramos, ganancias ni empalmes: el audio pasa tal cual.
@@ -152,63 +157,81 @@ struct Envolvente: Equatable {
 
     private func curvaTramos(_ tf: Double) -> Double { tramosDeMusica ? curvaTramosMusica(tf) : curvaTramosDeAudio(tf) }
 
-    /// El paso entre dos tramos de música vecinos cuando la Salida de `a` y la Entrada de `s` se pisan: una recta desde
-    /// donde empieza a entrar `s` (su aro de Entrada) hasta donde termina de salir `a` (su aro de Salida), sin pasar de la
-    /// mitad de cada tramo: así un tramo siempre llega a su valor y dos pasos nunca se pisan. Pegados o cerca, el volumen
-    /// nunca salta. nil si no se pisan: cada uno sale y entra por su cuenta.
-    private static func paso(_ a: TramoFinal, _ s: TramoFinal) -> (desde: Double, hasta: Double, de: Double, al: Double)? {
-        let p = s.inicio - s.entrada, q = a.fin + a.salida
-        guard p < q else { return nil }
-        let desde = max(p, (a.inicio + a.fin) / 2), hasta = min(q, (s.inicio + s.fin) / 2)
-        guard hasta > desde else { return nil }
-        let de = desde <= a.fin ? a.valor : a.valor + (1 - a.valor) * (desde - a.fin) / a.salida
-        let al = hasta >= s.inicio ? s.valor : 1 + (s.valor - 1) * (hasta - p) / s.entrada
-        return (desde, hasta, de, al)
+    /// Cuánto aparta un tramo de música al volumen de su 100 % en `tf`: `valor − 1` por dentro, creciendo desde 0 durante
+    /// su Entrada (antes de su borde) y volviendo a 0 durante su Salida (después). Un tramo al 100 % no aparta nada.
+    private static func desvio(_ t: TramoFinal, _ tf: Double) -> Double {
+        let d = t.valor - 1
+        if d == 0 { return 0 }
+        if tf <= t.inicio {
+            let p = t.inicio - t.entrada
+            return tf > p ? d * (tf - p) / t.entrada : 0
+        }
+        if tf <= t.fin { return d }
+        let q = t.fin + t.salida
+        return tf < q ? d * (q - tf) / t.salida : 0
     }
 
-    /// La música. Un tramo suelto vale su valor por dentro, llega a él durante su Entrada (antes de su borde) y vuelve a 1
-    /// durante su Salida (después). Si la Salida de uno y la Entrada del siguiente se pisan, entre los dos va una sola recta
-    /// (`paso`). Sin tramos, 1. Sin reservar memoria: corre por muestra en el hilo de audio.
+    /// La música. Cada tramo aparta el volumen de su 100 % (`desvio`). Donde se pisan los de varios tramos, de los que
+    /// bajan manda el que más baja y de los que suben el que más sube; si uno sube y otro baja, se suman. Así un tramo al
+    /// 100 % no cambia nada, un silencio dura su tramo entero, dos tramos pegados al mismo volumen dan una recta y el
+    /// volumen nunca salta. Sin tramos, 1. Sin reservar memoria: corre por muestra en el hilo de audio.
     private func curvaTramosMusica(_ tf: Double) -> Double {
-        guard !tramos.isEmpty else { return 1 }
-        guard let i = Self.ultimo(tramos, hasta: tf) else {
-            let s = tramos[0]                                    // antes del primero: su Entrada, o nada
-            return tf > s.inicio - s.entrada ? 1 + (s.valor - 1) * (tf - (s.inicio - s.entrada)) / s.entrada : 1
+        var sube = 0.0, baja = 0.0
+        for t in tramos {
+            if t.inicio - alcanceEntrada > tf { break }          // ordenados: de aquí en adelante ninguno se nota todavía
+            let d = Self.desvio(t, tf)
+            if d > sube { sube = d } else if d < baja { baja = d }
         }
-        let t = tramos[i]
-        let siguiente = i + 1 < tramos.count ? tramos[i + 1] : nil
-        let adelante = siguiente.flatMap { Self.paso(t, $0) }
-        if let p = adelante, tf >= p.desde, tf <= p.hasta { return p.de + (p.al - p.de) * (tf - p.desde) / (p.hasta - p.desde) }
-        if i > 0, let p = Self.paso(tramos[i - 1], t), tf >= p.desde, tf <= p.hasta {
-            return p.de + (p.al - p.de) * (tf - p.desde) / (p.hasta - p.desde)
-        }
-        if tf <= t.fin { return t.valor }
-        // Después del tramo y fuera de un paso: todavía saliendo de este, ya entrando al siguiente, o el volumen normal.
-        if tf < t.fin + t.salida, adelante.map({ tf < $0.desde }) ?? true { return t.valor + (1 - t.valor) * (tf - t.fin) / t.salida }
-        if let s = siguiente, tf > s.inicio - s.entrada { return 1 + (s.valor - 1) * (tf - (s.inicio - s.entrada)) / s.entrada }
-        return 1
+        return 1 + sube + baja
     }
 
-    /// Dónde quiebra la curva de los tramos de música, en segundos del video final (sin ordenar): por tramo, el comienzo de
-    /// su Entrada, sus dos bordes y el fin de su Salida; entre dos que se pisan, los dos extremos del paso en vez de lo que
-    /// queda dentro de él. Entre dos quiebres seguidos la curva es una recta.
+    /// Dónde quiebra la curva de los tramos de música, en segundos del video final (sin ordenar): de cada tramo, el
+    /// comienzo de su Entrada, sus dos bordes y el fin de su Salida, y además donde cambia el tramo que manda (el cruce de
+    /// dos desvíos del mismo signo); solo los que doblan la curva de verdad (lo que queda tapado por un vecino no cuenta).
+    /// Entre dos quiebres seguidos la curva es una recta. Un tramo al 100 % no quiebra nada.
     func quiebresDeTramos() -> [Double] {
-        var q: [Double] = []
-        for (i, t) in tramos.enumerated() {
-            if i > 0, let p = Self.paso(tramos[i - 1], t) {
-                q.append(p.hasta)
-                if p.hasta < t.inicio { q.append(t.inicio) }
-            } else {
-                q += [t.inicio - t.entrada, t.inicio]
-            }
-            if i + 1 < tramos.count, let p = Self.paso(t, tramos[i + 1]) {
-                if p.desde > t.fin { q.append(t.fin) }
-                q.append(p.desde)
-            } else {
-                q += [t.fin, t.fin + t.salida]
+        let vivos = tramos.filter { $0.valor != 1 }
+        var base: [Double] = []
+        for t in vivos { base += [t.inicio - t.entrada, t.inicio, t.fin, t.fin + t.salida] }
+        base.sort()
+        var candidatos = base
+        if vivos.count > 1 {
+            for k in 1..<base.count where base[k] - base[k - 1] > 1e-9 {
+                let a = base[k - 1], b = base[k]
+                // Entre `a` y `b` cada desvío es una recta: dos del mismo signo se cruzan a lo más una vez.
+                let cerca = vivos.filter { $0.inicio - $0.entrada < b && $0.fin + $0.salida > a }
+                for i in cerca.indices {
+                    for j in cerca.indices where j > i && (cerca[i].valor - 1) * (cerca[j].valor - 1) > 0 {
+                        let da = Self.desvio(cerca[i], a) - Self.desvio(cerca[j], a)
+                        let db = Self.desvio(cerca[i], b) - Self.desvio(cerca[j], b)
+                        if da * db < 0 { candidatos.append(a + (b - a) * da / (da - db)) }
+                    }
+                }
             }
         }
-        return q
+        return candidatos.filter { t in
+            abs(curvaTramosMusica(t - 1e-4) + curvaTramosMusica(t + 1e-4) - 2 * curvaTramosMusica(t)) > 1e-9
+        }
+    }
+
+    /// El fundido de un tramo de música se nota: en algún momento de su rampa es su desvío el que manda. Si lo tapa entero
+    /// un vecino que baja (o sube) más, moverlo no cambia nada, y su aro no se muestra. Un tramo al 100 % no tiene fundidos
+    /// que se noten. `t` va en segundos del video final, como los de `tramos`.
+    func fundidoSeNota(_ t: TramoFinal, entrada: Bool) -> Bool {
+        let d = t.valor - 1
+        guard d != 0 else { return false }
+        let (a, b) = entrada ? (t.inicio - t.entrada, t.inicio) : (t.fin, t.fin + t.salida)
+        for k in 1..<24 {
+            let tf = a + (b - a) * Double(k) / 24
+            let propio = Self.desvio(t, tf)
+            var extremo = propio
+            for otro in tramos {
+                let x = Self.desvio(otro, tf)
+                if d > 0 ? x > extremo : x < extremo { extremo = x }
+            }
+            if abs(propio - extremo) < 1e-12 { return true }
+        }
+        return false
     }
 
     /// Voz y Apps. Dentro de un tramo, su valor. Entre dos tramos más cerca que la salida de uno más la entrada del otro, una

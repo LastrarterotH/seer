@@ -579,9 +579,6 @@ final class ModeloEditor {
         if !encendida, proyecto.audio.musica?.encendida == true { avisarEstiloMusica(AvisoEditor.musicaDeFondo) }
     }
 
-    /// El estilo que recuerda la app para la próxima receta (lo elegido por última vez); la pestaña lo resalta sin receta.
-    var estiloMusicaRecordado: String? { app?.preferencias.estiloMusica }
-
     private func semillaMusicaNueva() -> UInt32 { UInt32.random(in: 1...UInt32.max) }
 
     /// El aviso con el nombre del estilo de la receta; con un estilo que el catálogo no conoce no hay aviso (la pestaña lo dice).

@@ -33,15 +33,23 @@ struct TramoMusicaEnLinea: Equatable {
     var inicio, fin: Double
     var volumen: Double
     var entrada, salida: Double
+    /// Lleva el aro de su Entrada y el de su Salida: el fundido se nota (`Envolvente.fundidoSeNota`). Al 100 % no hay
+    /// fundido que mover, y tampoco donde lo tapa entero un vecino.
+    var aroEntrada = true, aroSalida = true
 }
 
-/// Los tramos que se ven, en orden. Uno que queda entero dentro de un corte no ocupa lugar y no entra.
-func tramosMusicaEnLinea(_ tramos: [TramoAudio], vista: VistaLinea) -> [TramoMusicaEnLinea] {
+/// Los tramos que se ven, en orden. Uno que queda entero dentro de un corte no ocupa lugar y no entra. `pedido` es
+/// `pedidoMusica` de la misma receta: dice qué fundidos se notan.
+func tramosMusicaEnLinea(_ tramos: [TramoAudio], vista: VistaLinea, pedido: Envolvente? = nil) -> [TramoMusicaEnLinea] {
     tramos.enumerated().compactMap { i, t in
         let a = vista.aFinal(t.inicio), b = vista.aFinal(t.fin)
         guard b - a >= 1e-6 else { return nil }
         let f = fundidos(de: t, carril: .musica)
-        return TramoMusicaEnLinea(indice: i, inicio: a, fin: b, volumen: t.volumen, entrada: f.entrada, salida: f.salida)
+        var en = TramoMusicaEnLinea(indice: i, inicio: a, fin: b, volumen: t.volumen, entrada: f.entrada, salida: f.salida)
+        let final = TramoFinal(inicio: a, fin: b, valor: t.volumen, entrada: max(f.entrada, 1e-3), salida: max(f.salida, 1e-3))
+        en.aroEntrada = pedido?.fundidoSeNota(final, entrada: true) ?? (t.volumen != 1)
+        en.aroSalida = pedido?.fundidoSeNota(final, entrada: false) ?? (t.volumen != 1)
+        return en
     }
 }
 
@@ -99,19 +107,36 @@ enum GolpeMusica: Equatable {
     case cuerpo(Int)
     /// La línea dentro del rango marcado: tirar de ella crea el tramo.
     case lineaRango
+    /// La línea donde no hay tramo: el trecho libre que va de `inicio` a `fin` (segundos del video final). Tirar de ella
+    /// lo vuelve un tramo.
+    case lineaLibre(inicio: Double, fin: Double)
+}
+
+/// El trecho sin tramo que contiene `tf`, en segundos del video final: del fin del tramo anterior (o 0) al comienzo del
+/// siguiente (o `duracion`). nil dentro de un tramo o fuera de la música. `tramos` van en orden.
+func trechoLibreEnLinea(_ tf: Double, tramos: [TramoMusicaEnLinea], duracion: Double) -> (inicio: Double, fin: Double)? {
+    guard tf.isFinite, tf >= 0, tf <= duracion else { return nil }
+    var inicio = 0.0, fin = duracion
+    for t in tramos {
+        if t.fin <= tf { inicio = max(inicio, t.fin) }
+        else if t.inicio >= tf { fin = min(fin, t.inicio); break }
+        else { return nil }
+    }
+    return fin > inicio ? (inicio, fin) : nil
 }
 
 /// `x` en puntos del área de barras, `y` desde arriba de la barra. Primero los aros (7 pt a la redonda; van sobre la línea),
 /// después los bordes de los tramos (4 pt) y su interior: a 5 pt de la línea o sobre la pastilla es la línea; lo demás, el
-/// cuerpo. Con un rango marcado, a 5 pt de la línea dentro de él es `lineaRango`. `rango` y `duracion` van en segundos del
+/// cuerpo. Con un rango marcado, a 5 pt de la línea dentro de él es `lineaRango`; en el resto de la música, `lineaLibre`.
+/// Un tramo lleva aro solo donde su fundido se nota (`aroEntrada`, `aroSalida`). `rango` y `duracion` van en segundos del
 /// video final; `pedido` es `Envolvente.pedido(en:)` de la receta.
 func golpeMusica(x: Double, y: Double, tramos: [TramoMusicaEnLinea], entrada: Double, salida: Double,
                  rango: (inicio: Double, fin: Double)?, pastillas: [Int: CGRect], pedido: (Double) -> Double,
                  vista: VistaLinea, duracion: Double) -> GolpeMusica {
     func cerca(_ tf: Double) -> Bool { abs(x - vista.xFinal(tf)) <= 7 && abs(y - GeometriaMusica.y(pedido(tf))) <= 7 }
     for t in tramos {
-        if cerca(max(0, t.inicio - t.entrada)) { return .fundido(t.indice, entrada: true) }
-        if cerca(min(duracion, t.fin + t.salida)) { return .fundido(t.indice, entrada: false) }
+        if t.aroEntrada, cerca(max(0, t.inicio - t.entrada)) { return .fundido(t.indice, entrada: true) }
+        if t.aroSalida, cerca(min(duracion, t.fin + t.salida)) { return .fundido(t.indice, entrada: false) }
     }
     if cerca(entrada) { return .punta(entrada: true) }
     if cerca(duracion - salida) { return .punta(entrada: false) }
@@ -128,6 +153,10 @@ func golpeMusica(x: Double, y: Double, tramos: [TramoMusicaEnLinea], entrada: Do
         let tf = vista.tFinal(x)
         if tf >= r.inicio, tf <= r.fin, abs(y - GeometriaMusica.y(pedido(tf))) <= 5 { return .lineaRango }
     }
+    let tf = vista.tFinal(x)
+    if abs(y - GeometriaMusica.y(pedido(tf))) <= 5, let libre = trechoLibreEnLinea(tf, tramos: tramos, duracion: duracion) {
+        return .lineaLibre(inicio: libre.inicio, fin: libre.fin)
+    }
     return .nada
 }
 
@@ -135,7 +164,7 @@ func golpeMusica(x: Double, y: Double, tramos: [TramoMusicaEnLinea], entrada: Do
 func cursorMusica(_ g: GolpeMusica) -> CursorLinea {
     switch g {
     case .fundido, .punta, .borde: return .estirar
-    case .linea, .lineaRango: return .subirBajar
+    case .linea, .lineaRango, .lineaLibre: return .subirBajar
     case .cuerpo: return .mano
     case .nada: return .flecha
     }
@@ -180,6 +209,10 @@ let ayudaEntradaMusica = "Cuánto tarda la música en aparecer al comienzo del v
 let ayudaSalidaMusica = "Cuánto tarda la música en apagarse al final del video"
 let ayudaRangoMusica = "Tira de la línea hacia arriba o hacia abajo, o escribe un volumen. 0 % es silencio; 100 %, el volumen normal"
 let ayudaCabeceraMusica = "Elegir la música completa: su entrada y su salida"
+/// La fila de la música completa: qué se hace en la pista.
+let ayudaFilaMusica = "Tira de la línea para subir o bajar el volumen. Para cambiar solo una parte, divide con C o con doble clic"
+/// El botón Dividir de esa fila.
+let ayudaDividirMusica = "Parte la música en el cabezal: después tira de la línea de cada parte para subirle o bajarle el volumen"
 /// La etiqueta de la cabecera de la pista para VoiceOver: "Música, Jazz de café".
 func etiquetaCabeceraMusica(estilo: String, primera: Bool) -> String {
     let base = primera ? "Audio, Música" : "Música"

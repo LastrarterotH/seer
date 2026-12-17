@@ -149,7 +149,7 @@ enum AvisoEditor: Equatable {
     case zoomAgregado, yaHayZoom, noCabeZoom, zoomQuitado, camaraDividida(Double), camaraQuitada, camaraUnBloque, camaraMuyCerca
     case zoomAutomatico(Bool), aplicadoATodos(Int), camaraEn(PosicionCamara)
     case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
-    case tramoAl(Int), musicaNoSeCorta
+    case tramoAl(Int), musicaNoSeCorta, musicaDividida(Double), musicaMuyCerca, tramoSeparado
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
@@ -276,6 +276,9 @@ func texto(_ a: AvisoEditor) -> String {
     case .tramoAlCien: return "Tramo al 100 %"
     case .tramoAl(let p): return "Tramo al \(p) %"
     case .musicaNoSeCorta: return "La música no se corta: silencia el rango con S"
+    case .musicaDividida(let t): return "Música dividida en \(formatoTiempo(t)): tira de la línea de cada parte"
+    case .musicaMuyCerca: return "Muy cerca de otro corte: cada parte necesita al menos 6 cuadros"
+    case .tramoSeparado: return "Tramo separado: tira de su línea para cambiarle el volumen"
     case .tramoQuitado: return "Tramo de volumen quitado: vuelve al 100 %"
     case .eligeAudio: return "Elige un tramo de audio o arrastra sobre Audio para marcar un rango"
     case .tramoCorto: return "Un tramo necesita al menos 6 cuadros"

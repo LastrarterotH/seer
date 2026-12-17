@@ -101,7 +101,7 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
     case .musica?:
         guard let m = proyecto.audio.musica, m.encendida else { return .atajos }
         return .musica(FilaMusica(estilo: estiloMusica(m.estilo)?.nombre ?? "", entrada: m.entrada, salida: m.salida,
-                                  ayuda: "Fundidos al comienzo y al final del video. El estilo y el volumen general siguen en la pestaña Música"))
+                                  ayuda: ayudaFilaMusica))
     case nil:
         return .atajos
     }
