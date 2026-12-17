@@ -97,6 +97,17 @@ func pruebasCursores() {
         try esperar(ArteCursor.icono(d, ladoPixeles: 40) === i)
         try igual(i.width, 40)
     }
+    prueba("ícono sin sombra: el mismo dibujo, sin el borrón gris alrededor") {
+        // A un píxel por unidad la sombra del cursor es un halo de píxeles a medias; el panel lo pide sin ella.
+        let d = dibujoDe("clasico/flecha")
+        let con = ArteCursor.icono(d, ladoPixeles: 32), sin = ArteCursor.icono(d, ladoPixeles: 32, sombra: false)
+        try esperar(con !== sin)
+        try igual(sin.width, 32)
+        func tenues(_ img: CGImage) -> Int { let p = pixeles(img); return (0..<(32 * 32)).filter { p[$0 * 4 + 3] > 0.01 && p[$0 * 4 + 3] < 0.5 }.count }
+        func llenos(_ img: CGImage) -> Int { let p = pixeles(img); return (0..<(32 * 32)).filter { p[$0 * 4 + 3] > 0.9 }.count }
+        try esperar(tenues(sin) < tenues(con) / 2, "píxeles a medias: \(tenues(sin)) sin sombra, \(tenues(con)) con ella")
+        try esperar(abs(llenos(sin) - llenos(con)) <= llenos(con) / 20, "el dibujo cambió: \(llenos(sin)) contra \(llenos(con))")
+    }
     prueba("anillo hueco") {
         let a = ArteCursor.anillo(escala: 2)
         try igual(alfaEn(a, x: a.width / 2, y: a.height / 2), 0)

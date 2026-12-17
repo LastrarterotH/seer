@@ -29,13 +29,15 @@ func areaGrabacion(lienzo: CGSize, estilo: Estilo, puntos: CGSize) -> CGRect {
 /// El video más grande que ofrece "Original": lo que aceptan H.264 y casi todos los reproductores.
 let maximoOriginal = CGSize(width: 3840, height: 2160)
 
-/// Si "Original" exporta la grabación al doble exacto: cuando viene de una pantalla sin Retina (un píxel por punto) y el
-/// doble cabe en `maximoOriginal`.
+/// Si "Original" exporta al doble: cuando la grabación viene de una pantalla sin Retina (un píxel por punto) y el doble
+/// cabe en `maximoOriginal`. Lo que se duplica es el alto del video. La grabación queda al doble justo solo con el Tamaño
+/// en 100 %: con el margen por defecto (Tamaño 84 %) queda a 1,68 veces dentro del cuadro.
 ///
 /// Un video con el texto a un píxel por punto se ve blando en cuanto el reproductor lo agranda un poco (pantalla completa,
 /// una ventana más grande): mezcla cada píxel con su vecino. Al doble, el reproductor achica en vez de agrandar. Medido con
 /// una página de texto grabada a 1.552 × 970 y vista a pantalla completa en un monitor de 1080p: 78 % del contraste de los
-/// bordes exportada a su tamaño, 99 % exportada al doble. Cuesta unas tres veces más de tiempo y de peso.
+/// bordes exportada a su tamaño, 99 % exportada al doble (con el Tamaño en 100 %; con el margen por defecto, 71 % y 93 %).
+/// Cuesta unas tres veces más de tiempo y de peso.
 func originalAlDoble(estilo: Estilo, eventos: Eventos) -> Bool {
     guard eventos.escala < 1.5, eventos.altoPixeles > 0, eventos.anchoPixeles > 0 else { return false }
     let alto = Double(eventos.altoPixeles) * 2

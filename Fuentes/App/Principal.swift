@@ -264,16 +264,19 @@ enum Principal {
           --recuperar <carpeta>          reconstruye eventos.json y proyecto.json desde eventos.diario
           --dispositivos                 lista cámaras, micrófonos y apps abiertas con su id
           --preparar <carpeta>           escribe proyecto.json inicial de una grabación
-          --exportar <proyecto.seer> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k]
-                                         exporta a video; sin --salida va a la carpeta de videos exportados
+          --exportar <proyecto.seer> [--salida <mp4>] [--hevc] [--fps 30|60] [--4k | --original]
+                                         exporta a video; sin --salida va a la carpeta de videos exportados;
+                                         --original es la opción "Original" de la hoja de Exportar
           --cuadro <carpeta> <segundo> <png>
                                          guarda un cuadro compuesto como imagen
           --dibujar <carpeta>            dibuja muestras PNG del panel y del ícono con datos de ejemplo
-          --medir-captura <carpeta> [ancho alto]
+          --medir-captura <carpeta> [ancho alto] [pagina]
                                          captura una ventana de prueba propia y guarda cómo llegan sus píxeles;
                                          lánzalo con: open -n -W -a /Applications/Seer.app --args --medir-captura …
-          --fotografiar <carpeta>        abre la interfaz con datos de ejemplo en una ventana propia y guarda su foto,
-                                         con los píxeles de esta pantalla; se lanza igual que --medir-captura
+          --fotografiar <carpeta> [<proyecto.seer>]
+                                         abre la interfaz con datos de ejemplo en una ventana propia y guarda su foto,
+                                         con los píxeles de esta pantalla; con un proyecto, también su editor de verdad;
+                                         se lanza igual que --medir-captura
         """)
         exit(codigo)
     }
@@ -305,13 +308,14 @@ enum Principal {
     static func exportar(_ a: [String]) {
         var posicionales: [String] = []
         var salida: String?
-        var hevc = false, cuatroK = false
+        var hevc = false, cuatroK = false, original = false
         var fps: Int?
         var i = 0
         while i < a.count {
             switch a[i] {
             case "--hevc": hevc = true
             case "--4k": cuatroK = true
+            case "--original": original = true
             case "--salida", "--fps":
                 guard i + 1 < a.count else { usoYSalir() }
                 if a[i] == "--salida" { salida = a[i + 1] }
@@ -335,6 +339,8 @@ enum Principal {
             if hevc { ajustes.codec = .hevc }
             if let f = fps { ajustes.fps = f }
             if cuatroK { ajustes.ancho = 3840; ajustes.alto = 2160 }
+            // Lo mismo que "Original" en la hoja de Exportar: el tamaño de la grabación, o el doble si es de una pantalla sin Retina.
+            if original { ajustes = salidaOriginal(ajustes, estilo: exportador.proyecto.estilo, eventos: exportador.eventos) }
             var ultimo = 0
             func avance(_ p: Double) {
                 let pct = Int(p * 100) / 5 * 5

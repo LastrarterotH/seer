@@ -193,6 +193,16 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
         acomodarSemaforo()
     }
 
+    /// Para `--fotografiar`: la ventana de verdad en `marco`, detrás de las demás y sin activar la app.
+    func abrirDetras(_ marco: NSRect) -> NSWindow {
+        let w = ventana ?? crear()
+        ventana = w
+        w.setFrame(marco, display: true)
+        w.orderBack(nil)
+        acomodarSemaforo()
+        return w
+    }
+
     private var vigiaFoco: NSKeyValueObservation?
 
     private func crear() -> NSWindow {

@@ -117,6 +117,10 @@ private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, 
                          marcadores: [Marcador]) {
     rellenar(ctx, PaletaEditor.ventana, CGRect(x: 0, y: 0, width: ancho, height: MedidasLinea.regla))
     let enCuadros = v.pps / Double(fps) >= VistaLinea.cuadroPorCuadroDesde
+    // Los rótulos empiezan pasada la cabeza del cabezal (media cabeza son 5,5 pt): parado sobre una marca, no tapa el
+    // primer número (al abrir una grabación, el cabezal está en 0:00).
+    // Se miden desde el borde de la marca, que cae en un píxel entero: el texto no queda a medio píxel.
+    let aire = MedidasLinea.cabezalAncho / 2 + 2.5
     for m in marcasRegla(v, duracion: duracion, fps: fps) {
         let x = v.xFinal(m.t)                           // la marca ya es del video final: no pasa otra vez por el mapa
         let izq = izquierdaDeLinea(x, escala: s)
@@ -124,16 +128,16 @@ private func pintarRegla(_ ctx: CGContext, ancho: CGFloat, vista v: VistaLinea, 
         if enCuadros {
             if m.mayor {
                 marca(PaletaEditor.texto, 14, 14)
-                if let t = m.texto { escribir(t, x: x + 4, centroY: 10, tipografia(11, .semibold), PaletaEditor.texto.ns) }
+                if let t = m.texto { escribir(t, x: izq + aire, centroY: 10, tipografia(11, .semibold), PaletaEditor.texto.ns) }
             } else if let t = m.texto {
                 marca(PaletaEditor.gris2, 18, 10)
-                escribir(t, x: x + 3, centroY: 11, tipografia(10.5, .regular), PaletaEditor.gris.ns)
+                escribir(t, x: izq + aire, centroY: 11, tipografia(10.5, .regular), PaletaEditor.gris.ns)
             } else {
                 marca(PaletaEditor.gris2, 22, 6)
             }
         } else {
             marca(m.mayor ? PaletaEditor.gris : PaletaEditor.gris2, m.mayor ? 16 : 22, m.mayor ? 12 : 6)
-            if let t = m.texto { escribir(t, x: x + 4, centroY: 10, tipografia(11, .medium), PaletaEditor.gris.ns) }
+            if let t = m.texto { escribir(t, x: izq + aire, centroY: 10, tipografia(11, .medium), PaletaEditor.gris.ns) }
         }
     }
     if let p = porcionVisible(v, duracion: duracion) {

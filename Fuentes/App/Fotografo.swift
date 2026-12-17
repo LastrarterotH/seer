@@ -2,20 +2,25 @@ import AppKit
 import ScreenCaptureKit
 import SwiftUI
 
-/// `--fotografiar <carpeta>`: la interfaz tal como la pinta esta pantalla.
+/// `--fotografiar <carpeta> [<proyecto.seer>]`: la interfaz tal como la pinta esta pantalla.
 ///
 /// Las muestras de `--dibujar` salen de `ImageRenderer` al doble de resolución, y ahí todo se ve bien. En una pantalla de un
 /// píxel por punto la misma vista puede verse distinta: un filete de un punto y medio sale como una línea negra y otra gris,
 /// y un ícono achicado a la mitad sale blando. Esto abre cada pieza en una ventana propia, detrás de las demás, y guarda la
 /// foto de esa ventana sola (nada más de la pantalla), con los píxeles que de verdad se ven.
 ///
+/// Con un proyecto, además abre su editor de verdad (la vista previa, la línea de tiempo y los controles reales), también
+/// detrás de las demás ventanas y sin activar la app, y lo fotografía con cada pestaña del panel de estilos. El editor
+/// guarda el proyecto como siempre: conviene pasarle una copia.
+///
 /// Necesita el permiso de grabación de pantalla; si falta, no lo pide: avisa y termina. Hay que lanzarlo con
 /// `open -n -W -a Seer.app --args --fotografiar <carpeta>` para que el permiso sea el de la app.
 @MainActor
 enum Fotografo {
     static func correr(_ a: [String]) -> Never {
-        guard a.count == 1 else { Principal.usoYSalir() }
+        guard a.count == 1 || a.count == 2 else { Principal.usoYSalir() }
         let carpeta = URL(fileURLWithPath: (a[0] as NSString).expandingTildeInPath)
+        let proyecto = a.count == 2 ? URL(fileURLWithPath: (a[1] as NSString).expandingTildeInPath) : nil
         guard CGPreflightScreenCaptureAccess() else {
             print("Sin permiso de grabación de pantalla: no se fotografió nada.")
             exit(2)
@@ -49,7 +54,8 @@ enum Fotografo {
             return foto
         }
         do {
-            let escritos = try Muestras.fotografiar(en: carpeta)
+            var escritos = try Muestras.fotografiar(en: carpeta)
+            if let proyecto { escritos += editorDeVerdad(proyecto, en: carpeta, pantalla: pantalla) }
             for u in escritos { print("Fotografié \(u.path)") }
             print("Escala de la pantalla: \(pantalla.backingScaleFactor)")
             exit(0)
@@ -57,6 +63,30 @@ enum Fotografo {
             print("No pude fotografiar la interfaz: \(error.localizedDescription)")
             exit(1)
         }
+    }
+
+    /// El editor de verdad sobre `proyecto`, en el área visible de `pantalla`: una foto por pestaña del panel de estilos.
+    private static func editorDeVerdad(_ proyecto: URL, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        let app = ModeloApp(preferencias: Preferencias(), guardarEn: nil)
+        let editor = VentanaEditor(carpeta: proyecto, app: app, grabacion: nil, exportar: { _, _ in }, alCerrar: { _ in })
+        let ventana = editor.abrirDetras(pantalla.visibleFrame)
+        editor.cargar(espejo: true)
+        let limite = Date().addingTimeInterval(15)
+        while editor.modelo == nil && Date() < limite { girar(0.1) }
+        guard let modelo = editor.modelo else { print("El editor no terminó de cargar \(proyecto.path)."); return [] }
+        girar(2.5)                                    // la vista previa y las miniaturas de la línea de tiempo
+        var escritos: [URL] = []
+        for (nombre, pestana) in [("fondo", PestanaEstilo.fondo), ("cursor", .cursor), ("camara", .camara), ("estilos", .estilos), ("musica", .musica)] {
+            modelo.pestanaEstilo = pestana
+            girar(0.6)
+            guard let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor) else { continue }
+            let url = carpeta.appendingPathComponent("editor-real-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { continue }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        ventana.orderOut(nil)
+        return escritos
     }
 
     /// Deja correr el ciclo principal `segundos`: las ventanas se pintan y las respuestas del sistema llegan.
