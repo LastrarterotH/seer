@@ -20,7 +20,9 @@ enum Reescalador {
     /// posición entera más cercana.
     ///
     /// Al agrandar, con `afinar` el resultado se corrige para que, reducido otra vez al tamaño de la fuente, dé la fuente
-    /// (ver `afinada`): Lanczos solo deja el texto agrandado algo más blando que el original.
+    /// (ver `afinada`): Lanczos solo deja el texto agrandado algo más blando que el original. La corrección entra de a poco:
+    /// nada a tamaño real y entera desde el doble. Cerca del tamaño real Lanczos solo ya conserva los bordes, y así un zoom
+    /// que arranca no da un salto de nitidez entre un cuadro y el siguiente.
     static func aplicar(_ fuente: CIImage, recorte: CGRect, destino: CGRect, afinar: Bool = true) -> CIImage {
         guard recorte.width > 0, recorte.height > 0, destino.width > 0, destino.height > 0,
               recorte.width.isFinite, recorte.height.isFinite, destino.width.isFinite, destino.height.isFinite,
@@ -36,16 +38,18 @@ enum Reescalador {
         }
         guard !soloRespaldo, kernel != nil else { return respaldo(borde, recorte: recorte, destino: destino).cropped(to: cubre) }
         let sx = Double(destino.width / recorte.width), sy = Double(destino.height / recorte.height)
-        let agranda = sx >= 1 && sy >= 1 && max(sx, sy) > 1.02
-        if afinar, agranda, let r = afinada(borde, recorte: recorte, destino: destino, cubre: cubre) { return r }
+        let peso = min(1, max(sx, sy) - 1)
+        let agranda = sx >= 1 && sy >= 1 && peso > 0.02
+        if afinar, agranda, let r = afinada(borde, recorte: recorte, destino: destino, cubre: cubre, peso: peso) { return r }
         return lanczos(borde, recorte: recorte, destino: destino, cubre: cubre, acotar: true)
             ?? respaldo(borde, recorte: recorte, destino: destino).cropped(to: cubre)
     }
 
     /// Agrandar y corregir (una vuelta de retroproyección): se agranda con Lanczos, se reduce el resultado al tamaño de la
     /// fuente, y lo que falte respecto de la fuente se agranda y se suma. Así lo agrandado, visto al tamaño original, vuelve
-    /// a ser el original, y a los tamaños intermedios conserva el contraste de los bordes.
-    private static func afinada(_ borde: CIImage, recorte: CGRect, destino: CGRect, cubre: CGRect) -> CIImage? {
+    /// a ser el original, y a los tamaños intermedios conserva el contraste de los bordes. `peso` (0 a 1) es cuánto de lo
+    /// que falta se suma.
+    private static func afinada(_ borde: CIImage, recorte: CGRect, destino: CGRect, cubre: CGRect, peso: Double) -> CIImage? {
         guard let resta = resta, let suma = suma else { return nil }
         let sx = Double(destino.width / recorte.width), sy = Double(destino.height / recorte.height)
         func entero(_ v: CGFloat) -> Bool { abs(v - v.rounded()) < 1e-6 }
@@ -60,7 +64,7 @@ enum Reescalador {
             let vuelta = grande.samplingLinear().transformed(by: aFuente)
             guard let falta = resta.apply(extent: recorte, roiCallback: { _, r in r }, arguments: [borde, vuelta]) else { return nil }
             let ajuste = falta.samplingNearest().transformed(by: aFuente.inverted())
-            return suma.apply(extent: cubre, roiCallback: { _, r in r }, arguments: [grande, ajuste])
+            return suma.apply(extent: cubre, roiCallback: { _, r in r }, arguments: [grande, ajuste, peso])
         }
         // Cualquier otra escala: lo mismo con Lanczos de ida y de vuelta, con margen para que el borde salga bien.
         let margen = 8.0
@@ -73,7 +77,7 @@ enum Reescalador {
               let falta = resta.apply(extent: zona, roiCallback: { _, r in r }, arguments: [borde, vuelta]),
               let ajuste = lanczos(falta.samplingNearest().clampedToExtent(), recorte: recorte, destino: destino, cubre: cubre, acotar: false)
         else { return nil }
-        return suma.apply(extent: cubre, roiCallback: { _, r in r }, arguments: [grande, ajuste])
+        return suma.apply(extent: cubre, roiCallback: { _, r in r }, arguments: [grande, ajuste, peso])
     }
 
     /// Lanczos en dos pasadas sobre `imagen`, que ya viene extendida más allá de su borde. `cubre` es la zona de salida que
@@ -122,7 +126,8 @@ enum Reescalador {
 
     /// Una pasada del filtro sobre un eje. `eje` es (1, 0) para la horizontal y (0, 1) para la vertical; la coordenada de la
     /// fuente en ese eje es `origen + destino * paso` (el centro del píxel n está en n + 0,5). `ancho` estira el filtro al
-    /// reducir. Con `acotar` en 1 el resultado se limita a 0...1.
+    /// reducir. Con `acotar` en 1 el resultado se limita a lo que vale un color con su transparencia ya multiplicada: la
+    /// transparencia entre 0 y 1 y cada color entre 0 y la transparencia.
     private static let texto = """
     float pesoLanczos(float x, float ancho) {
         x = abs(x) / ancho;
@@ -145,13 +150,15 @@ enum Reescalador {
             total += w;
         }
         vec4 r = suma / total;
-        return mix(r, clamp(r, 0.0, 1.0), acotar);
+        float alfa = clamp(r.a, 0.0, 1.0);
+        return mix(r, vec4(clamp(r.rgb, 0.0, alfa), alfa), acotar);
     }
     """
 
     private static let kernel: CIKernel? = (FabricaKernel.self as HaceKernel.Type).hacer(texto)
 
-    /// La diferencia entre dos imágenes, con signo, y la suma acotada a 0...1: los dos pasos de la corrección de `afinada`.
+    /// La diferencia entre dos imágenes, con signo, y la suma (la segunda por `peso`) acotada como en `lanczosEje`: los dos
+    /// pasos de la corrección de `afinada`.
     private static let resta: CIKernel? = (FabricaKernel.self as HaceKernel.Type).hacer("""
     kernel vec4 restaImagenes(sampler a, sampler b) {
         vec2 d = destCoord();
@@ -159,9 +166,11 @@ enum Reescalador {
     }
     """)
     private static let suma: CIKernel? = (FabricaKernel.self as HaceKernel.Type).hacer("""
-    kernel vec4 sumaAcotada(sampler a, sampler b) {
+    kernel vec4 sumaAcotada(sampler a, sampler b, float peso) {
         vec2 d = destCoord();
-        return clamp(sample(a, samplerTransform(a, d)) + sample(b, samplerTransform(b, d)), 0.0, 1.0);
+        vec4 r = sample(a, samplerTransform(a, d)) + peso * sample(b, samplerTransform(b, d));
+        float alfa = clamp(r.a, 0.0, 1.0);
+        return vec4(clamp(r.rgb, 0.0, alfa), alfa);
     }
     """)
 }

@@ -109,6 +109,33 @@ func pruebasReescalador() {
         }
     }
 
+    prueba("reescalador: al reducir a un quinto, cada mitad promedia sus cuatro píxeles") {
+        // Rayas de 3 píxeles reducidas a un quinto: no caben en la salida. Con dos mitades bien hechas (el promedio de cada
+        // cuadro de 4 × 4) queda un resto de a lo más ±56; si Core Image las juntara en un solo paso que lee 2 de cada 4
+        // píxeles, el resto sería el doble y la cámara chica titilaría.
+        let fuente = imagenGris(600, 200) { x, _ in (x / 3) % 2 == 0 ? 0 : 255 }
+        let destino = CGRect(x: 0, y: 0, width: 120, height: 40)
+        let fila = grises(Reescalador.aplicar(fuente, recorte: fuente.extent, destino: destino), destino).v[20][6..<114]
+        let minimo = fila.min() ?? 0, maximo = fila.max() ?? 255
+        try esperar(minimo >= 60 && maximo <= 195, "de \(minimo) a \(maximo)")
+    }
+
+    prueba("reescalador: la corrección entra de a poco, sin salto al empezar un zoom") {
+        // A 1,03 veces la corrección casi no cambia el resultado (antes entraba entera a partir de 1,02 y el contraste de
+        // los bordes saltaba un 6 % de un cuadro al siguiente); al doble sí lo cambia.
+        let fuente = imagenGris(200, 40) { x, _ in (x / 5) % 2 == 0 ? 60 : 200 }
+        let destino = CGRect(x: 0, y: 0, width: 200, height: 40)
+        func contraste(_ escala: Double, afinar: Bool) -> Double {
+            let recorte = CGRect(x: 100 - 100 / escala, y: 20 - 20 / escala, width: 200 / escala, height: 40 / escala)
+            let fila = grises(Reescalador.aplicar(fuente, recorte: recorte, destino: destino, afinar: afinar), destino).v[20]
+            return Double(zip(fila, fila.dropFirst()).map { abs($1 - $0) }.reduce(0, +)) / Double(fila.count - 1)
+        }
+        let cerca = contraste(1.03, afinar: true) / contraste(1.03, afinar: false)
+        try esperar(abs(cerca - 1) < 0.01, "a 1,03 la corrección cambia el contraste \(cerca) veces")
+        let lejos = contraste(2.5, afinar: true) / contraste(2.5, afinar: false)
+        try esperar(lejos > 1.03, "a 2,5 la corrección cambia el contraste solo \(lejos) veces")
+    }
+
     prueba("reescalador: cubre los píxeles enteros del destino aunque tenga decimales") {
         let fuente = imagenGris(40, 30) { _, _ in 128 }
         let destino = CGRect(x: 3.3, y: 2.7, width: 61.4, height: 46.1)

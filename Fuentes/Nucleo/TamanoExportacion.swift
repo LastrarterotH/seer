@@ -113,6 +113,9 @@ func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) 
 func abreEnOriginal(_ proyecto: Proyecto, eventos: Eventos) -> Bool {
     let s = proyecto.salida
     if s.alto != 1080 && s.alto != 1440 { return true }
-    let sinElegir = proyecto.ultimoVideo == nil && s == Salida()
-    return sinElegir && originalAlDoble(estilo: proyecto.estilo, eventos: eventos)
+    guard originalAlDoble(estilo: proyecto.estilo, eventos: eventos) else { return false }
+    // Una grabación de 540 o 720 de alto: el doble es justo 1080 o 1440 y el video es el mismo; se muestra "Original",
+    // que es la que explica por qué sale a esa medida.
+    if s.alto == altoOriginal(estilo: proyecto.estilo, eventos: eventos) { return true }
+    return proyecto.ultimoVideo == nil && s == Salida()
 }

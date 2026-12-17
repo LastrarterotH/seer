@@ -73,6 +73,10 @@ func pruebasTamanoExportacion() {
         try esperar(abreEnOriginal(p, eventos: monitor))
         p.salida = Salida(ancho: 2560, alto: 1440, fps: 60, codec: .h264)
         try esperar(!abreEnOriginal(p, eventos: monitor))
+        // Una ventana de 720 de alto sin Retina: el doble es justo 1440, el mismo video que "1440p". Se muestra Original.
+        p.ultimoVideo = "/tmp/video.mp4"
+        try esperar(abreEnOriginal(p, eventos: grabacion(1280, 720, escala: 1)))
+        try esperar(!abreEnOriginal(p, eventos: grabacion(1280, 720, escala: 2)))
     }
 
     prueba("exportar Original: no pasa de 3840 × 2160") {

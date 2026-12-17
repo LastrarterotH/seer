@@ -166,6 +166,9 @@ private final class SalidaPantalla: NSObject, SCStreamOutput, SCStreamDelegate {
     let escritor: EscritorDeVideo
     /// Se llama en el hilo principal si el flujo se detiene solo.
     var alCaer: ((CausaCaida) -> Void)?
+    /// Si se mira la escala con que llega el contenido (`reescalado`). Solo con un píxel por punto, que es donde se midió
+    /// que el sistema informa 1 cuando no reescala; en Retina no se comprobó qué informa.
+    var vigilarEscala = false
     init(_ e: EscritorDeVideo) { escritor = e }
 
     private let candado = NSLock()
@@ -180,7 +183,7 @@ private final class SalidaPantalla: NSObject, SCStreamOutput, SCStreamDelegate {
               let infos = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let crudo = infos.first?[.status] as? Int, SCFrameStatus(rawValue: crudo) == .complete
         else { return }
-        if mirados < 30 {   // solo esta cola toca `mirados`
+        if vigilarEscala, mirados < 30 {   // solo esta cola toca `mirados`
             mirados += 1
             if let e = (infos.first?[.contentScale] as? NSNumber)?.doubleValue, abs(e - 1) > 0.0005 {
                 candado.lock(); _reescalado = e; candado.unlock()
@@ -362,6 +365,9 @@ func geometriaZona(_ zona: CGRect, pantalla: CGRect, escala: Double) -> (fuente:
 /// video de 1552 × 970 llega al 99,9 %): cada píxel se mezcla con su vecino y todo el video queda blando. Pasa con las
 /// ventanas de lado impar en pantallas sin Retina; con Retina los píxeles siempre son pares. Con el recorte se pierde, a
 /// lo más, una fila y una columna de píxeles en el borde.
+///
+/// Si la ventana se agranda mientras se graba, con el recorte el video sigue mostrando la misma parte, píxel por píxel;
+/// sin él, el sistema achica la ventana entera para que quepa (medido con `--medir-captura`).
 func medidasDeCaptura(puntos: CGSize, escala: Double) -> (ancho: Int, alto: Int, recorte: CGRect?) {
     func par(_ v: Double) -> Int { Int((v + 1e-6).rounded(.down)) & ~1 }
     let pw = Double(puntos.width) * escala, ph = Double(puntos.height) * escala
@@ -508,6 +514,7 @@ final class Captura {
         let escritor = EscritorDeVideo(url: carpeta.appendingPathComponent("pantalla.mov"), codec: .hevc, bitrate: Captura.tasaPantalla,
                                        reloj: reloj, retener: true)
         let salida = SalidaPantalla(escritor)
+        salida.vigilarEscala = plan.escala < 1.5
         salida.alCaer = { [weak self] causa in
             guard let self else { return }
             self.candadoCaida.lock(); self.seCayo = true; self.candadoCaida.unlock()

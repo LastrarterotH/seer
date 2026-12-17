@@ -104,6 +104,39 @@ enum MedirCaptura {
                         } else { anotar("flujo \(nombre): no llegó ningún cuadro completo") }
                     } catch { anotar("flujo \(nombre): error \(error.localizedDescription)") }
                 }
+                // Qué pasa si la ventana cambia de tamaño mientras se graba: con el pedido de siempre (sin recorte) y con el de
+                // la grabación. Se agranda, se achica y vuelve a su medida.
+                let vistaRayas = ventana.contentView as? VistaRayas
+                vistaRayas?.autoresizingMask = [.width, .height]
+                for (nombre, ajustar) in [variantes[1], variantes[0]] {
+                    let c = SCStreamConfiguration()
+                    c.showsCursor = false
+                    ajustar(c)
+                    c.pixelFormat = kCVPixelFormatType_32BGRA
+                    c.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+                    let salida = UnCuadro()
+                    let flujo = SCStream(filter: filtro, configuration: c, delegate: nil)
+                    do {
+                        try flujo.addStreamOutput(salida, type: .screen, sampleHandlerQueue: DispatchQueue(label: "seer.medir.cambio"))
+                        try await flujo.startCapture()
+                        for (paso, dw, dh) in [("grande", 80.0, 60.0), ("chica", -81.0, -61.0), ("vuelta", 0.0, 0.0)] {
+                            ventana.setFrame(NSRect(x: marco.minX, y: marco.minY, width: marco.width + dw, height: marco.height + dh), display: true)
+                            try? await Task.sleep(nanoseconds: 500_000_000)
+                            salida.olvidar()
+                            for i in 0..<40 where salida.cuadro == nil {
+                                vistaRayas?.pulso = i % 2 == 0
+                                try? await Task.sleep(nanoseconds: 50_000_000)
+                            }
+                            if let (imagen, datos) = salida.cuadro {
+                                guardar(imagen, carpeta.appendingPathComponent("cambio-\(nombre)-\(paso).png"))
+                                anotar("cambio \(nombre), ventana \(Int(marco.width + dw)) × \(Int(marco.height + dh)): llegó \(imagen.width) × \(imagen.height); \(datos)")
+                            } else { anotar("cambio \(nombre), \(paso): no llegó ningún cuadro") }
+                        }
+                        try? await flujo.stopCapture()
+                    } catch { anotar("cambio \(nombre): error \(error.localizedDescription)") }
+                }
+                ventana.setFrame(marco, display: true)
+                try? await Task.sleep(nanoseconds: 300_000_000)
                 // La grabación de verdad: dos segundos de la ventana de prueba, sin cámara ni sonido. Un cuadrito de la esquina
                 // cambia de color para que el sistema entregue cuadros.
                 let grabacion = carpeta.appendingPathComponent("grabacion.seer")
@@ -144,6 +177,8 @@ private final class UnCuadro: NSObject, SCStreamOutput, @unchecked Sendable {
     private let candado = NSLock()
     private var _cuadro: (CGImage, String)?
     var cuadro: (CGImage, String)? { candado.lock(); defer { candado.unlock() }; return _cuadro }
+    /// Olvida el cuadro guardado: el próximo que llegue ocupa su lugar.
+    func olvidar() { candado.lock(); _cuadro = nil; candado.unlock() }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of tipo: SCStreamOutputType) {
         guard tipo == .screen, cuadro == nil, CMSampleBufferIsValid(buffer),
