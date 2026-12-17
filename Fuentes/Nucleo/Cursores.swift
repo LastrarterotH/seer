@@ -58,15 +58,16 @@ enum ArteCursor {
         return r
     }
 
-    /// Solo la caja de 32 a `ladoPixeles` x `ladoPixeles`, con su sombra, para los íconos del panel. De la caché.
-    static func icono(_ dibujo: DibujoCursor, ladoPixeles: Int) -> CGImage {
-        let clave = "\(dibujo.clave)|i\(ladoPixeles)" as NSString
+    /// Solo la caja de 32 a `ladoPixeles` x `ladoPixeles`, para los íconos del panel. De la caché. Lleva la sombra del cursor
+    /// salvo que se pida sin ella: a un píxel por unidad la sombra es un borrón gris que ensucia el dibujo.
+    static func icono(_ dibujo: DibujoCursor, ladoPixeles: Int, sombra: Bool = true) -> CGImage {
+        let clave = "\(dibujo.clave)|i\(ladoPixeles)\(sombra ? "" : "|sin")" as NSString
         if let c = cacheIconos.object(forKey: clave) { return c.valor }
         let lado = max(1, ladoPixeles)
         let px = Double(lado) / CatalogoCursores.caja
         let ctx = contexto(ancho: lado, alto: lado)
         ctx.scaleBy(x: CGFloat(px), y: CGFloat(px))
-        pintar(interpretar(dibujo), en: ctx, pxPorUnidad: px)
+        pintar(interpretar(dibujo), en: ctx, pxPorUnidad: px, sombra: sombra)
         let img = ctx.makeImage()!
         cacheIconos.setObject(Caja(img), forKey: clave)
         return img
@@ -168,11 +169,13 @@ enum ArteCursor {
     /// Dibuja el arte con la sombra del catálogo sobre el dibujo entero, en una capa de transparencia.
     /// `ctx` ya está en unidades de la caja; la sombra va en espacio de dispositivo (y hacia arriba),
     /// así que su desplazamiento hacia abajo lleva el signo contrario.
-    private static func pintar(_ dibujo: Interpretado, en ctx: CGContext, pxPorUnidad px: Double) {
+    private static func pintar(_ dibujo: Interpretado, en ctx: CGContext, pxPorUnidad px: Double, sombra: Bool = true) {
         let s = CatalogoCursores.sombra
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s.dy * px), blur: 2 * s.sigma * px,
-                      color: CGColor(red: 0, green: 0, blue: 0, alpha: s.opacidad))
+        if sombra {
+            ctx.setShadow(offset: CGSize(width: 0, height: -s.dy * px), blur: 2 * s.sigma * px,
+                          color: CGColor(red: 0, green: 0, blue: 0, alpha: s.opacidad))
+        }
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
         TrazadosSVG.dibujar(dibujo.capas, en: ctx)
         ctx.endTransparencyLayer()

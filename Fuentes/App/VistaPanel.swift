@@ -204,24 +204,29 @@ struct Interruptor: View {
 /// Silueta de la pantalla (`.silueta`), con la zona en fracciones (origen arriba a la izquierda) o entera.
 private struct Silueta: View {
     var zona: CGRect?           // nil: toda la pantalla
+    @Environment(\.displayScale) private var escalaPantalla
     var body: some View {
         let ancho: CGFloat = 48, alto: CGFloat = 31
-        ZStack(alignment: .topLeading) {
+        // Los bordes de la zona caen en píxeles enteros: a medio píxel se verían grises y gruesos.
+        let e = max(1, escalaPantalla.rounded())
+        func entero(_ v: CGFloat) -> CGFloat { (v * e).rounded() / e }
+        return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4).fill(Diseno.siluetaFondo)
-            RoundedRectangle(cornerRadius: 4).strokeBorder(Diseno.siluetaBorde, lineWidth: 1.5)
+            Contorno(forma: RoundedRectangle(cornerRadius: 4), color: Diseno.siluetaBorde, puntos: 1.5)
             if let z = zona {
+                let x0 = entero(ancho * z.minX), y0 = entero(alto * z.minY)
                 Rectangle().fill(Diseno.tinta.opacity(0.06))
-                    .overlay(Rectangle().strokeBorder(Diseno.tinta, lineWidth: 1.5))
-                    .frame(width: max(3, ancho * z.width), height: max(3, alto * z.height))
-                    .offset(x: ancho * z.minX, y: alto * z.minY)
+                    .overlay(Contorno(forma: Rectangle(), color: Diseno.tinta, puntos: 1.5))
+                    .frame(width: max(3, entero(ancho * z.maxX) - x0), height: max(3, entero(alto * z.maxY) - y0))
+                    .offset(x: x0, y: y0)
             } else {
                 RoundedRectangle(cornerRadius: 4).fill(Diseno.tinta.opacity(0.06))
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Diseno.tinta, lineWidth: 1.5))
+                    .overlay(Contorno(forma: RoundedRectangle(cornerRadius: 4), color: Diseno.tinta, puntos: 1.5))
             }
         }
         .frame(width: ancho, height: alto)
         .overlay(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 1).fill(Diseno.siluetaBorde).frame(width: ancho * 0.2, height: 2).offset(y: 5)
+            RoundedRectangle(cornerRadius: 1).fill(Diseno.siluetaBorde).frame(width: 10, height: 2).offset(y: 5)
         }
         .accessibilityHidden(true)
     }
@@ -1044,7 +1049,7 @@ struct FilaGrabacionVista: View {
         }
         .frame(width: 48, height: 30)
         .clipShape(RoundedRectangle(cornerRadius: 3))
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.22), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.22), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 

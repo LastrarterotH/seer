@@ -28,6 +28,8 @@ enum Principal {
             cuadro(Array(a.dropFirst()))
         case "--medir-captura":
             MainActor.assumeIsolated { MedirCaptura.correr(Array(a.dropFirst())) }
+        case "--fotografiar":
+            MainActor.assumeIsolated { Fotografo.correr(Array(a.dropFirst())) }
         default:
             usoYSalir()
         }
@@ -270,6 +272,8 @@ enum Principal {
           --medir-captura <carpeta> [ancho alto]
                                          captura una ventana de prueba propia y guarda cómo llegan sus píxeles;
                                          lánzalo con: open -n -W -a /Applications/Seer.app --args --medir-captura …
+          --fotografiar <carpeta>        abre la interfaz con datos de ejemplo en una ventana propia y guarda su foto,
+                                         con los píxeles de esta pantalla; se lanza igual que --medir-captura
         """)
         exit(codigo)
     }

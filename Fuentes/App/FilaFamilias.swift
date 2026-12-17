@@ -7,7 +7,7 @@ import SwiftUI
 /// punto: 2 en Retina, 1 en un monitor sin Retina). Dibujado siempre a 2 por punto, en un monitor sin Retina se achicaba a la
 /// mitad y quedaba blando.
 private func iconoCursor(_ dibujo: DibujoCursor, puntos: Int, escala: Int) -> Image {
-    Image(decorative: ArteCursor.icono(dibujo, ladoPixeles: puntos * escala), scale: CGFloat(escala)).interpolation(.high)
+    Image(decorative: ArteCursor.icono(dibujo, ladoPixeles: puntos * escala, sombra: escala > 1), scale: CGFloat(escala)).interpolation(.high)
 }
 
 /// Una celda cuadrada de la fila o de la grilla: `suave` con filete de 1 pt en `linea`; la elegida, en `ventana` con filete

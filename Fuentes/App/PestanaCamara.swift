@@ -85,11 +85,11 @@ private struct DibujoForma: View {
     var body: some View {
         Group {
             switch forma {
-            case .circulo: Circle().strokeBorder(.foreground, lineWidth: 1.6).frame(width: 22, height: 22)
+            case .circulo: Contorno(forma: Circle(), puntos: 1.6).frame(width: 22, height: 22)
             case .cuadrado:
-                RoundedRectangle(cornerRadius: 6).strokeBorder(.foreground, lineWidth: 1.6).frame(width: 22, height: 22)
+                Contorno(forma: RoundedRectangle(cornerRadius: 6), puntos: 1.6).frame(width: 22, height: 22)
             case .redondeado:
-                RoundedRectangle(cornerRadius: 5).strokeBorder(.foreground, lineWidth: 1.6).frame(width: 34, height: 20)
+                Contorno(forma: RoundedRectangle(cornerRadius: 5), puntos: 1.6).frame(width: 34, height: 20)
             }
         }
         .frame(height: 26)

@@ -299,7 +299,7 @@ private struct Miniatura: View {
         }
         .frame(width: 64, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 3))
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.22), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.22), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 }

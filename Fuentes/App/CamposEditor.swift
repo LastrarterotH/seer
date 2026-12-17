@@ -298,9 +298,14 @@ private struct Triangulo: Shape {
 
 // MARK: Filete
 
-/// El borde interior de un control del editor: 1 pt, o el grueso cuando está elegido o enfocado. El grueso mide 1,5 pt en
-/// Retina (3 píxeles) y 2 pt en una pantalla sin Retina: allí 1,5 serían un píxel entero y otro a medias, y el borde se ve
-/// disparejo y sucio.
+/// Un grosor en puntos llevado a píxeles enteros de la pantalla. Un punto y medio son 3 píxeles en Retina y 2 en una pantalla
+/// de un píxel por punto: allí 1,5 serían un píxel entero y otro a medias, y la línea se ve dispareja y sucia.
+func grosorEntero(_ puntos: CGFloat, escala: CGFloat) -> CGFloat {
+    let e = max(1, escala.rounded())
+    return max(1, (puntos * e).rounded()) / e
+}
+
+/// El borde interior de un control del editor: 1 pt, o el grueso (1,5 pt, en píxeles enteros) cuando está elegido o enfocado.
 struct Filete<Forma: InsettableShape>: View {
     let forma: Forma
     let color: Color
@@ -308,7 +313,21 @@ struct Filete<Forma: InsettableShape>: View {
     @Environment(\.displayScale) private var escalaPantalla
 
     var body: some View {
-        let escala = max(1, escalaPantalla.rounded())
-        forma.strokeBorder(color, lineWidth: grueso ? (1.5 * escala).rounded() / escala : 1)
+        forma.strokeBorder(color, lineWidth: grueso ? grosorEntero(1.5, escala: escalaPantalla) : 1)
+    }
+}
+
+/// El contorno de un dibujito de la interfaz (las formas de la cámara, la silueta de la pantalla): `puntos` de grosor, en
+/// píxeles enteros de la pantalla. Con `estilo`, del color del texto que lo rodea.
+struct Contorno<Forma: InsettableShape>: View {
+    let forma: Forma
+    var color: Color? = nil
+    let puntos: CGFloat
+    var trazos: [CGFloat] = []
+    @Environment(\.displayScale) private var escalaPantalla
+
+    var body: some View {
+        let estilo = StrokeStyle(lineWidth: grosorEntero(puntos, escala: escalaPantalla), dash: trazos)
+        if let color { forma.strokeBorder(color, style: estilo) } else { forma.strokeBorder(.foreground, style: estilo) }
     }
 }

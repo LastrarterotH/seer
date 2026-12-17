@@ -55,9 +55,8 @@ struct SeccionImagen: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 18).padding(.bottom, 16).padding(.horizontal, 12)
-        .overlay(RoundedRectangle(cornerRadius: 9)
-            .strokeBorder(encima ? PaletaEditor.acento.color : PaletaEditor.bordeSoltar.color,
-                          style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+        .overlay(Contorno(forma: RoundedRectangle(cornerRadius: 9),
+                          color: encima ? PaletaEditor.acento.color : PaletaEditor.bordeSoltar.color, puntos: 1.5, trazos: [4, 3]))
         .contentShape(Rectangle())
         .modifier(SoltarImagen(activo: !dibujada, encima: $encima, usar: usar))
         .accessibilityElement(children: .contain)

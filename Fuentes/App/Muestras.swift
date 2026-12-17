@@ -404,22 +404,76 @@ enum Muestras {
         return m
     }
 
+    /// Las fotos de `--fotografiar`: las piezas que se ven a diario, cada una en una ventana de verdad (ver `Fotografo`).
+    /// Mismos datos de ejemplo que las muestras; nada se lee de las grabaciones ni de las preferencias.
+    static func fotografiar(en carpeta: URL) throws -> [URL] {
+        try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        var escritos: [URL] = []
+        func foto(_ nombre: String, _ imagen: CGImage) throws {
+            escritos.append(try guardar(imagen, en: carpeta.appendingPathComponent("\(nombre).png")))
+        }
+        let modelo = modeloDeMuestra()
+        try foto("panel-listo", panel(modelo))
+        try foto("panel-audio", panel(modelo, audioAbierto: true))
+        let nueva = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
+        modelo.miniaturas[nueva.carpeta.path] = miniDiapo()
+        modelo.tarjetas = ColaTarjetas()
+        modelo.tarjetas.mostrar(.lista(ResumenGrabacion(grabacion: nueva)), carpeta: nueva.carpeta, panelAbierto: true)
+        try foto("panel-guardado", panel(modelo))
+        modelo.tarjetas = ColaTarjetas()
+        modelo.fase = .grabando
+        modelo.segundos = 4 * 60 + 12
+        try foto("panel-grabando", panel(modelo))
+        modelo.fase = .inactiva
+        try foto("grabaciones", ventanaGrabaciones(modelo))
+        try foto("ajustes", ajustes(modelo))
+
+        try foto("estilos-fondo", panelEstilos(.fondo, fondo: Estilo.porDefecto.fondo))
+        try foto("estilos-fondo-color", panelEstilos(.fondo, fondo: .color(SeccionColor.inicial)))
+        try foto("estilos-fondo-degradado", panelEstilos(.fondo, fondo: .degradado(RGBA(r: 0.2, g: 0.3, b: 0.9, a: 1), RGBA(r: 0.9, g: 0.3, b: 0.5, a: 1), angulo: 135)))
+        try foto("estilos-fondo-imagen", panelEstilos(.fondo, fondo: .imagen(ruta: "/muestra/no-existe.jpg")))
+        try foto("estilos-cursor", panelEstilos(.cursor, cursor: { $0.nombre = "tecnomante"; $0.variante = "espada" }))
+        try foto("estilos-cursor-clasico", panelEstilos(.cursor, altoPanel: 800, cursor: { $0.pulsoClic = true; $0.onda = true }))
+        try foto("estilos-camara", panelEstilos(.camara))
+        try foto("estilos-lista", panelEstilos(.estilos))
+        try foto("estilos-guardar", panelEstilos(.estilos, altoPanel: 800, guardando: true))
+        try foto("estilos-musica", panelEstilos(.musica))
+
+        try foto("editor", editor())
+        try foto("editor-cursor-1280", editor(ancho: 1280, alto: 800, pestana: .cursor))
+        try foto("editor-zoom", editor(seleccion: .zoom(1), conZooms: true))
+        try foto("editor-camara", editor(conCamara: true))
+        try foto("editor-exportar", editor(hojaExportar: true, monitor: true))
+        return escritos
+    }
+
     // MARK: Render
+
+    /// Con un fotógrafo puesto (`--fotografiar`), cada pieza de SwiftUI se abre en una ventana de verdad y lo que se guarda es
+    /// la foto de esa ventana sola, a la escala de la pantalla; sin él, la dibuja `ImageRenderer`, al doble.
+    static var fotografo: ((AnyView) -> CGImage?)?
+
+    /// La escala de las piezas de AppKit que van dentro de una muestra (la línea de tiempo y la vista previa).
+    private static var escalaPiezas: CGFloat { fotografo == nil ? 2 : (NSScreen.screens.first?.backingScaleFactor ?? 1) }
+
+    private static func sacar<V: View>(_ vista: V, escala: CGFloat = 2) -> CGImage? {
+        if let fotografo { return fotografo(AnyView(vista)) }
+        let r = ImageRenderer(content: vista)
+        r.scale = escala
+        return r.cgImage
+    }
 
     private static func panel(_ m: ModeloApp, audioAbierto: Bool = false) throws -> CGImage {
         let medidas = MedidasPanel(altoMaximo: 2000)
         medidas.audioAbiertoAlInicio = audioAbierto
-        let r = ImageRenderer(content: VistaPanel(modelo: m, medidas: medidas))
-        r.scale = 2
-        guard let img = r.cgImage else { throw Falla.dibujo("el panel") }
+        guard let img = sacar(VistaPanel(modelo: m, medidas: medidas)) else { throw Falla.dibujo("el panel") }
         return img
     }
 
     /// La ventana Grabaciones a 520 × 600 pt, con su barra de título dibujada a mano (como `ajustes`).
     private static func ventanaGrabaciones(_ m: ModeloApp) throws -> CGImage {
-        let r = ImageRenderer(content: VistaGrabaciones(modelo: m, sinDesplazamiento: true).frame(width: 520, height: 600).clipShape(RoundedRectangle(cornerRadius: 12)))
-        r.scale = 2
-        guard let img = r.cgImage else { throw Falla.dibujo("la ventana Grabaciones") }
+        guard let img = sacar(VistaGrabaciones(modelo: m, sinDesplazamiento: true).frame(width: 520, height: 600).clipShape(RoundedRectangle(cornerRadius: 12)))
+        else { throw Falla.dibujo("la ventana Grabaciones") }
         return img
     }
 
@@ -517,18 +571,17 @@ enum Muestras {
             linea.mostrarGuia(en: a.t)
             linea.mostrarPunta(en: a.t, texto: a.texto, detalle: a.detalle, arrastre: true)
         }
-        guard let lineaDibujada = linea.instantanea(escala: 2) else { throw Falla.dibujo("la línea de tiempo") }
+        guard let lineaDibujada = linea.instantanea(escala: escalaPiezas) else { throw Falla.dibujo("la línea de tiempo") }
         let previa = try previaDibujada(m, en: arrastre?.t ?? arrastreZoom?.t ?? recorrido ?? cabezal, ancho: ancho, alto: alto, siluetaCamara: siluetaCamara)
         var sobrepuesta: AnyView? = nil
         if hojaExportar { sobrepuesta = AnyView(hojaDeMuestra(m)) }
         if otraExportacion, let motivo = m.motivoSinExportar { sobrepuesta = AnyView(ayudaDeMuestra(texto(motivo))) }
         let lista = try estilos ?? estilosDeMuestra()
-        let r = ImageRenderer(content: VistaEditor(carga: carga, exportar: {}, biblioteca: bibliotecaDeMuestra,
-                                                   estilos: lista, semaforoDibujado: true, previaDibujada: previa,
-                                                   lineaDibujada: lineaDibujada, sobrepuesta: sobrepuesta)
+        guard let img = sacar(VistaEditor(carga: carga, exportar: {}, biblioteca: bibliotecaDeMuestra,
+                                          estilos: lista, semaforoDibujado: true, previaDibujada: previa,
+                                          lineaDibujada: lineaDibujada, sobrepuesta: sobrepuesta)
             .frame(width: ancho, height: alto))
-        r.scale = 2
-        guard let img = r.cgImage else { throw Falla.dibujo("el editor") }
+        else { throw Falla.dibujo("el editor") }
         return img
     }
 
@@ -607,14 +660,14 @@ enum Muestras {
         let lista = try estilos ?? estilosDeMuestra()
         let destino = destinoEstilos ? lista.estilos[1].id : nil
         let alto = altoPanel ?? altoVentana - MedidasEditor.barraTitulo - MedidasEditor.lineaDeTiempo - MedidasEditor.ajustes
-        let r = ImageRenderer(content: PanelEstilos(modelo: m, biblioteca: biblioteca ?? bibliotecaDeMuestra, estilos: lista, dibujada: true,
-                                                    categoriaGaleria: categoria, baseDesdeUnColor: base,
-                                                    formularioAbierto: guardando, estiloDestino: destino,
-                                                    cruzEnLaPrimera: cruzEnLaPrimera)
+        // En la foto van los controles de verdad (campos, listas con desplazamiento), como en la ventana del editor.
+        let vista = PanelEstilos(modelo: m, biblioteca: biblioteca ?? bibliotecaDeMuestra, estilos: lista, dibujada: fotografo == nil,
+                                 categoriaGaleria: categoria, baseDesdeUnColor: base,
+                                 formularioAbierto: guardando, estiloDestino: destino,
+                                 cruzEnLaPrimera: cruzEnLaPrimera)
             .frame(width: MedidasEditor.panel, height: alto)
-            .environment(\.colorScheme, .light))
-        r.scale = escala
-        guard let img = r.cgImage else { throw Falla.dibujo("el panel de estilos") }
+            .environment(\.colorScheme, .light)
+        guard let img = sacar(vista, escala: escala) else { throw Falla.dibujo("el panel de estilos") }
         return img
     }
 
@@ -688,8 +741,8 @@ enum Muestras {
         v.aspecto = Double(lienzo.width) / Double(lienzo.height)
         v.proporcion = m.proyecto.estilo.proporcion
         v.grabacion = m.eventos.tamanoPuntos
-        let escena = escenaCalzada(zona: zona, aspecto: v.aspecto, escala: 2, proporcion: v.proporcion, grabacion: v.grabacion)
-        let tam = tamanoPrevia(puntos: escena.size, escala: 2)
+        let escena = escenaCalzada(zona: zona, aspecto: v.aspecto, escala: escalaPiezas, proporcion: v.proporcion, grabacion: v.grabacion)
+        let tam = tamanoPrevia(puntos: escena.size, escala: escalaPiezas)
         var p = m.proyecto
         p.salida.ancho = Int(tam.width)
         p.salida.alto = Int(tam.height)
@@ -720,7 +773,7 @@ enum Muestras {
         let cuadro = motor.cuadro(en: t, pantalla: CIImage(cgImage: pantallaPintada()), camara: camaraPintada().map { CIImage(cgImage: $0) })
         v.mostrarQuieto(Motor.imagen(cuadro, en: CGRect(origin: .zero, size: motor.lienzo)))
         v.nota = (m.recorrido ?? m.arrastre).map { textoRecorrido(viendo: m.mapa.aFinal($0), cabezal: m.mapa.aFinal(m.cabezal)) }
-        guard let img = v.instantanea(escala: 2) else { throw Falla.dibujo("la vista previa") }
+        guard let img = v.instantanea(escala: escalaPiezas) else { throw Falla.dibujo("la vista previa") }
         return img
     }
 
@@ -835,10 +888,9 @@ enum Muestras {
         p.cuentaRegresiva = 3
         p.atajo = Atajo.porDefecto
         let modeloAjustes = ModeloApp(preferencias: p, guardarEn: nil)
-        let r = ImageRenderer(content: VistaAjustes(modelo: modeloAjustes, estado: estado, acciones: AccionesAjustes(), conBarraDeTitulo: true, capaNativa: false)
+        guard let img = sacar(VistaAjustes(modelo: modeloAjustes, estado: estado, acciones: AccionesAjustes(), conBarraDeTitulo: true, capaNativa: false)
             .clipShape(RoundedRectangle(cornerRadius: 12)))
-        r.scale = 2
-        guard let img = r.cgImage else { throw Falla.dibujo("Ajustes") }
+        else { throw Falla.dibujo("Ajustes") }
         return img
     }
 

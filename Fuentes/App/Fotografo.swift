@@ -1,0 +1,96 @@
+import AppKit
+import ScreenCaptureKit
+import SwiftUI
+
+/// `--fotografiar <carpeta>`: la interfaz tal como la pinta esta pantalla.
+///
+/// Las muestras de `--dibujar` salen de `ImageRenderer` al doble de resolución, y ahí todo se ve bien. En una pantalla de un
+/// píxel por punto la misma vista puede verse distinta: un filete de un punto y medio sale como una línea negra y otra gris,
+/// y un ícono achicado a la mitad sale blando. Esto abre cada pieza en una ventana propia, detrás de las demás, y guarda la
+/// foto de esa ventana sola (nada más de la pantalla), con los píxeles que de verdad se ven.
+///
+/// Necesita el permiso de grabación de pantalla; si falta, no lo pide: avisa y termina. Hay que lanzarlo con
+/// `open -n -W -a Seer.app --args --fotografiar <carpeta>` para que el permiso sea el de la app.
+@MainActor
+enum Fotografo {
+    static func correr(_ a: [String]) -> Never {
+        guard a.count == 1 else { Principal.usoYSalir() }
+        let carpeta = URL(fileURLWithPath: (a[0] as NSString).expandingTildeInPath)
+        guard CGPreflightScreenCaptureAccess() else {
+            print("Sin permiso de grabación de pantalla: no se fotografió nada.")
+            exit(2)
+        }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        guard let pantalla = NSScreen.screens.first else { print("Sin pantalla."); exit(1) }
+        let ventana = NSWindow(contentRect: NSRect(x: pantalla.frame.minX + 40, y: pantalla.frame.minY + 40, width: 200, height: 200),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        ventana.isReleasedWhenClosed = false
+        ventana.isOpaque = true
+        ventana.hasShadow = false
+        ventana.ignoresMouseEvents = true
+        ventana.backgroundColor = .white
+        ventana.appearance = NSAppearance(named: .aqua)
+
+        Muestras.fotografo = { vista in
+            let anfitrion = NSHostingView(rootView: vista)
+            let tam = anfitrion.fittingSize
+            guard tam.width >= 1, tam.height >= 1 else { return nil }
+            ventana.contentView = anfitrion
+            // Desde arriba a la izquierda de la pantalla, para que una pieza alta no quede con el origen fuera de ella.
+            ventana.setFrame(NSRect(x: pantalla.frame.minX + 40, y: pantalla.frame.maxY - 40 - tam.height, width: tam.width, height: tam.height),
+                             display: true)
+            ventana.orderBack(nil)
+            girar(0.45)                               // que SwiftUI termine de acomodar y pintar
+            let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor)
+            ventana.orderOut(nil)
+            ventana.contentView = nil
+            return foto
+        }
+        do {
+            let escritos = try Muestras.fotografiar(en: carpeta)
+            for u in escritos { print("Fotografié \(u.path)") }
+            print("Escala de la pantalla: \(pantalla.backingScaleFactor)")
+            exit(0)
+        } catch {
+            print("No pude fotografiar la interfaz: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+
+    /// Deja correr el ciclo principal `segundos`: las ventanas se pintan y las respuestas del sistema llegan.
+    private static func girar(_ segundos: Double) {
+        let fin = Date().addingTimeInterval(segundos)
+        while Date() < fin { RunLoop.current.run(mode: .default, before: min(fin, Date().addingTimeInterval(0.02))) }
+    }
+
+    /// La foto de `ventana` sola, píxel por píxel. Espera la respuesta del sistema girando el ciclo principal.
+    private static func fotografiar(_ ventana: NSWindow, escala: CGFloat) -> CGImage? {
+        let numero = CGWindowID(ventana.windowNumber)
+        let caja = Caja()
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { contenido, _ in
+            guard let w = contenido?.windows.first(where: { $0.windowID == numero }) else { caja.terminar(nil); return }
+            let filtro = SCContentFilter(desktopIndependentWindow: w)
+            let config = SCStreamConfiguration()
+            config.width = Int((filtro.contentRect.width * CGFloat(filtro.pointPixelScale)).rounded())
+            config.height = Int((filtro.contentRect.height * CGFloat(filtro.pointPixelScale)).rounded())
+            config.showsCursor = false
+            config.ignoreShadowsSingleWindow = true
+            config.colorSpaceName = CGColorSpace.sRGB
+            SCScreenshotManager.captureImage(contentFilter: filtro, configuration: config) { imagen, _ in caja.terminar(imagen) }
+        }
+        let limite = Date().addingTimeInterval(8)
+        while !caja.lista && Date() < limite { girar(0.02) }
+        return caja.imagen
+    }
+
+    private final class Caja: @unchecked Sendable {
+        private let candado = NSLock()
+        private var _imagen: CGImage?
+        private var _lista = false
+        var lista: Bool { candado.lock(); defer { candado.unlock() }; return _lista }
+        var imagen: CGImage? { candado.lock(); defer { candado.unlock() }; return _imagen }
+        func terminar(_ imagen: CGImage?) { candado.lock(); _imagen = imagen; _lista = true; candado.unlock() }
+    }
+}
