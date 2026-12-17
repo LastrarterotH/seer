@@ -97,6 +97,17 @@ enum PaletaEditor {
         static let pillT = ColorEditor(0xFFFFFF)
     }
 
+    /// La pista de Música: fondo, onda (más clara que las de Voz y Apps: aquí manda la línea), la línea del volumen pedido, la
+    /// zona que se aparta del volumen normal y la pastilla de un tramo.
+    enum Musica {
+        static let f = ColorEditor(0xE7F2F0)
+        static let w = ColorEditor(0x9CCBC6)
+        static let l = ColorEditor(0x1C5F5A)
+        static let zona = ColorEditor(0xD3E8E4)
+        static let pill = ColorEditor(0x1C5F5A)
+        static let pillT = ColorEditor(0xFFFFFF)
+    }
+
     enum Zoom {
         static let f = ColorEditor(0xECE9FB)
         static let l = ColorEditor(0xA79EE6)

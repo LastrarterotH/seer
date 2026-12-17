@@ -37,7 +37,8 @@ func seleccionValida(_ s: Seleccion?, proyecto: Proyecto) -> Seleccion? {
     case .zoom(let i): existe = proyecto.zooms.indices.contains(i)
     case .camara(let i): existe = proyecto.camara.indices.contains(i)
     case .tramo(let carril, let i):
-        existe = proyecto.tramos(carril).indices.contains(i)
+        // Un tramo de Música vale mientras su pista esté a la vista: con la música apagada no hay dónde verlo.
+        existe = proyecto.tramos(carril).indices.contains(i) && (carril != .musica || pistaMusicaVisible(proyecto))
     case .musica:
         existe = proyecto.audio.musica?.encendida == true
     }

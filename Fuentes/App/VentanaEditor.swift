@@ -124,12 +124,14 @@ enum PoliticaApp {
 enum MedidasEditor {
     static let minimo = NSSize(width: 1100, height: 720)
     static let barraTitulo: CGFloat = 46
-    static let vistaMinima: CGFloat = 220
+    /// Con la ventana en su mínimo y todas las barras a la vista (la pista de Música incluida) quedan 187 pt para la vista.
+    static let vistaMinima: CGFloat = 186
     /// El panel de estilos a la derecha de la vista previa y el transporte, con su filete dentro (decisión 14).
     static let panel: CGFloat = 312
     static let margenEscena: CGFloat = 18
     static let transporte: CGFloat = 66
-    /// Regla (28) y barras (68, 80, 42, 54, 48), más el filete de arriba. Las tareas 9 a 12 la llenan.
+    /// Regla (28) y barras (68, 80, 42, 54, 48), más el filete de arriba. Las tareas 9 a 12 la llenan. Con la música de fondo
+    /// encendida la línea suma su pista (48): `LineaTiempo.altoNecesario`.
     static let lineaDeTiempo: CGFloat = 321
     static let cabeceras: CGFloat = 212
     static let ajustes: CGFloat = 52

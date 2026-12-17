@@ -341,6 +341,7 @@ struct FilaAjustesEditor: View {
         case .camara(let f): ("Cámara", f.duracion)
         case .tramo(let f): (f.titulo, f.duracion)
         case .rangoAudio(let f, let carril): (tituloRangoAudio(carril), f.duracion)
+        case .musica(let f): ("Música", f.estilo.isEmpty ? nil : f.estilo)
         }
         // Si la ayuda no cabe en la fila (ventana angosta), queda como ayuda emergente del título.
         let ayuda: String = switch c {
@@ -348,7 +349,9 @@ struct FilaAjustesEditor: View {
         case .zoom(let f): f.ayuda
         case .camara(let f): f.ayuda
         case .tramo(let f): f.ayuda
-        case .atajos, .rango, .rangoAudio: ""
+        case .musica(let f): f.ayuda
+        case .rangoAudio(_, let carril): carril == .musica ? ayudaRangoMusica : ""
+        case .atajos, .rango: ""
         }
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(nombre).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -389,11 +392,19 @@ struct FilaAjustesEditor: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
             }
-        case .rangoAudio(let f, _):
-            FilaDeRangoAudio(modelo: modelo, f: f, dibujada: dibujada)
+        case .rangoAudio(let f, let carril):
+            FilaDeRangoAudio(modelo: modelo, f: f, carril: carril, dibujada: dibujada)
                 .padding(.horizontal, 18)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
+        case .musica(let f):
+            ViewThatFits(in: .horizontal) {
+                FilaDeMusica(modelo: modelo, f: f, ayuda: true, dibujada: dibujada)
+                FilaDeMusica(modelo: modelo, f: f, ayuda: false, dibujada: dibujada)
+            }
+            .padding(.horizontal, 18)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
         case .rango(let f):
             filaRango(f)
                 .padding(.horizontal, 18)

@@ -218,7 +218,28 @@ private struct CampoVolumen: View {
     }
 }
 
-/// `.ajustes` de un tramo de volumen: Empieza, Termina, Volumen, Silenciar (o Devolver al 100 %) y Quitar tramo.
+/// La caja "s" de un fundido de la música (`pasoCampoFundido`, `confirmarCampoFundido`), entre `minimo` y `maximo` segundos.
+private struct CampoFundido: View {
+    let modelo: ModeloEditor
+    let etiqueta: String
+    let valor: Double
+    let minimo: Double, maximo: Double
+    let ayuda: String
+    var dibujada = false
+    var mostrarEtiqueta = true
+    let aplicar: (Double, Bool) -> Void
+
+    var body: some View {
+        CampoNumero(modelo: modelo, etiqueta: etiqueta, valor: valor, unidad: "s", dibujada: dibujada, mostrarEtiqueta: mostrarEtiqueta,
+                    ayuda: ayuda,
+                    leer: { s, actual in confirmarCampoFundido(s, actual: actual, minimo: minimo, maximo: maximo) },
+                    paso: { v, flecha, mayusculas in pasoCampoFundido(v, flecha: flecha, mayusculas: mayusculas, minimo: minimo, maximo: maximo) },
+                    aplicar: aplicar)
+    }
+}
+
+/// `.ajustes` de un tramo de volumen: Empieza, Termina, Volumen, Silenciar (o Devolver al 100 %) y Quitar tramo. Un tramo de
+/// Música suma su Entrada y su Salida.
 struct FilaDeTramo: View {
     let modelo: ModeloEditor
     let f: FilaTramo
@@ -249,6 +270,18 @@ struct FilaDeTramo: View {
             CampoVolumen(modelo: modelo, etiqueta: etiquetaCampoVolumen, valor: f.volumen, dibujada: dibujada, mostrarEtiqueta: etiquetas) { v, r in
                 modelo.cambiarVolumenTramo(carril, i, Double(v) / 100, enRafaga: r)
             }
+            if let entrada = f.entrada, let salida = f.salida {
+                CampoFundido(modelo: modelo, etiqueta: "Entrada", valor: entrada, minimo: MusicaProyecto.fundidoTramoMinimo,
+                             maximo: MusicaProyecto.fundidoTramoMaximo, ayuda: ayudaEntradaTramo, dibujada: dibujada,
+                             mostrarEtiqueta: etiquetas) { s, r in
+                    modelo.fijarFundidoTramo(carril, i, entrada: true, s, enRafaga: r)
+                }
+                CampoFundido(modelo: modelo, etiqueta: "Salida", valor: salida, minimo: MusicaProyecto.fundidoTramoMinimo,
+                             maximo: MusicaProyecto.fundidoTramoMaximo, ayuda: ayudaSalidaTramo, dibujada: dibujada,
+                             mostrarEtiqueta: etiquetas) { s, r in
+                    modelo.fijarFundidoTramo(carril, i, entrada: false, s, enRafaga: r)
+                }
+            }
             BotonFila(titulo: f.botonSilencio, tecla: "S") { modelo.ejecutar(.alternarSilencio(carril, i)) }
             BotonFila(titulo: "Quitar tramo", tecla: "⌫") { modelo.ejecutar(.quitarTramo(carril, i)) }
             if ayuda {
@@ -259,13 +292,26 @@ struct FilaDeTramo: View {
 }
 
 /// `.ajustes` de un rango de Audio: desde y hasta, Volumen (confirmar pone un tramo con ese volumen y lo elige), Silenciar,
-/// Cortar el rango y Descartar rango.
+/// Cortar el rango y Descartar rango. En Música no se corta (la música no es parte de la grabación) y, si cabe, la fila
+/// cuenta que se puede tirar de la línea.
 struct FilaDeRangoAudio: View {
     let modelo: ModeloEditor
     let f: FilaRango
+    var carril = Carril.voz
     var dibujada = false
 
     var body: some View {
+        if carril == .musica {
+            ViewThatFits(in: .horizontal) {
+                fila(ayuda: true)
+                fila(ayuda: false)
+            }
+        } else {
+            fila(ayuda: false)
+        }
+    }
+
+    private func fila(ayuda: Bool) -> some View {
         HStack(spacing: 16) {
             let partes = f.desdeHasta.components(separatedBy: " a ")
             HStack(spacing: 4) {
@@ -283,8 +329,35 @@ struct FilaDeRangoAudio: View {
                 if v != 100 || modelo.rangoDeAudioPisaTramos { modelo.ponerTramoEnRango(volumen: Double(v) / 100) }
             }
             BotonFila(titulo: "Silenciar", tecla: "S") { if let r = modelo.rango { modelo.ejecutar(.silenciarRango(r)) } }
-            BotonFila(titulo: "Cortar el rango", tecla: "⌫") { modelo.cortarRangoMarcado() }
+            if carril != .musica { BotonFila(titulo: "Cortar el rango", tecla: "⌫") { modelo.cortarRangoMarcado() } }
             BotonFila(titulo: "Descartar rango", tecla: "esc") { modelo.rango = nil }
+            if ayuda {
+                Text(ayudaRangoMusica).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// `.ajustes` de la música completa: su Entrada y su Salida (los fundidos del comienzo y del final del video).
+struct FilaDeMusica: View {
+    let modelo: ModeloEditor
+    let f: FilaMusica
+    var ayuda = true
+    var dibujada = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CampoFundido(modelo: modelo, etiqueta: "Entrada", valor: f.entrada, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
+                         ayuda: ayudaEntradaMusica, dibujada: dibujada) { s, r in
+                modelo.fijarFundidoMusica(entrada: true, s, enRafaga: r)
+            }
+            CampoFundido(modelo: modelo, etiqueta: "Salida", valor: f.salida, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
+                         ayuda: ayudaSalidaMusica, dibujada: dibujada) { s, r in
+                modelo.fijarFundidoMusica(entrada: false, s, enRafaga: r)
+            }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
         }
     }
 }

@@ -66,14 +66,14 @@ final class BarraAudio: BarraLinea {
     private let margenVertical: CGFloat = 6
 
     /// Voz mide 80 pt ("Audio" / "Voz") y Apps 42 ("Apps"; "Audio" / "Apps" si no hay Voz). `unidaConLaSiguiente`: hay otra
-    /// fila de Audio debajo (Voz, con Apps). La cabecera de Voz lleva Limpiar voz, que cambia `modelo`.
+    /// fila de Audio debajo (Apps bajo Voz, o la pista de Música). La cabecera de Voz lleva Limpiar voz, que cambia `modelo`.
     init(carril: Carril, primera: Bool, ondas: OrigenOndas, modelo: ModeloEditor, unidaConLaSiguiente: Bool = false) {
         self.carril = carril
         self.ondas = ondas
         alto = carril == .voz ? 80 : 42
         titulo = carril == .voz || primera ? "Audio" : "Apps"
         subtitulo = carril == .voz ? "Voz" : (primera ? "Apps" : "")
-        rayaUnida = (arriba: carril == .apps && !primera, abajo: carril == .voz && unidaConLaSiguiente)
+        rayaUnida = (arriba: carril == .apps && !primera, abajo: unidaConLaSiguiente)
         cabecera = CabeceraAudio(titulo: titulo, subtitulo: subtitulo, etiqueta: etiquetaCabeceraAudio(carril, primera: primera),
                                  alto: carril == .voz ? 80 : 42, modelo: carril == .voz ? modelo : nil)
     }
@@ -377,7 +377,9 @@ extension ModeloEditor {
         guard let indice else { avisar(.tramoCorto); return }
         seleccion = .tramo(carril, indice)
         rango = nil
-        if proyecto.tramos(carril)[indice].volumen == 0 { avisar(.tramoSilenciado) }
+        let volumenPuesto = proyecto.tramos(carril)[indice].volumen
+        if volumenPuesto == 0 { avisar(.tramoSilenciado) }
+        else if carril == .musica { avisar(.tramoAl(Int((volumenPuesto * 100).rounded()))) }
     }
 
     /// El rango de Audio marcado pisa algún tramo del carril (poner uno al 100 % sobre él los reemplaza).

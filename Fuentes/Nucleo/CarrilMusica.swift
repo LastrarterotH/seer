@@ -17,10 +17,12 @@ enum GeometriaMusica {
     static let y200 = 9.0, y100 = 18.0, y000 = 38.0
 
     /// La altura de la línea para un volumen pedido `g` (1 = 100 %), en un punto entero.
-    static func y(_ g: Double) -> Double {
+    static func y(_ g: Double) -> Double { yFina(g).rounded() }
+
+    /// Lo mismo sin redondear: para los puntos intermedios de un pedazo curvo de la línea.
+    static func yFina(_ g: Double) -> Double {
         guard g.isFinite else { return y100 }
-        let v = g <= 1 ? y100 + (1 - max(g, 0)) * (y000 - y100) : y100 - (min(g, 2) - 1) * (y100 - y200)
-        return v.rounded()
+        return g <= 1 ? y100 + (1 - max(g, 0)) * (y000 - y100) : y100 - (min(g, 2) - 1) * (y100 - y200)
     }
 }
 
@@ -50,13 +52,38 @@ func pedidoMusica(_ receta: MusicaProyecto, mapa: MapaTiempo) -> Envolvente {
 }
 
 /// Dónde quiebra la línea, en segundos del video final, ordenados y sin repetir: las dos puntas, el fin de la entrada, el
-/// comienzo de la salida y, por tramo, el comienzo de su Entrada, sus dos bordes y el fin de su Salida.
-func quiebresMusica(_ tramos: [TramoMusicaEnLinea], entrada: Double, salida: Double, duracion: Double) -> [Double] {
-    var q = [0, duracion, entrada, duracion - salida]
-    for t in tramos { q += [t.inicio - t.entrada, t.inicio, t.fin, t.fin + t.salida] }
+/// comienzo de la salida y los quiebres de los tramos (`Envolvente.quiebresDeTramos`). `pedido` es `pedidoMusica`.
+func quiebresMusica(_ pedido: Envolvente) -> [Double] {
+    let duracion = pedido.duracionTotal
+    let q = [0, duracion, pedido.entradaTotal, duracion - pedido.salidaTotal] + pedido.quiebresDeTramos()
     var vistos: [Double] = []
     for t in q.map({ min(max($0, 0), max(duracion, 0)) }).sorted() where vistos.last.map({ t - $0 > 1e-9 }) ?? true { vistos.append(t) }
     return vistos
+}
+
+/// Los puntos de la línea, en puntos de la barra: uno por quiebre, con la `x` y la `y` en un punto entero (una recta
+/// horizontal de 2 pt se pinta nítida). Entre dos quiebres la línea es una recta, salvo donde la entrada o la salida de toda
+/// la música pisa la rampa de un tramo: ahí es una curva y lleva un punto cada 3 pt, sin redondear, corregido para que
+/// empalme con sus dos extremos.
+func puntosLineaMusica(_ quiebres: [Double], pedido: (Double) -> Double, x: (Double) -> Double) -> [CGPoint] {
+    var puntos: [CGPoint] = []
+    var anterior: (t: Double, g: Double, x: Double, y: Double)?
+    for t in quiebres {
+        let g = pedido(t)
+        let actual = (t: t, g: g, x: x(t).rounded(), y: GeometriaMusica.y(g))
+        if let a = anterior, actual.x - a.x > 6, abs(pedido((a.t + t) / 2) - (a.g + g) / 2) > 0.004 {
+            let n = Int(((actual.x - a.x) / 3).rounded(.up))
+            let da = a.y - GeometriaMusica.yFina(a.g), db = actual.y - GeometriaMusica.yFina(g)
+            for k in 1..<n {
+                let f = Double(k) / Double(n)
+                puntos.append(CGPoint(x: a.x + (actual.x - a.x) * f,
+                                      y: GeometriaMusica.yFina(pedido(a.t + (t - a.t) * f)) + da + (db - da) * f))
+            }
+        }
+        puntos.append(CGPoint(x: actual.x, y: actual.y))
+        anterior = actual
+    }
+    return puntos
 }
 
 /// Lo que hay bajo el puntero en la pista de Música.
@@ -74,15 +101,14 @@ enum GolpeMusica: Equatable {
     case lineaRango
 }
 
-/// `x` en puntos del área de barras, `y` desde arriba de la barra. Primero los aros (7 pt a la redonda), después los bordes
-/// de los tramos (4 pt) y su interior: a 5 pt de la línea o sobre la pastilla es la línea; lo demás, el cuerpo. Con un rango
-/// marcado, a 5 pt de la línea dentro de él es `lineaRango`. `rango` y `duracion` van en segundos del video final;
-/// `pedido` es `Envolvente.pedido(en:)` de la receta.
+/// `x` en puntos del área de barras, `y` desde arriba de la barra. Primero los aros (7 pt a la redonda; van sobre la línea),
+/// después los bordes de los tramos (4 pt) y su interior: a 5 pt de la línea o sobre la pastilla es la línea; lo demás, el
+/// cuerpo. Con un rango marcado, a 5 pt de la línea dentro de él es `lineaRango`. `rango` y `duracion` van en segundos del
+/// video final; `pedido` es `Envolvente.pedido(en:)` de la receta.
 func golpeMusica(x: Double, y: Double, tramos: [TramoMusicaEnLinea], entrada: Double, salida: Double,
                  rango: (inicio: Double, fin: Double)?, pastillas: [Int: CGRect], pedido: (Double) -> Double,
                  vista: VistaLinea, duracion: Double) -> GolpeMusica {
-    let y100 = GeometriaMusica.y100
-    func cerca(_ tf: Double) -> Bool { abs(x - vista.xFinal(tf)) <= 7 && abs(y - y100) <= 7 }
+    func cerca(_ tf: Double) -> Bool { abs(x - vista.xFinal(tf)) <= 7 && abs(y - GeometriaMusica.y(pedido(tf))) <= 7 }
     for t in tramos {
         if cerca(max(0, t.inicio - t.entrada)) { return .fundido(t.indice, entrada: true) }
         if cerca(min(duracion, t.fin + t.salida)) { return .fundido(t.indice, entrada: false) }
@@ -94,8 +120,7 @@ func golpeMusica(x: Double, y: Double, tramos: [TramoMusicaEnLinea], entrada: Do
         if abs(x - xa) <= 4 { return .borde(t.indice, inicio: true) }
         if abs(x - xb) <= 4 { return .borde(t.indice, inicio: false) }
         guard x > xa, x < xb else { continue }
-        let yv = GeometriaMusica.y(pedido((t.inicio + t.fin) / 2))
-        if abs(y - yv) <= 5 { return .linea(t.indice) }
+        if abs(y - GeometriaMusica.y(pedido(vista.tFinal(x)))) <= 5 { return .linea(t.indice) }
         if let p = pastillas[t.indice], p.contains(CGPoint(x: x, y: y)) { return .linea(t.indice) }
         return .cuerpo(t.indice)
     }

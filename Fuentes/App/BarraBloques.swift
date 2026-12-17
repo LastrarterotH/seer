@@ -25,8 +25,9 @@ func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)?
     case .zoom(let i): return p.zooms.indices.contains(i) ? (p.zooms[i].inicio, p.zooms[i].fin) : nil
     case .camara(let i): return p.camara.indices.contains(i) ? (p.camara[i].inicio, p.camara[i].fin) : nil
     case .tramo(let carril, let i):
-        let tramos = carril == .voz ? p.audio.voz : p.audio.apps
+        let tramos = p.tramos(carril)
         return tramos.indices.contains(i) ? (tramos[i].inicio, tramos[i].fin) : nil
+    case .musica: return nil                     // la música entera no tiene bordes que arrastrar
     case .pedazo(let i): return p.contenido.indices.contains(i) ? (p.contenido[i].inicio, p.contenido[i].fin) : nil
     }
 }

@@ -87,6 +87,9 @@ final class ModeloEditor {
     var musica: EstadoMusica = .apagada
     /// Lo mejor para la receta de ahora, solo con archivo y actividad (decisión 28); lo lee la vista previa.
     private(set) var musicaDisponible: PistaMusica?
+    /// La pista de Música está en la línea de tiempo (`pistaMusicaVisible`). Aparte de `proyecto` para que la línea se rearme
+    /// solo cuando aparece o se va, no con cada cambio.
+    private(set) var pistaMusicaALaVista = false
 
     /// La vista previa con sonido (tarea 8); nil en las muestras. La crea la ventana al abrir el editor.
     @ObservationIgnored var reproductor: ReproductorEditor?
@@ -95,6 +98,8 @@ final class ModeloEditor {
     @ObservationIgnored let miniaturas: CacheMiniaturas
     /// Las ondas de la barra Audio; se cortan al cerrar el editor.
     @ObservationIgnored let ondas: CacheOndas
+    /// Los picos del archivo de la música, para su pista; se cortan al cerrar el editor.
+    @ObservationIgnored let picosMusica = PicosMusica()
     @ObservationIgnored private weak var app: ModeloApp?
     @ObservationIgnored private var turnoAviso = 0
     /// El mapa cambió y la lupa todavía no se acomodó al largo nuevo (espera al final del gesto): si todo estaba a la vista
@@ -166,6 +171,7 @@ final class ModeloEditor {
         mapa = MapaTiempo(contenido: proyecto.contenido, duracion: eventos.duracion)
         vista.mapa = mapa                                            // la línea muestra el video final (decisión 1 de 1.2)
         vista.pps = vista.ppsAjuste(duracion: eventos.duracion)     // se abre con todo a la vista
+        pistaMusicaALaVista = pistaMusicaVisible(proyecto)
         estado.alResultadoDeGuardar { [weak self] bien in
             guard !bien else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.avisar(.noSeGuardo) } }
@@ -189,6 +195,13 @@ final class ModeloEditor {
         }
         if !estado.hayGesto, let antes = vistaAntes { ajustarVistaAlMapa(antes) }
         if nuevo != proyecto { proyecto = nuevo }
+        if pistaMusicaVisible(nuevo) != pistaMusicaALaVista {
+            pistaMusicaALaVista.toggle()
+            if !pistaMusicaALaVista {                  // la pista se fue: lo elegido en ella y su rango se sueltan
+                seleccion = seleccionValida(seleccion, proyecto: nuevo)
+                if rango?.barra == .audio(.musica) { rango = nil }
+            }
+        }
         if puedeDeshacer != estado.puedeDeshacer { puedeDeshacer = estado.puedeDeshacer }
         if puedeRehacer != estado.puedeRehacer { puedeRehacer = estado.puedeRehacer }
         if !estado.hayGesto { gestoDeCampo = false; gestoDeEstilo = false; gestoDeVolumenMusica = false }
@@ -381,6 +394,7 @@ final class ModeloEditor {
     func cerrarCaches() {
         miniaturas.cerrar()
         ondas.cerrar()
+        picosMusica.cerrar()
         limpiador?.cancelar()
         limpiador = nil
         limpiando = nil

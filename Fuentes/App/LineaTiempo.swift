@@ -61,12 +61,22 @@ struct MarcaConAyuda {
     /// Las marcas que se dibujan en la capa pero se explican solas: `LineaTiempo` les pone el globo de ayuda y un elemento
     /// de accesibilidad.
     func marcasConAyuda(_ c: ContextoLinea) -> [MarcaConAyuda]
+    /// El puntero bajo el mouse si la barra tiene partes propias (la línea y los aros de Música); nil lo decide `cursorLinea`
+    /// con el golpe.
+    func cursor(x: CGFloat, y: CGFloat, _ c: ContextoLinea) -> CursorLinea?
+    /// El puntero mientras dura un gesto de la barra; nil lo decide `cursorLinea` con lo que se agarró.
+    func cursorDeGesto() -> CursorLinea?
+    /// El mouse pasa por la barra sin botón apretado (`p`, con `y` desde arriba de la barra) o la dejó (nil).
+    func punteroSobre(_ p: CGPoint?, _ c: ContextoLinea)
 }
 
 extension BarraLinea {
     var cabecera: NSView? { nil }
     var rayaUnida: (arriba: Bool, abajo: Bool) { (false, false) }
     func marcasConAyuda(_ c: ContextoLinea) -> [MarcaConAyuda] { [] }
+    func cursor(x: CGFloat, y: CGFloat, _ c: ContextoLinea) -> CursorLinea? { nil }
+    func cursorDeGesto() -> CursorLinea? { nil }
+    func punteroSobre(_ p: CGPoint?, _ c: ContextoLinea) {}
 }
 
 // MARK: Capa dibujada
@@ -217,6 +227,8 @@ final class LineaTiempo: NSView {
     private var puntaPintada: (texto: String, detalle: String, arrastre: Bool)?
     private var puntaAncho: CGFloat = 0
     private var barraActiva: Int?
+    /// La barra por la que pasa el mouse: al salir de ella se le avisa (`punteroSobre(nil)`).
+    private var barraBajoPuntero: Int?
     /// Lo que se agarró al hacer mouseDown: durante el gesto el puntero sigue siendo el de ese golpe.
     private var golpeGesto: GolpeBarra?
     private var arrastrandoRegla = false
@@ -267,7 +279,7 @@ final class LineaTiempo: NSView {
             ctx.fillPath()
         }
         rastrear({ [weak self] in guard let m = self?.modelo else { return }
-                  _ = m.vista; _ = m.proyecto; _ = m.seleccion; _ = m.rango },
+                  _ = m.vista; _ = m.proyecto; _ = m.seleccion; _ = m.rango; _ = m.musicaDisponible },
                  { [weak self] in self?.alCambiarVista() })
         rastrear({ [weak self] in guard let m = self?.modelo else { return }
                   _ = m.cabezal; _ = m.reproduciendo },
@@ -528,6 +540,13 @@ final class LineaTiempo: NSView {
 
     private var altos: [Double] { barras.map { Double($0.alto) } }
 
+    /// Dónde empieza la primera barra que cumple `donde`, en puntos desde arriba de la línea (con la regla); nil si no está.
+    /// Lo usan las comprobaciones de `--fotografiar`.
+    func arribaDe(_ donde: (BarraLinea) -> Bool) -> CGFloat? {
+        guard let i = barras.firstIndex(where: donde) else { return nil }
+        return MedidasLinea.regla + barras[..<i].reduce(0) { $0 + $1.alto }
+    }
+
     /// El punto dentro de la barra `i`: `y` desde arriba de la barra.
     private func puntoEnBarra(_ i: Int, _ p: CGPoint) -> CGPoint {
         CGPoint(x: p.x, y: p.y - MedidasLinea.regla - barras[..<i].reduce(0) { $0 + $1.alto })
@@ -546,32 +565,52 @@ final class LineaTiempo: NSView {
         case .estirar: NSCursor.resizeLeftRight.set()
         case .mano: NSCursor.openHand.set()
         case .manoCerrada: NSCursor.closedHand.set()
+        case .subirBajar: NSCursor.resizeUpDown.set()
         }
     }
 
     /// El puntero bajo el mouse según lo que hay en la línea en ese punto.
     private func cursorBajo(_ p: CGPoint) -> CursorLinea {
         guard case .barra(let i) = zona(p) else { return .flecha }
-        return cursorLinea(golpe: barras[i].golpe(x: p.x, y: puntoEnBarra(i, p).y, contexto), arrastrando: false)
+        let q = puntoEnBarra(i, p)
+        if let propio = barras[i].cursor(x: q.x, y: q.y, contexto) { return propio }
+        return cursorLinea(golpe: barras[i].golpe(x: q.x, y: q.y, contexto), arrastrando: false)
+    }
+
+    /// El puntero de un gesto en curso: el que diga la barra o, si no, el de lo que se agarró.
+    private func ponerCursorDeGesto() {
+        if let i = barraActiva, let propio = barras[i].cursorDeGesto() { poner(propio) }
+        else if let g = golpeGesto { poner(cursorLinea(golpe: g, arrastrando: true)) }
+    }
+
+    /// Avisa a las barras por cuál pasa el mouse (ninguna con nil), para que resalten lo que queda debajo.
+    private func avisarPuntero(_ p: CGPoint?) {
+        var nueva: Int?
+        if let p, case .barra(let i) = zona(p) { nueva = i }
+        if let antes = barraBajoPuntero, antes != nueva { barras[antes].punteroSobre(nil, contexto) }
+        barraBajoPuntero = nueva
+        if let p, let nueva { barras[nueva].punteroSobre(puntoEnBarra(nueva, p), contexto) }
     }
 
     override func mouseMoved(with e: NSEvent) {
         let p = puntoEnPistas(e)
         let z = zona(p)
-        guard z != .nada else { ponerRecorrido(nil); NSCursor.arrow.set(); return }
+        guard z != .nada else { ponerRecorrido(nil); avisarPuntero(nil); NSCursor.arrow.set(); return }
         ponerRecorrido(tiempoBajoPuntero(x: Double(p.x), vista: modelo.vista, duracion: modelo.eventos.duracion, fps: modelo.fps))
+        avisarPuntero(p)
         poner(cursorBajo(p))
     }
 
     /// AppKit lo pide al reevaluar los cursor rects (tras un redibujo o un cambio de selección); sin esto
     /// devolvía el puntero a la flecha y el de estirar se veía solo a ratos.
     override func cursorUpdate(with e: NSEvent) {
-        if let g = golpeGesto { poner(cursorLinea(golpe: g, arrastrando: true)) }
+        if golpeGesto != nil { ponerCursorDeGesto() }
         else { poner(cursorBajo(puntoEnPistas(e))) }
     }
 
     override func mouseExited(with e: NSEvent) {
         if !arrastrandoRegla, barraActiva == nil { ponerRecorrido(nil) }
+        if barraActiva == nil { avisarPuntero(nil) }
         NSCursor.arrow.set()
     }
 
@@ -607,7 +646,7 @@ final class LineaTiempo: NSView {
         else if let i = barraActiva {
             barras[i].ratonArrastrado(e, en: puntoEnBarra(i, p), contexto)
             // Se repone en cada evento: un redibujo o un cambio de selección no lo devuelve a la flecha.
-            if let g = golpeGesto { poner(cursorLinea(golpe: g, arrastrando: true)) }
+            ponerCursorDeGesto()
         }
     }
 
@@ -762,27 +801,33 @@ struct ZonaLineaDeTiempo: View {
     var body: some View {
         Group {
             if let dibujada { Image(decorative: dibujada, scale: 2).resizable() }
-            else { LineaEnVentana(modelo: modelo) }
+            // La pista de Música aparece y se va con la música de fondo: la línea se arma de nuevo con sus barras de ahora.
+            else { LineaEnVentana(modelo: modelo).id(modelo.pistaMusicaALaVista) }
         }
         .frame(height: dibujada == nil ? nil : MedidasEditor.lineaDeTiempo)
         .frame(maxWidth: .infinity)
     }
 }
 
-/// Las barras de `barrasDelEditor`, en ese orden: un carril de Audio por cada audio grabado (`carrilesConAudio`). Las muestras
-/// pasan los carriles y las ondas pintadas.
+/// Las barras de `barrasDelEditor`, en ese orden: un carril de Audio por cada audio grabado (`carrilesConAudio`) y la pista de
+/// Música si la música de fondo está encendida. Las muestras pasan los carriles y las ondas pintadas.
 @MainActor
 func barrasDeLaVentana(_ m: ModeloEditor, miniaturas: OrigenMiniaturas? = nil, carriles: [Carril]? = nil,
                        ondas: OrigenOndas? = nil) -> [BarraLinea] {
     let carriles = carriles ?? carrilesConAudio(eventos: m.eventos, carpeta: m.carpeta)
-    return barrasDelEditor(eventos: m.eventos, proyecto: m.proyecto, carriles: carriles).compactMap { b -> BarraLinea? in
+    let lista = barrasDelEditor(eventos: m.eventos, proyecto: m.proyecto, carriles: carriles)
+    let conMusica = lista.contains(.audio(.musica))
+    return lista.compactMap { b -> BarraLinea? in
         switch b {
         case .contenido: return BarraContenido(miniaturas: miniaturas ?? .cache(m.miniaturas))
         case .zoom: return BarraZoom(modelo: m)
         case .camara: return BarraCamara()
+        case .audio(.musica):
+            return BarraMusica(primera: carriles.isEmpty, modelo: m)
         case .audio(let carril):
+            // La raya de color sigue hacia abajo si hay otro carril de Audio después: Apps bajo Voz, o la pista de Música.
             return BarraAudio(carril: carril, primera: carril == carriles.first, ondas: ondas ?? .cache(m.ondas), modelo: m,
-                              unidaConLaSiguiente: carril == .voz && carriles.count > 1)
+                              unidaConLaSiguiente: carril != carriles.last || conMusica)
         }
     }
 }

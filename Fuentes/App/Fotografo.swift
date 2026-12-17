@@ -21,6 +21,7 @@ import SwiftUI
 @MainActor
 enum Fotografo {
     static func correr(_ a: [String]) -> Never {
+        setlinebuf(stdout)                            // si algo se cae a mitad de camino, lo impreso hasta ahí queda
         var a = a
         let conPuntero = a.last == "--puntero"
         if conPuntero { a.removeLast() }
@@ -104,6 +105,7 @@ enum Fotografo {
             if CGImageDestinationFinalize(d) { escritos.append(url) }
         }
         escritos += musicaConVentanaChica(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+        escritos += pistaDeMusica(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
         return escritos
@@ -319,6 +321,261 @@ enum Fotografo {
         guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return [] }
         CGImageDestinationAddImage(d, foto, nil)
         return CGImageDestinationFinalize(d) ? [url] : []
+    }
+
+    /// La pista de Música, por el camino del mouse de verdad pero sin tocar el del Mac (los eventos se le entregan a la
+    /// ventana de prueba con `sendEvent`): marcar un rango, tirar de la línea dentro del rango (nace el tramo), tirar de la
+    /// línea del tramo, los aros de fundido, los bordes, el cuerpo, las dos puntas de la música, la cabecera, los menús y ⌫
+    /// sobre un rango. Imprime lo que pasó en cada paso y deja una foto por estado (`editor-real-pista-musica-…`). Necesita
+    /// una grabación con la música de fondo encendida; el editor guarda lo que cambia, así que se le pasa una copia.
+    private static func pistaDeMusica(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        guard pistaMusicaVisible(modelo.proyecto) else {
+            print("Pista de música: la grabación no tiene la música encendida, no se prueba.")
+            return []
+        }
+        func lineaDeTiempo(_ v: NSView?) -> LineaTiempo? {
+            guard let v else { return nil }
+            if let l = v as? LineaTiempo { return l }
+            for h in v.subviews { if let l = lineaDeTiempo(h) { return l } }
+            return nil
+        }
+        func cabeceraMusica(_ v: NSView?) -> CabeceraMusica? {
+            guard let v else { return nil }
+            if let c = v as? CabeceraMusica { return c }
+            for h in v.subviews { if let c = cabeceraMusica(h) { return c } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func foto(_ nombre: String) {
+            girar(0.5)
+            guard let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor) else { return }
+            let url = carpeta.appendingPathComponent("editor-real-pista-musica-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        let limite = Date().addingTimeInterval(40)
+        while modelo.musicaDisponible == nil && Date() < limite { girar(0.2) }
+        modelo.pestanaEstilo = .fondo
+        modelo.seleccion = nil
+        modelo.rango = nil
+        girar(1.5)                                    // los picos de la onda
+        guard let linea = lineaDeTiempo(ventana.contentView), let arriba = linea.arribaDe({ $0 is BarraMusica }) else {
+            print("Pista de música: no encontré la línea de tiempo o su carril.")
+            return []
+        }
+        print("Pista de música: archivo \(modelo.musicaDisponible == nil ? "sin llegar" : "listo"); la línea mide \(Int(linea.bounds.height)) pt "
+              + "de alto y el carril empieza a los \(Int(arriba)); ventana \(Int(ventana.frame.width)) × \(Int(ventana.frame.height))")
+        foto("1-sin-tramos")
+
+        let largo = modelo.mapa.duracionFinal
+        /// Un punto del carril en coordenadas de la ventana: `tf` en segundos del video final, `y` desde arriba del carril.
+        func punto(_ tf: Double, _ y: Double) -> NSPoint {
+            linea.convert(NSPoint(x: CGFloat(modelo.vista.xFinal(tf)) + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - (arriba + CGFloat(y))),
+                          to: nil)
+        }
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                               pressure: tipo == .leftMouseUp || tipo == .mouseMoved ? 0 : 1)
+        }
+        func bajar(_ p: NSPoint) { if let e = evento(.leftMouseDown, p) { ventana.sendEvent(e) }; girar(0.05) }
+        func llevar(de a: NSPoint, a b: NSPoint, pasos: Int = 10) {
+            for k in 1...pasos {
+                let f = CGFloat(k) / CGFloat(pasos)
+                if let e = evento(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)) { ventana.sendEvent(e) }
+                girar(0.02)
+            }
+        }
+        func soltar(_ p: NSPoint) { if let e = evento(.leftMouseUp, p) { ventana.sendEvent(e) }; girar(0.3) }
+        func arrastrar(de a: NSPoint, a b: NSPoint) { bajar(a); llevar(de: a, a: b); soltar(b) }
+        func pasar(_ p: NSPoint) { if let e = evento(.mouseMoved, p) { linea.mouseMoved(with: e) }; girar(0.2) }
+        func tramos() -> String {
+            modelo.proyecto.tramos(.musica).map { t in
+                let f = fundidos(de: t, carril: .musica)
+                return String(format: "[%.2f a %.2f s, %d %%, entrada %.1f, salida %.1f]", t.inicio, t.fin, Int((t.volumen * 100).rounded()),
+                              f.entrada, f.salida)
+            }.joined(separator: " ")
+        }
+        func estado() -> String { "tramos \(tramos().isEmpty ? "ninguno" : tramos()); elegido \(String(describing: modelo.seleccion)); "
+            + "rango \(modelo.rango.map { String(format: "%.2f a %.2f", $0.inicio, $0.fin) } ?? "ninguno")" }
+        func y(_ g: Double) -> Double { GeometriaMusica.y(g) }
+        /// La altura de la línea en el segundo `tf` del video final: ahí van los aros.
+        func enLinea(_ tf: Double) -> Double {
+            guard let receta = modelo.proyecto.audio.musica else { return GeometriaMusica.y100 }
+            return GeometriaMusica.y(pedidoMusica(receta, mapa: modelo.mapa).pedido(en: tf))
+        }
+
+        // 1. Arrastrar de lado en vacío marca un rango.
+        let ra = largo * 0.22, rb = largo * 0.40
+        arrastrar(de: punto(ra, 30), a: punto(rb, 30))
+        print("Arrastre de lado en vacío (\(String(format: "%.2f a %.2f", ra, rb)) s del video): \(estado())")
+        pasar(punto((ra + rb) / 2, y(1)))
+        foto("2-rango-con-el-mouse-en-la-linea")
+
+        // 2. Tirar de la línea dentro del rango, 24 pt hacia abajo: nace el tramo y queda al 40 %. La foto, con el botón apretado.
+        let medio = (ra + rb) / 2
+        let pasosAntes = modelo.puedeDeshacer
+        bajar(punto(medio, y(1)))
+        llevar(de: punto(medio, y(1)), a: punto(medio, y(1) + 24))
+        foto("3-tirando-de-la-linea")
+        soltar(punto(medio, y(1) + 24))
+        print("Tirar 24 pt hacia abajo de la línea dentro del rango: \(estado()); aviso: \(modelo.aviso ?? "ninguno"); "
+              + "se podía deshacer antes: \(pasosAntes)")
+        modelo.deshacer()
+        girar(0.3)
+        print("Un deshacer después: \(estado())")
+        modelo.rehacer()
+        girar(0.3)
+        print("Un rehacer después: \(estado())")
+        if modelo.proyecto.tramos(.musica).isEmpty { print("Pista de música: no nació el tramo; no sigo."); return escritos }
+        modelo.seleccion = .tramo(.musica, 0)
+
+        // 3. Tirar de la línea del tramo 44 pt hacia arriba: de 40 % a 150 %.
+        func tramo(_ i: Int) -> (inicio: Double, fin: Double, volumen: Double, entrada: Double, salida: Double) {
+            let t = modelo.proyecto.tramos(.musica)[i]
+            let f = fundidos(de: t, carril: .musica)
+            return (modelo.vista.aFinal(t.inicio), modelo.vista.aFinal(t.fin), t.volumen, f.entrada, f.salida)
+        }
+        var t = tramo(0)
+        var mitad = (t.inicio + t.fin) / 2
+        arrastrar(de: punto(mitad - 1.2, y(t.volumen)), a: punto(mitad - 1.2, y(t.volumen) - 44))
+        print("Tirar 44 pt hacia arriba de la línea del tramo: \(estado())")
+
+        // 4. El aro de la Entrada, 1,5 s más a la izquierda; el de la Salida, 2 s más a la derecha.
+        t = tramo(0)
+        arrastrar(de: punto(t.inicio - t.entrada, enLinea(t.inicio - t.entrada)), a: punto(t.inicio - t.entrada - 1.5, y(1) + 6))
+        print("Aro de la Entrada 1,5 s a la izquierda: \(estado())")
+        t = tramo(0)
+        arrastrar(de: punto(t.fin + t.salida, enLinea(t.fin + t.salida)), a: punto(t.fin + t.salida + 2, y(1) - 5))
+        print("Aro de la Salida 2 s a la derecha: \(estado())")
+
+        // 5. El borde derecho, 2 s más allá; el cuerpo, 3 s a la izquierda.
+        t = tramo(0)
+        arrastrar(de: punto(t.fin, 32), a: punto(t.fin + 2, 32))
+        print("Borde derecho 2 s a la derecha: \(estado())")
+        t = tramo(0)
+        mitad = (t.inicio + t.fin) / 2
+        arrastrar(de: punto(mitad, 33), a: punto(mitad - 3, 33))
+        print("Cuerpo 3 s a la izquierda: \(estado())")
+
+        // 6. Las puntas de la música: la entrada a 2 s y la salida a 3 s.
+        arrastrar(de: punto(0, enLinea(0)), a: punto(2, y(1) + 8))
+        arrastrar(de: punto(largo, enLinea(largo)), a: punto(largo - 3, y(1) + 8))
+        print("Puntas: entrada \(modelo.proyecto.audio.musica?.entrada ?? -1) s, salida \(modelo.proyecto.audio.musica?.salida ?? -1) s; "
+              + "elegido \(String(describing: modelo.seleccion))")
+        foto("4-musica-completa-elegida")
+
+        // 7. Otros dos tramos, pegados entre sí (un silencio y uno al 60 %), con las órdenes de la app.
+        let sa = modelo.vista.aGrabacion(largo * 0.62), sb = modelo.vista.aGrabacion(largo * 0.74), sc = modelo.vista.aGrabacion(largo * 0.86)
+        modelo.rango = RangoMarcado(barra: .audio(.musica), inicio: sa, fin: sb)
+        girar(0.3)
+        foto("5-rango-en-musica")
+        if let r = modelo.rango { modelo.ejecutar(.silenciarRango(r)) }
+        girar(0.3)
+        print("Silenciar el rango: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        modelo.rango = RangoMarcado(barra: .audio(.musica), inicio: sb, fin: sc)
+        modelo.ponerTramoEnRango(volumen: 0.6)
+        girar(0.3)
+        print("Volumen 60 % sobre un rango, desde la fila: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        foto("6-tres-tramos-uno-elegido")
+
+        // 8. El mouse sobre la línea del primer tramo y sobre su aro de Entrada.
+        modelo.seleccion = nil
+        t = tramo(0)
+        pasar(punto((t.inicio + t.fin) / 2 + 1.5, y(t.volumen)))
+        foto("7-mouse-en-la-linea-del-tramo")
+        pasar(punto(t.inicio - t.entrada, enLinea(t.inicio - t.entrada)))
+        foto("8-mouse-en-el-aro")
+        pasar(punto(largo * 0.5, 60))
+
+        // 9. Los menús de clic derecho, sin abrirlos.
+        func menu(_ p: NSPoint) -> [String] {
+            guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return [] }
+            return linea.menu(for: e)?.items.map(\.title) ?? []
+        }
+        t = tramo(0)
+        print("Clic derecho en el primer tramo: \(menu(punto((t.inicio + t.fin) / 2, 30))); en el silencio: "
+              + "\(menu(punto((tramo(1).inicio + tramo(1).fin) / 2, 30))); en vacío: \(menu(punto(largo * 0.5, 30)))")
+
+        // 10. ⌫ sobre un rango en Música no corta el video.
+        let pedazos = modelo.proyecto.contenido.count
+        let cortados = modelo.proyecto.contenido.filter(\.cortado).count
+        modelo.seleccion = nil
+        modelo.rango = RangoMarcado(barra: .audio(.musica), inicio: modelo.vista.aGrabacion(largo * 0.45), fin: modelo.vista.aGrabacion(largo * 0.52))
+        girar(0.3)
+        print("Clic derecho dentro del rango: \(menu(punto(largo * 0.48, 30)))")
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: ventana.windowNumber, context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}",
+                                    isARepeat: false, keyCode: 51) {
+            ventana.sendEvent(e)
+            girar(0.4)
+        }
+        print("⌫ sobre un rango en Música: pedazos \(pedazos) → \(modelo.proyecto.contenido.count), cortados \(cortados) → "
+              + "\(modelo.proyecto.contenido.filter(\.cortado).count); aviso: \(modelo.aviso ?? "ninguno")")
+        foto("9-aviso-no-se-corta")
+        modelo.rango = nil
+
+        // 11. La cabecera elige la música completa.
+        modelo.seleccion = nil
+        let cabecera = cabeceraMusica(ventana.contentView)
+        _ = cabecera?.accessibilityPerformPress()
+        girar(0.3)
+        print("Cabecera de Música (\(cabecera?.accessibilityLabel() ?? "no la encontré")): elegido \(String(describing: modelo.seleccion))")
+
+        // Cuánto tarda cada paso de un arrastre de la línea (el modelo, la mezcla en vivo y el redibujo de la pista).
+        t = tramo(0)
+        mitad = (t.inicio + t.fin) / 2
+        let desde = punto(mitad + 2, y(t.volumen))
+        bajar(desde)
+        var tiempos: [Double] = []
+        for k in 1...60 {
+            let dy = CGFloat(k <= 30 ? k : 60 - k)                    // 30 pt hacia abajo y de vuelta
+            guard let e = evento(.leftMouseDragged, NSPoint(x: desde.x, y: desde.y - dy)) else { continue }
+            let t0 = ProcessInfo.processInfo.systemUptime
+            ventana.sendEvent(e)
+            CATransaction.flush()
+            tiempos.append((ProcessInfo.processInfo.systemUptime - t0) * 1000)
+            girar(0.01)
+        }
+        soltar(desde)
+        tiempos.sort()
+        print(String(format: "Arrastre de la línea, 60 pasos: mediana %.2f ms, el peor %.2f ms por paso; ", tiempos[tiempos.count / 2], tiempos.last ?? 0)
+              + estado())
+
+        // 12. Con la lupa: cuatro veces más cerca, sobre el primer tramo.
+        let ppsAntes = modelo.vista.pps, origenAntes = modelo.vista.t0
+        modelo.seleccion = .tramo(.musica, 0)
+        modelo.vista.pps = ppsAntes * 4
+        modelo.vista.t0 = max(0, tramo(0).inicio - 4)
+        girar(0.8)
+        foto("10-con-lupa")
+        modelo.vista.pps = ppsAntes
+        modelo.vista.t0 = origenAntes
+
+        // 13. La ventana en su mínimo, con un tramo elegido: la fila con todos sus campos.
+        let marco = ventana.frame
+        let chica = ventana.frameRect(forContentRect: NSRect(origin: .zero, size: ventana.contentMinSize)).size
+        ventana.setFrame(NSRect(x: marco.minX, y: marco.maxY - chica.height, width: chica.width, height: chica.height), display: true)
+        girar(0.8)
+        foto("11-ventana-minima")
+        ventana.setFrame(marco, display: true)
+        girar(0.6)
+
+        // 14. Apagar la música quita la pista; encenderla la trae de vuelta con sus tramos.
+        let receta = modelo.proyecto.audio.musica
+        modelo.cambiar { $0.audio.musica?.encendida = false }
+        girar(0.8)
+        let sinPista = lineaDeTiempo(ventana.contentView)
+        print("Música apagada: la línea mide \(Int(sinPista?.bounds.height ?? -1)) pt; carril de Música \(sinPista?.arribaDe { $0 is BarraMusica } == nil ? "fuera" : "sigue"); "
+              + "elegido \(String(describing: modelo.seleccion))")
+        foto("12-musica-apagada")
+        modelo.cambiar { $0.audio.musica = receta }
+        girar(0.8)
+        let conPista = lineaDeTiempo(ventana.contentView)
+        print("Música encendida otra vez: la línea mide \(Int(conPista?.bounds.height ?? -1)) pt; \(estado())")
+        return escritos
     }
 
     /// Un pedazo cortado, por el camino de las teclas y los clics de verdad pero sin tocar el teclado ni el mouse del Mac:

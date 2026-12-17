@@ -179,15 +179,64 @@ func pruebasCarrilMusica() {
         try cerca(e.pedido(en: 21), 1, 1e-12)
     }
 
-    prueba("pista de música: entre dos tramos pegados va derecho de uno al otro") {
+    prueba("pista de música: dos tramos cerca, el paso va de aro a aro") {
+        // 3 s de hueco contra 2 s de Salida y 2 de Entrada: se pisan de 21 a 22. Hasta 21 sale el primero, desde 22 entra el
+        // segundo y entre los dos va una recta.
         let e = pedidoMusica(recetaMusica(tramos: [tramo(10, 20, 0.5, entrada: 1, salida: 2), tramo(23, 30, 1.5, entrada: 2, salida: 1)]),
                              mapa: .identidad(duracion: 60))
         try cerca(e.pedido(en: 20), 0.5, 1e-12)
-        try cerca(e.pedido(en: 21.5), 1.0, 1e-12)               // 3 s de hueco contra 2 + 2 de fundidos: una recta de 0,5 a 1,5
+        try cerca(e.pedido(en: 20.5), 0.625, 1e-12)
+        try cerca(e.pedido(en: 21), 0.75, 1e-12)
+        try cerca(e.pedido(en: 21.5), 1.0, 1e-12)
+        try cerca(e.pedido(en: 22), 1.25, 1e-12)
+        try cerca(e.pedido(en: 22.5), 1.375, 1e-12)
         try cerca(e.pedido(en: 23), 1.5, 1e-12)
+        try igual(quiebresMusica(e), [0, 9, 10, 20, 21, 22, 23, 30, 31, 60])
         let lejos = pedidoMusica(recetaMusica(tramos: [tramo(10, 20, 0.5, entrada: 1, salida: 1), tramo(25, 30, 1.5, entrada: 1, salida: 1)]),
                                  mapa: .identidad(duracion: 60))
         try cerca(lejos.pedido(en: 22.5), 1, 1e-12)             // con hueco de sobra vuelve al volumen normal
+        try igual(quiebresMusica(lejos), [0, 9, 10, 20, 21, 24, 25, 30, 31, 60])
+    }
+
+    prueba("pista de música: dos tramos pegados nunca saltan") {
+        // Un silencio y, pegado, uno al 60 %: sube desde 1 s antes del borde (la Entrada del segundo) hasta 1 s después (la
+        // Salida del primero), sin escalón en el borde.
+        let e = pedidoMusica(recetaMusica(tramos: [tramo(10, 20, 0), tramo(20, 30, 0.6)]), mapa: .identidad(duracion: 60))
+        try cerca(e.pedido(en: 15), 0, 1e-12)
+        try cerca(e.pedido(en: 19), 0, 1e-12)
+        try cerca(e.pedido(en: 19.5), 0.15, 1e-12)
+        try cerca(e.pedido(en: 20), 0.3, 1e-12)
+        try cerca(e.pedido(en: 20.5), 0.45, 1e-12)
+        try cerca(e.pedido(en: 21), 0.6, 1e-12)
+        try cerca(e.pedido(en: 25), 0.6, 1e-12)
+        try igual(quiebresMusica(e), [0, 9, 10, 19, 21, 30, 31, 60])       // el borde compartido no quiebra la línea
+        // De muestra en muestra (a 48 kHz) el volumen nunca cambia más de lo que da la rampa más corta: sin chasquidos.
+        let varios = pedidoMusica(recetaMusica(tramos: [tramo(5, 5.3, 2, entrada: 0.1, salida: 0.1), tramo(5.3, 5.6, 0, entrada: 0.1, salida: 0.1),
+                                                        tramo(5.6, 9, 1.5, entrada: 3, salida: 0.1), tramo(9.05, 12, 0.2, entrada: 0.1, salida: 5)],
+                                                entrada: 1, salida: 1), mapa: .identidad(duracion: 14))
+        var mayor = 0.0, anterior = varios.pedido(en: 0)
+        for k in 1...(14 * 48_000) {
+            let g = varios.pedido(en: Double(k) / 48_000)
+            mayor = max(mayor, abs(g - anterior))
+            anterior = g
+        }
+        try esperar(mayor < 2.0 / (0.05 * 48_000), "el volumen salta \(mayor) de una muestra a la siguiente")
+    }
+
+    prueba("pista de música: un tramo corto entre dos pasos llega a su valor") {
+        // 0,4 s al 50 % pegado a uno al 150 % con 1 s de Entrada: el paso no empieza antes de la mitad del corto.
+        let e = pedidoMusica(recetaMusica(tramos: [tramo(10, 10.4, 0.5), tramo(10.4, 20, 1.5)]), mapa: .identidad(duracion: 60))
+        try cerca(e.pedido(en: 9.5), 0.75, 1e-12)               // su Entrada, como si estuviera solo
+        try cerca(e.pedido(en: 10), 0.5, 1e-12)
+        try cerca(e.pedido(en: 10.2), 0.5, 1e-12)
+        try cerca(e.pedido(en: 10.8), 1.0, 1e-12)               // de 10,2 a 11,4 sube de 0,5 a 1,5
+        try cerca(e.pedido(en: 11.4), 1.5, 1e-12)
+        // Tres pegados: el del medio se alcanza en su mitad y los dos pasos no se pisan.
+        let tres = pedidoMusica(recetaMusica(tramos: [tramo(10, 12, 0), tramo(12, 12.5, 1), tramo(12.5, 15, 0)]), mapa: .identidad(duracion: 60))
+        try cerca(tres.pedido(en: 11), 0, 1e-12)
+        try cerca(tres.pedido(en: 12.25), 1, 1e-12)
+        try cerca(tres.pedido(en: 13.5), 0, 1e-12)
+        try igual(quiebresMusica(tres), [0, 9, 10, 11, 12.25, 13.5, 15, 16, 60])
     }
 
     prueba("pista de música: entrada y salida de toda la música") {
@@ -273,6 +322,7 @@ func pruebasCarrilMusica() {
         try igual(seleccionValida(.musica, proyecto: p), .musica)
         p.audio.musica?.encendida = false
         try igual(seleccionValida(.musica, proyecto: p), nil)
+        try igual(seleccionValida(.tramo(.musica, 0), proyecto: p), nil)   // con la música apagada su pista no se ve
         p.audio.musica = nil
         try igual(seleccionValida(.tramo(.musica, 0), proyecto: p), nil)
     }
@@ -311,10 +361,27 @@ func pruebasCarrilMusica() {
     }
 
     prueba("pista de música: dónde quiebra la línea") {
-        let v = vista60()
         let receta = recetaMusica(tramos: [tramo(0.5, 4, 0.5), tramo(57, 59.5, 0)], entrada: 2, salida: 0)
-        let q = quiebresMusica(tramosMusicaEnLinea(receta.tramos, vista: v), entrada: 2, salida: 0, duracion: 60)
-        try igual(q, [0, 0.5, 2, 4, 5, 56, 57, 59.5, 60])
+        try igual(quiebresMusica(pedidoMusica(receta, mapa: .identidad(duracion: 60))), [0, 0.5, 2, 4, 5, 56, 57, 59.5, 60])
+    }
+
+    prueba("pista de música: los puntos de la línea") {
+        let v = vista60()
+        // Todo rectas: un punto por quiebre, en puntos enteros.
+        let recto = pedidoMusica(recetaMusica(tramos: [tramo(25.5, 29.5, 1.5)]), mapa: .identidad(duracion: 60))
+        let puntos = puntosLineaMusica(quiebresMusica(recto), pedido: { recto.pedido(en: $0) }, x: { v.xFinal($0) })
+        try igual(puntos, [CGPoint(x: 14, y: 18), CGPoint(x: 259, y: 18), CGPoint(x: 269, y: 14), CGPoint(x: 309, y: 14), CGPoint(x: 319, y: 18),
+                           CGPoint(x: 614, y: 18)])
+        // La entrada de la música (4 s) pisa la Entrada de un silencio (de 1 a 3 s): ahí la línea es curva y lleva más puntos.
+        let curvo = pedidoMusica(recetaMusica(tramos: [tramo(3, 10, 0, entrada: 2)], entrada: 4), mapa: .identidad(duracion: 60))
+        try igual(quiebresMusica(curvo), [0, 1, 3, 4, 10, 11, 60])
+        let c = puntosLineaMusica(quiebresMusica(curvo), pedido: { curvo.pedido(en: $0) }, x: { v.xFinal($0) })
+        try igual(c.count, 7 + 6)                                    // 20 pt de curva: un punto cada 3
+        try igual(c[1], CGPoint(x: 24, y: 33)); try igual(c[8], CGPoint(x: 44, y: 38))
+        try esperar(zip(c, c.dropFirst()).allSatisfy { $0.x < $1.x }, "los puntos van de izquierda a derecha")
+        let t = 1 + 2 * 3.0 / 7
+        try cerca(Double(c[4].y), GeometriaMusica.yFina(t / 4 * (1 - (t - 1) / 2)), 1e-9)
+        try esperar(Double(c[4].y) < 33, "la curva sube sobre la recta entre sus extremos")
     }
 
     prueba("pista de música: qué se agarra") {
@@ -332,6 +399,22 @@ func pruebasCarrilMusica() {
         try igual(golpe(289, 30, receta, pastillas: [0: CGRect(x: 275, y: 22, width: 28, height: 18)]), .linea(0))
         try igual(golpe(400, 18, receta), .nada)
         try igual(golpe(34, 30, receta), .nada)                              // el aro tiene 7 pt a la redonda
+    }
+
+    prueba("pista de música: los aros van sobre la línea") {
+        // Un silencio de 10 a 20 (x de 114 a 214) y, pegado, uno al 60 %: el aro de la Entrada del segundo cae 1 s antes del
+        // borde, dentro del silencio, a la altura del silencio (y = 38); el de la Salida del primero, sobre el 60 % (y = 26).
+        let receta = recetaMusica(tramos: [tramo(10, 20, 0), tramo(20, 30, 0.6)])
+        try igual(golpe(204, 38, receta), .fundido(1, entrada: true))
+        try igual(golpe(224, 26, receta), .fundido(0, entrada: false))
+        try igual(golpe(204, 18, receta), .cuerpo(0))                        // arriba, donde iría con el tramo solo, ya no hay aro
+        try igual(golpe(208, 36, receta), .fundido(1, entrada: true))        // a 7 pt a la redonda manda el aro
+        try igual(golpe(190, 38, receta), .linea(0))                         // más allá, la línea del silencio
+        try igual(golpe(190, 24, receta), .cuerpo(0))
+        // Bajo la entrada de la música (4 s) el aro de un tramo baja con la línea: en el segundo 1 pide el 25 % (y = 33).
+        let conEntrada = recetaMusica(tramos: [tramo(2, 10, 1.5)], entrada: 4)
+        try igual(golpe(24, 33, conEntrada), .fundido(0, entrada: true))
+        try igual(golpe(24, 18, conEntrada), .nada)
     }
 
     prueba("pista de música: la línea dentro del rango marcado") {
