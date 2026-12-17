@@ -199,6 +199,8 @@ final class LineaTiempo: NSView {
     private let modelo: ModeloEditor
     private let barras: [BarraLinea]
     private let altoTotal: CGFloat                     // regla y barras
+    /// El alto que pide a la ventana: la regla, las barras y el filete de arriba.
+    var altoNecesario: CGFloat { altoTotal + 1 }
     private let filete = CALayer()
     private let capaCabeceras = CapaDibujada()
     private let pistas = CALayer()                     // recorta lo que se sale del área de barras
@@ -762,7 +764,7 @@ struct ZonaLineaDeTiempo: View {
             if let dibujada { Image(decorative: dibujada, scale: 2).resizable() }
             else { LineaEnVentana(modelo: modelo) }
         }
-        .frame(height: MedidasEditor.lineaDeTiempo)
+        .frame(height: dibujada == nil ? nil : MedidasEditor.lineaDeTiempo)
         .frame(maxWidth: .infinity)
     }
 }
@@ -792,4 +794,9 @@ private struct LineaEnVentana: NSViewRepresentable {
         LineaTiempo(modelo: modelo, barras: barrasDeLaVentana(modelo))
     }
     func updateNSView(_ v: LineaTiempo, context: Context) {}
+    /// Mide lo que ocupan sus barras: una grabación sin cámara ni audio no deja una franja vacía bajo el Zoom, y ese
+    /// alto se lo llevan la vista previa y el panel de estilos. Con todas las barras son los 321 pt de siempre.
+    func sizeThatFits(_ propuesta: ProposedViewSize, nsView: LineaTiempo, context: Context) -> CGSize? {
+        CGSize(width: propuesta.replacingUnspecifiedDimensions().width, height: nsView.altoNecesario)
+    }
 }
