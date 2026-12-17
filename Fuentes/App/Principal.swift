@@ -26,6 +26,8 @@ enum Principal {
             exportar(Array(a.dropFirst()))
         case "--cuadro":
             cuadro(Array(a.dropFirst()))
+        case "--medir-captura":
+            MainActor.assumeIsolated { MedirCaptura.correr(Array(a.dropFirst())) }
         default:
             usoYSalir()
         }
@@ -265,6 +267,9 @@ enum Principal {
           --cuadro <carpeta> <segundo> <png>
                                          guarda un cuadro compuesto como imagen
           --dibujar <carpeta>            dibuja muestras PNG del panel y del ícono con datos de ejemplo
+          --medir-captura <carpeta> [ancho alto]
+                                         captura una ventana de prueba propia y guarda cómo llegan sus píxeles;
+                                         lánzalo con: open -n -W -a /Applications/Seer.app --args --medir-captura …
         """)
         exit(codigo)
     }

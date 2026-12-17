@@ -168,11 +168,24 @@ private final class SalidaPantalla: NSObject, SCStreamOutput, SCStreamDelegate {
     var alCaer: ((CausaCaida) -> Void)?
     init(_ e: EscritorDeVideo) { escritor = e }
 
+    private let candado = NSLock()
+    private var _reescalado: Double?
+    private var mirados = 0
+    /// La escala con que el sistema dice haber entregado el contenido, si no fue 1: entonces lo reescaló para calzarlo en el
+    /// video y la grabación quedó menos nítida (ver `medidasDeCaptura`). Se mira en los primeros cuadros; nil si llegó bien.
+    var reescalado: Double? { candado.lock(); defer { candado.unlock() }; return _reescalado }
+
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of tipo: SCStreamOutputType) {
         guard tipo == .screen, CMSampleBufferIsValid(buffer),
               let infos = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let crudo = infos.first?[.status] as? Int, SCFrameStatus(rawValue: crudo) == .complete
         else { return }
+        if mirados < 30 {   // solo esta cola toca `mirados`
+            mirados += 1
+            if let e = (infos.first?[.contentScale] as? NSNumber)?.doubleValue, abs(e - 1) > 0.0005 {
+                candado.lock(); _reescalado = e; candado.unlock()
+            }
+        }
         escritor.agregar(buffer)
     }
 
@@ -323,14 +336,39 @@ struct ResultadoCaptura { var eventos: Eventos?; var avisos: [Aviso]; var cuadro
 /// Zona y pantalla en coordenadas globales de macOS (origen abajo a la izquierda). Recorta la zona a la pantalla.
 /// `fuente` queda en puntos locales de la pantalla con origen arriba a la izquierda (lo que pide `sourceRect`);
 /// `ancho` y `alto` en píxeles, redondeados hacia abajo a pares. nil si lo recortado mide menos de 64 puntos por lado.
+///
+/// `fuente` empieza en un píxel entero y mide justo `ancho` × `alto` píxeles. Si midiera un píxel más (una zona de lado
+/// impar en una pantalla sin Retina) o empezara entre dos píxeles, ScreenCaptureKit la reescalaría para calzarla en el
+/// video y toda la grabación quedaría blanda (ver `medidasDeCaptura`).
 func geometriaZona(_ zona: CGRect, pantalla: CGRect, escala: Double) -> (fuente: CGRect, ancho: Int, alto: Int)? {
     let r = zona.standardized.intersection(pantalla.standardized)
-    guard !r.isNull, r.width >= 64, r.height >= 64 else { return nil }
-    let fuente = CGRect(x: r.minX - pantalla.minX, y: pantalla.maxY - r.maxY, width: r.width, height: r.height)
-    func par(_ v: Double) -> Int { Int(v.rounded(.down)) & ~1 }
-    let ancho = par(fuente.width * escala), alto = par(fuente.height * escala)
+    guard !r.isNull, r.width >= 64, r.height >= 64, escala > 0 else { return nil }
+    // El margen mínimo es para las restas con decimales: 449,99999999999994 son 450 píxeles.
+    func par(_ v: Double) -> Int { Int((v + 1e-6).rounded(.down)) & ~1 }
+    let x = (Double(r.minX - pantalla.minX) * escala).rounded() / escala
+    let y = (Double(pantalla.maxY - r.maxY) * escala).rounded() / escala
+    // Al llevar el origen al píxel la zona puede correrse medio píxel: no se sale de la pantalla.
+    let ancho = min(par(Double(r.width) * escala), par((Double(pantalla.width) - x) * escala))
+    let alto = min(par(Double(r.height) * escala), par((Double(pantalla.height) - y) * escala))
     guard ancho > 0, alto > 0 else { return nil }
-    return (fuente, ancho, alto)
+    return (CGRect(x: x, y: y, width: Double(ancho) / escala, height: Double(alto) / escala), ancho, alto)
+}
+
+/// Las medidas del video para grabar un contenido de `puntos` (una ventana o una pantalla entera) a `escala` píxeles por
+/// punto: pares, redondeadas hacia abajo, porque el video las necesita pares.
+///
+/// Si el contenido no mide justo eso, `recorte` es la parte que se graba, en puntos y desde su esquina de arriba a la
+/// izquierda. Sin ese recorte ScreenCaptureKit reescala el contenido entero para calzarlo (una ventana de 1553 × 971 en un
+/// video de 1552 × 970 llega al 99,9 %): cada píxel se mezcla con su vecino y todo el video queda blando. Pasa con las
+/// ventanas de lado impar en pantallas sin Retina; con Retina los píxeles siempre son pares. Con el recorte se pierde, a
+/// lo más, una fila y una columna de píxeles en el borde.
+func medidasDeCaptura(puntos: CGSize, escala: Double) -> (ancho: Int, alto: Int, recorte: CGRect?) {
+    func par(_ v: Double) -> Int { Int((v + 1e-6).rounded(.down)) & ~1 }
+    let pw = Double(puntos.width) * escala, ph = Double(puntos.height) * escala
+    let ancho = par(pw), alto = par(ph)
+    guard ancho > 0, alto > 0, escala > 0 else { return (max(ancho, 0), max(alto, 0), nil) }
+    let justo = abs(Double(ancho) - pw) < 0.001 && abs(Double(alto) - ph) < 0.001
+    return (ancho, alto, justo ? nil : CGRect(x: 0, y: 0, width: Double(ancho) / escala, height: Double(alto) / escala))
 }
 
 /// `.ninguno` da nil; `.predeterminado` da el predeterminado; `.id(x)` da x si está entre los disponibles.
@@ -551,6 +589,10 @@ final class Captura {
         }
         // El audio se detiene después de la pantalla (así cubre hasta el final del video).
         if let e = await detenerAudio() { avisos.append(.tecnico("Al parar el audio: \(e)")) }
+        if let e = salidaPantalla?.reescalado {
+            let texto = String(format: "%.4f", locale: Locale(identifier: "es"), e)
+            avisos.append(.tecnico("El sistema entregó la imagen de la pantalla reescalada (\(texto)): el video puede verse menos nítido."))
+        }
         // El mouse se detiene DESPUÉS de la pantalla para que sus muestras cubran hasta `horaDeParada`.
         await MainActor.run { registro?.parar() }
         await detenerCamara()
@@ -705,16 +747,16 @@ final class Captura {
                             marcoInicial: marco, seguirMarco: nil, fuente: "zona",
                             pantallaSinIconos: ocultar ? id : nil, ventanasFinder: ventanasNormalesDelFinder(vistas))
             }
-            let ancho = Self.par(Double(info.contentRect.width) * escala)
-            let alto = Self.par(Double(info.contentRect.height) * escala)
-            return Plan(filtro: filtro, ancho: ancho, alto: alto, escala: escala, recorte: nil,
+            let m = medidasDeCaptura(puntos: info.contentRect.size, escala: escala)
+            return Plan(filtro: filtro, ancho: m.ancho, alto: m.alto, escala: escala, recorte: m.recorte,
                         marcoInicial: marcoPantalla ?? CGRect(origin: .zero, size: info.contentRect.size),
                         seguirMarco: nil, fuente: "pantalla",
                         pantallaSinIconos: ocultar ? id : nil, ventanasFinder: ventanasNormalesDelFinder(vistas))
         case .ventana(let filtro):
             let escala = Double(filtro.pointPixelScale)
             let tam = filtro.contentRect.size
-            let ancho = Self.par(Double(tam.width) * escala), alto = Self.par(Double(tam.height) * escala)
+            let m = medidasDeCaptura(puntos: tam, escala: escala)
+            let ancho = m.ancho, alto = m.alto
             guard ancho > 0, alto > 0 else { throw ErrorCaptura.ventanaInvalida }
             let ventana = filtro.includedWindows.first
             var texto = "ventana"
@@ -726,22 +768,21 @@ final class Captura {
             let id = ventana?.windowID
             let seguir: (() -> CGRect?)? = id.map { id in { Self.marcoVentana(id) } }
             let marco = id.flatMap { Self.marcoVentana($0) } ?? CGRect(origin: .zero, size: tam)
-            let esquina = await Self.medirEsquina(filtro: filtro, ancho: ancho, alto: alto)
-            return Plan(filtro: filtro, ancho: ancho, alto: alto, escala: escala, recorte: nil,
+            let esquina = await Self.medirEsquina(filtro: filtro, ancho: ancho, alto: alto, recorte: m.recorte)
+            return Plan(filtro: filtro, ancho: ancho, alto: alto, escala: escala, recorte: m.recorte,
                         marcoInicial: marco, seguirMarco: seguir, fuente: texto, esquinaVentana: esquina)
         }
     }
 
     private func estaCaido() -> Bool { candadoCaida.lock(); defer { candadoCaida.unlock() }; return seCayo }
 
-    private static func par(_ v: Double) -> Int { Int(v.rounded(.down)) & ~1 }
-
     /// Una foto de la ventana con canal alfa, del mismo tamaño que los cuadros, para medir sus esquinas redondeadas
     /// (ver `EsquinaVentana`). nil si no se pudo: la grabación sigue igual, con las esquinas como lleguen.
-    private static func medirEsquina(filtro: SCContentFilter, ancho: Int, alto: Int) async -> EsquinaVentana? {
+    private static func medirEsquina(filtro: SCContentFilter, ancho: Int, alto: Int, recorte: CGRect?) async -> EsquinaVentana? {
         let config = SCStreamConfiguration()
         config.width = ancho
         config.height = alto
+        if let r = recorte { config.sourceRect = r }
         config.showsCursor = false
         guard let foto = try? await SCScreenshotManager.captureImage(contentFilter: filtro, configuration: config)
         else { return nil }

@@ -66,6 +66,7 @@ pruebasPausa()
 pruebasEscritorio()
 pruebasEsquinasVentana()
 pruebasTamanoExportacion()
+pruebasReescalador()
 pruebasCursorLinea()
 pruebasLineaFinal()
 
