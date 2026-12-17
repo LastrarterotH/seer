@@ -148,6 +148,17 @@ func pruebasLineaFinal() {
         try igual(costuraBajo(x: m + 96, costuras: c, vista: v), 0)
         try igual(costuraBajo(x: m + 106, costuras: c, vista: v), nil)
         try igual(costuraBajo(x: m + 100, costuras: [], vista: v), nil)
+        // Sobre la pastilla de la tijera (aquí de y = 3 a y = 17) se toca la pastilla entera: 18 pt, y un punto más por
+        // lado. Más abajo, sobre la línea, vale el umbral de siempre.
+        try igual(umbralCostura(y: 2.9, arribaPastilla: 3), 6)
+        try igual(umbralCostura(y: 3, arribaPastilla: 3), 10)
+        try igual(umbralCostura(y: 16.9, arribaPastilla: 3), 10)
+        try igual(umbralCostura(y: 17, arribaPastilla: 3), 6)
+        let enPastilla = umbralCostura(y: 10, arribaPastilla: 3), enLinea = umbralCostura(y: 40, arribaPastilla: 3)
+        try igual(costuraBajo(x: m + 108.5, costuras: c, vista: v, umbral: enPastilla), 0)
+        try igual(costuraBajo(x: m + 91, costuras: c, vista: v, umbral: enPastilla), 0)
+        try igual(costuraBajo(x: m + 111, costuras: c, vista: v, umbral: enPastilla), nil)
+        try igual(costuraBajo(x: m + 108.5, costuras: c, vista: v, umbral: enLinea), nil)
     }
 
     prueba("línea final: el límite sigue al puntero") {

@@ -129,16 +129,18 @@ final class BarraContenido: BarraLinea {
     /// Las costuras del contenido de ahora, con los índices de la selección.
     private func costurasDe(_ m: ModeloEditor) -> [Costura] { costuras(contenido: m.proyecto.contenido, mapa: m.mapa) }
 
-    /// La costura cuya marca está bajo `x`, si hay.
-    private func costura(en x: CGFloat, _ c: ContextoLinea) -> Costura? {
+    /// La costura cuya marca está bajo el puntero, si hay (`p.y` desde arriba de la barra): sobre la pastilla de la tijera
+    /// se toca la pastilla entera, no solo su centro.
+    private func costura(en p: CGPoint, _ c: ContextoLinea) -> Costura? {
         let todas = costurasDe(c.modelo)
-        return costuraBajo(x: Double(x), costuras: todas, vista: c.vista).map { todas[$0] }
+        let umbral = umbralCostura(y: Double(p.y), arribaPastilla: Double(margenVertical - subePastillaCostura))
+        return costuraBajo(x: Double(p.x), costuras: todas, vista: c.vista, umbral: umbral).map { todas[$0] }
     }
 
     func ratonAbajo(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
         let m = c.modelo
         let g = golpe(x: p.x, y: p.y, c)
-        let costura = costura(en: p.x, c)
+        let costura = costura(en: p, c)
         if e.clickCount >= 2 {                       // doble clic en la marca de un corte: lo recupera entero
             gesto = nil
             if let costura { m.recuperarCorte(costura) }
@@ -276,7 +278,7 @@ final class BarraContenido: BarraLinea {
         if let r = m.rango, r.barra == .contenido, rangoBajo(x: Double(p.x), inicio: r.inicio, fin: r.fin, vista: c.vista) {
             return menuDelRango(r, m)
         }
-        if let costura = costura(en: p.x, c), let primero = costura.pedazos.first,
+        if let costura = costura(en: p, c), let primero = costura.pedazos.first,
            m.proyecto.contenido.indices.contains(primero) {
             m.seleccion = .pedazo(primero)                           // el menú es de ese corte: que se vea cuál
             m.rango = nil
@@ -483,14 +485,19 @@ private func pintarContenido(_ ctx: CGContext, size: CGSize, alto: CGFloat, marg
     if let r = p.rango { pintarRango(ctx, r, p.vista, size: size) }
 }
 
-/// La marca de un corte: una línea de 2 pt a todo el alto de los pedazos y, arriba, una pastilla de 18 × 14 con una tijera.
+/// Cuánto sube la pastilla de la tijera por encima de los pedazos.
+private let subePastillaCostura: CGFloat = 4
+
+/// La marca de un corte: una línea de 2 pt a todo el alto de los pedazos y, arriba, una pastilla de 18 × 14 con una tijera
+/// (`pastillaCostura`; las mismas medidas deciden dónde se la toca).
 /// En el tono de las pastillas de Contenido (en acento si el corte está elegido) y del mismo tamaño con cualquier lupa,
 /// así se encuentra aunque todo esté a la vista.
 private func pintarCostura(_ ctx: CGContext, x: CGFloat, y0: CGFloat, h: CGFloat, elegida: Bool) {
     let color = elegida ? PaletaEditor.acento : PaletaEditor.Contenido.pill
     let xc = x.rounded()
     rellenar(ctx, color, CGRect(x: xc - 1, y: y0, width: 2, height: h))
-    let pastilla = CGRect(x: xc - 9, y: y0 - 4, width: 18, height: 14)
+    let pastilla = CGRect(x: xc - CGFloat(pastillaCostura.ancho) / 2, y: y0 - subePastillaCostura,
+                          width: CGFloat(pastillaCostura.ancho), height: CGFloat(pastillaCostura.alto))
     ctx.addPath(redondo(pastilla, 4))
     ctx.setFillColor(color.cg)
     ctx.fillPath()

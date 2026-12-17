@@ -50,6 +50,17 @@ func costuraBajo(x: Double, costuras: [Costura], vista: VistaLinea, umbral: Doub
     return mejor?.i
 }
 
+/// La pastilla de la tijera que marca un corte en la barra Contenido, en pt.
+let pastillaCostura = (ancho: 18.0, alto: 14.0)
+
+/// A qué distancia de la unión se toca la marca de un corte, según la altura del puntero en la barra: sobre la pastilla de
+/// la tijera (que empieza en `arribaPastilla`, desde arriba de la barra) se toca la pastilla entera, y un punto más por
+/// lado porque se dibuja en el píxel entero más cercano a la unión; más abajo, sobre la línea, vale el umbral de los
+/// límites de los pedazos.
+func umbralCostura(y: Double, arribaPastilla: Double, umbral: Double = 6) -> Double {
+    y >= arribaPastilla && y < arribaPastilla + pastillaCostura.alto ? max(umbral, pastillaCostura.ancho / 2 + 1) : umbral
+}
+
 /// La costura de la que es parte el pedazo cortado `i` (con toda su tanda de cortados seguidos); nil si `i` no existe o
 /// no está cortado. "Recuperar" de la fila y ⌫ recuperan esa costura entera, como el menú de la marca.
 func costuraDe(_ i: Int, contenido: [Pedazo], mapa: MapaTiempo) -> Costura? {
