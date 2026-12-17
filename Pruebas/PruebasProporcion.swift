@@ -118,6 +118,56 @@ func pruebasProporcion() {
         let m = try motorDe(p, eventosDe(1600, 1000))
         try cercaColor(colorEn(m.cuadro(en: 1, pantalla: pantallaAzul(1600, 1000), camara: nil), x: 0, y: 0), azul)
     }
+    prueba("motor: en 16:9 sin margen, una ventana casi 16:9 llena el cuadro y sus puntas no dejan ver el fondo") {
+        // 350 × 196 es la ventana de 1750 × 980: le faltan 0,45 % para ser 16:9.
+        var e = eventosDe(350, 196)
+        e.esquinaVentana = medirEsquinaVentana(foto: fotoVentana(ancho: 350, alto: 196, radio: 12))
+        try esperar(e.esquinaVentana != nil)
+        var p = proyectoDe(.dieciseisNovenos, margen: 0)
+        p.estilo.radioEsquinas = 0; p.estilo.sombraOpacidad = 0
+        let m = try motorDe(p, e)
+        try igual(m.areaContenido, CGRect(x: 0, y: 0, width: 384, height: 216))
+        let cuadro = m.cuadro(en: 1, pantalla: pantallaAzul(350, 196), camara: nil)
+        for (x, y) in [(0, 0), (383, 0), (0, 215), (383, 215), (192, 0), (192, 215), (2, 2)] {
+            try cercaColor(colorEn(cuadro, x: x, y: y), azul)
+        }
+        // Con un poco de margen vuelve a verse el fondo alrededor y en las puntas de la ventana.
+        p.estilo.margen = 0.02
+        let conMargen = try motorDe(p, e)
+        try esperar(conMargen.areaContenido.minX > 4)
+        let c2 = conMargen.cuadro(en: 1, pantalla: pantallaAzul(350, 196), camara: nil)
+        try cercaColor(colorEn(c2, x: 0, y: 0), rojo)
+        try cercaColor(colorEn(c2, x: Int(conMargen.areaContenido.minX) + 1, y: Int(conMargen.areaContenido.minY) + 1), rojo)
+        // Una ventana 16:10 sin margen sigue con sus franjas de fondo a los lados y sus puntas redondeadas.
+        var ancha = eventosDe(320, 200)
+        ancha.esquinaVentana = medirEsquinaVentana(foto: fotoVentana(ancho: 320, alto: 200, radio: 12))
+        p.estilo.margen = 0
+        let conFranjas = try motorDe(p, ancha)
+        try cercaRect(conFranjas.areaContenido, CGRect(x: 19.2, y: 0, width: 345.6, height: 216), 1e-6)
+        let c3 = conFranjas.cuadro(en: 1, pantalla: pantallaAzul(320, 200), camara: nil)
+        try cercaColor(colorEn(c3, x: 5, y: 100), rojo)
+        try cercaColor(colorEn(c3, x: 20, y: 0), rojo)
+        try cercaColor(colorEn(c3, x: 192, y: 100), azul)
+    }
+    prueba("área de la grabación: sin margen llena el cuadro si le falta menos de un 1 %") {
+        func area(_ w: Double, _ h: Double, margen: Double = 0) -> CGRect {
+            var e = Estilo.porDefecto
+            e.proporcion = .dieciseisNovenos; e.margen = margen
+            return areaGrabacion(lienzo: CGSize(width: 1920, height: 1080), estilo: e, puntos: CGSize(width: w, height: h))
+        }
+        let lleno = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        try igual(area(1750, 980), lleno)                       // 0,45 % más ancha que 16:9
+        try igual(area(1920, 1080), lleno)
+        try igual(area(1902, 1080), lleno)                      // 0,94 % más angosta: dentro de la holgura
+        try cercaRect(area(1896, 1080), CGRect(x: 12, y: 0, width: 1896, height: 1080), 1e-6)   // 1,25 %: ya no
+        try cercaRect(area(1728, 1080), CGRect(x: 96, y: 0, width: 1728, height: 1080), 1e-6)   // 16:10: franjas a los lados
+        try cercaRect(area(1750, 940), CGRect(x: 0, y: (1080 - 1920.0 * 940 / 1750) / 2, width: 1920, height: 1920.0 * 940 / 1750), 1e-6)
+        // Con margen, por poco que sea, no llena el cuadro: queda con su margen parejo por los cuatro lados (5,4 píxeles; la
+        // regla de siempre junta lo que difiera en menos de un píxel).
+        try cercaRect(area(1750, 980, margen: 0.005), CGRect(x: 5.4, y: 5.4, width: 1909.2, height: 1069.2), 1e-6)
+        try esperar(grabacionLlenaElCuadro(area: lleno, lienzo: lleno.size))
+        try esperar(!grabacionLlenaElCuadro(area: area(1728, 1080), lienzo: lleno.size))
+    }
     prueba("motor: un estilo viejo (16:9, margen 0, esquinas 12, sombra 45) conserva radio y sombra") {
         var e = Estilo.porDefecto
         e.margen = 0; e.radioEsquinas = 12; e.sombraOpacidad = 0.45

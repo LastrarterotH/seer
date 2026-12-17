@@ -23,6 +23,11 @@ func areaGrabacion(lienzo: CGSize, estilo: Estilo, puntos: CGSize) -> CGRect {
     // cuadro justo (sin una rendija de fondo en los bordes).
     if abs(w - disponible.width) <= 1 { w = disponible.width }
     if abs(h - disponible.height) <= 1 { h = disponible.height }
+    // Sin margen y casi de la proporción del cuadro: lo llena entero, estirada lo que le falte (menos de un 1 %). Si no,
+    // una ventana casi 16:9 dejaría arriba y abajo franjas de fondo de pocos píxeles, que se ven como un defecto.
+    if estilo.margen <= 0, ancho - Double(w) <= ancho * holguraParaLlenar, alto - Double(h) <= alto * holguraParaLlenar {
+        return CGRect(x: 0, y: 0, width: ancho, height: alto)
+    }
     // Calce al tamaño real: si el área queda a menos de un píxel de la grabación en puntos (o de su doble justo), toma
     // esas medidas y cae en píxeles enteros. Así la grabación sale píxel por píxel, sin pasar por el reescalador. Si
     // llenaba el lienzo, no: quedaría una rendija de fondo.
@@ -109,6 +114,14 @@ func fraseTamanoReal(alto: Int, estilo: Estilo, eventos: Eventos) -> String? {
 /// La ayuda del deslizador de Tamaño cuando tiene la marca.
 func ayudaTamanoReal(_ real: TamanoReal) -> String {
     "La marca es el tamaño real en \(real.alto)p: la grabación sale sin agrandarse ni achicarse."
+}
+
+/// Cuánto puede faltarle a la grabación, sin margen, para llenar el cuadro y que lo llene igual: un 1 % del lado.
+let holguraParaLlenar = 0.01
+
+/// La grabación ocupa el cuadro entero: nada del fondo queda a la vista alrededor.
+func grabacionLlenaElCuadro(area: CGRect, lienzo: CGSize) -> Bool {
+    area.minX <= 1e-6 && area.minY <= 1e-6 && area.maxX >= lienzo.width - 1e-6 && area.maxY >= lienzo.height - 1e-6
 }
 
 /// El video más grande que ofrece "Original": lo que aceptan H.264 y casi todos los reproductores.

@@ -96,7 +96,9 @@ final class Motor {
         areaCI = CGRect(x: areaContenido.minX, y: alto - areaContenido.maxY, width: w, height: h)
         // En modo Ventana el área se redondea al menos como la ventana, para que su sombra calce con ella; si la
         // grabación llega al borde, no: ahí las puntas se rellenan (paso 0).
-        let alBorde = grabacionLlegaAlBorde(estilo)
+        // También cuando la grabación llena el cuadro en 16:9 sin margen (una ventana de esa proporción, o casi): las puntas
+        // de la ventana quedarían en las esquinas del video, con el fondo asomando por ellas.
+        let alBorde = grabacionLlegaAlBorde(estilo) || grabacionLlenaElCuadro(area: areaContenido, lienzo: lienzo)
         let radioVentana = alBorde ? 0 : (eventos.esquinaVentana?.radio ?? 0) / eventos.escala * (w / puntos.width)
         let radio = max(radioEsquinasEfectivo(estilo) * escalaAlto, radioVentana)
         let completo = CGRect(x: 0, y: 0, width: ancho, height: alto)
