@@ -108,6 +108,41 @@ func pruebasCursores() {
         try esperar(tenues(sin) < tenues(con) / 2, "píxeles a medias: \(tenues(sin)) sin sombra, \(tenues(con)) con ella")
         try esperar(abs(llenos(sin) - llenos(con)) <= llenos(con) / 20, "el dibujo cambió: \(llenos(sin)) contra \(llenos(con))")
     }
+    prueba("ícono calzado: el mismo dibujo con sus bordes rectos sobre la grilla de píxeles") {
+        /// El contraste entre píxeles vecinos (lo que maximiza el calce).
+        func saltos(_ img: CGImage) -> Double {
+            let p = pixeles(img), w = img.width, h = img.height
+            var s = 0.0
+            for y in 0..<h {
+                for x in 0..<w {
+                    for c in 0..<4 {
+                        let i = (y * w + x) * 4 + c
+                        if x + 1 < w { s += (p[i] - p[i + 4]) * (p[i] - p[i + 4]) }
+                        if y + 1 < h { s += (p[i] - p[i + w * 4]) * (p[i] - p[i + w * 4]) }
+                    }
+                }
+            }
+            return s
+        }
+        func llenos(_ img: CGImage) -> Int { let p = pixeles(img); return (0..<(32 * 32)).filter { p[$0 * 4 + 3] > 0.9 }.count }
+        // La flecha tiene un canto vertical: calzada gana contraste y sigue siendo la misma flecha.
+        let flecha = dibujoDe("blanco/flecha")
+        let suelta = ArteCursor.icono(flecha, ladoPixeles: 32, sombra: false)
+        let calzada = ArteCursor.icono(flecha, ladoPixeles: 32, sombra: false, calzado: true)
+        try igual(calzada.width, 32)
+        try esperar(saltos(calzada) > saltos(suelta) * 1.1, "contraste: \(saltos(calzada)) calzada, \(saltos(suelta)) suelta")
+        try esperar(abs(llenos(calzada) - llenos(suelta)) <= llenos(suelta) / 10, "el dibujo cambió: \(llenos(calzada)) contra \(llenos(suelta))")
+        // Nunca pierde: en todo el catálogo queda igual o con más contraste.
+        for f in CatalogoCursores.familias {
+            for d in f.dibujos {
+                let a = ArteCursor.icono(d, ladoPixeles: 32, sombra: false), b = ArteCursor.icono(d, ladoPixeles: 32, sombra: false, calzado: true)
+                try esperar(saltos(b) >= saltos(a), "\(d.clave) perdió contraste al calzarlo")
+            }
+        }
+        // De la caché, y sin mezclarse con el suelto.
+        try esperar(ArteCursor.icono(flecha, ladoPixeles: 32, sombra: false, calzado: true) === calzada)
+        try esperar(ArteCursor.icono(flecha, ladoPixeles: 32, sombra: false) === suelta)
+    }
     prueba("anillo hueco") {
         let a = ArteCursor.anillo(escala: 2)
         try igual(alfaEn(a, x: a.width / 2, y: a.height / 2), 0)

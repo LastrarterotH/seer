@@ -30,7 +30,7 @@ struct HojaExportar: View {
         self.alCancelar = alCancelar
         self.alExportar = alExportar
         let s = modelo.proyecto.salida
-        _alto = State(initialValue: s.alto >= 1440 ? 1440 : 1080)
+        _alto = State(initialValue: altoAlAbrir(modelo.proyecto, eventos: modelo.eventos))
         _original = State(initialValue: abreEnOriginal(modelo.proyecto, eventos: modelo.eventos))
         _fps = State(initialValue: s.fps == 30 ? 30 : 60)
         _codec = State(initialValue: s.codec)
@@ -53,9 +53,24 @@ struct HojaExportar: View {
     }
 
     /// La línea bajo las opciones con "Original" elegido (`fraseOriginal`): que sale al doble, o que así no se agranda. nil
-    /// si la grabación no tiene nada que decir. Con 1080p o 1440p su lugar queda vacío: la hoja se mide una sola vez al
-    /// abrirse.
+    /// si la grabación no tiene nada que decir.
     private var fraseTamano: String? { fraseOriginal(estilo: modelo.proyecto.estilo, eventos: modelo.eventos) }
+
+    /// La línea con 1080p o 1440p elegido y el Tamaño en la marca de esa resolución (`fraseTamanoReal`).
+    private func fraseReal(_ alto: Int) -> String? {
+        fraseTamanoReal(alto: alto, estilo: modelo.proyecto.estilo, eventos: modelo.eventos)
+    }
+
+    /// Las frases que la hoja puede mostrar, con cuál va ahora. Todas ocupan su lugar aunque no se vean: la hoja se mide
+    /// una sola vez al abrirse.
+    private var frases: [(texto: String, visible: Bool)] {
+        var r: [(String, Bool)] = []
+        if let f = fraseTamano { r.append((f, original)) }
+        for a in [1080, 1440] {
+            if let f = fraseReal(a) { r.append((f, !original && alto == a)) }
+        }
+        return r
+    }
 
     var body: some View {
         let duracion = modelo.mapa.duracionFinal
@@ -84,15 +99,20 @@ struct HojaExportar: View {
                     .foregroundStyle(PaletaEditor.gris.color)
                     .padding(.top, 8)
             }
-            if let frase = fraseTamano {
-                Text(frase)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(PaletaEditor.gris.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 8)
-                    .opacity(original ? 1 : 0)
-                    .accessibilityHidden(!original)
+            let frases = frases
+            if !frases.isEmpty {
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(frases.enumerated()), id: \.offset) { _, f in
+                        Text(f.texto)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(PaletaEditor.gris.color)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(f.visible ? 1 : 0)
+                            .accessibilityHidden(!f.visible)
+                    }
+                }
+                .padding(.top, 8)
             }
             HStack(spacing: 8) {
                 if let motivo {

@@ -356,9 +356,10 @@ func pesoEstimado(duracionFinal: Double, salida: Salida, conAudio: Bool) -> Int6
     return Int64((bits * duracionFinal / 8).rounded())
 }
 
-/// "MP4 de 1:44 · unos 210 MB".
+/// "MP4 de 1:44 · hasta 210 MB". Dice "hasta" porque `bytes` es un techo (`pesoEstimado`): una pantalla con texto quieto
+/// pesó cerca de la décima parte en las pruebas.
 func subtituloHoja(duracionFinal: Double, bytes: Int64) -> String {
-    "MP4 de \(formatoDuracion(duracionFinal)) · unos \(formatoBytes(bytes))"
+    "MP4 de \(formatoDuracion(duracionFinal)) · hasta \(formatoBytes(bytes))"
 }
 
 /// En ese orden: grabando, otra exportación en curso, todo cortado, preparando el audio (la voz limpia, la medición de

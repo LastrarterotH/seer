@@ -60,17 +60,57 @@ enum ArteCursor {
 
     /// Solo la caja de 32 a `ladoPixeles` x `ladoPixeles`, para los íconos del panel. De la caché. Lleva la sombra del cursor
     /// salvo que se pida sin ella: a un píxel por unidad la sombra es un borrón gris que ensucia el dibujo.
-    static func icono(_ dibujo: DibujoCursor, ladoPixeles: Int, sombra: Bool = true) -> CGImage {
-        let clave = "\(dibujo.clave)|i\(ladoPixeles)\(sombra ? "" : "|sin")" as NSString
+    ///
+    /// `calzado` es para las pantallas sin Retina, donde el dibujo mide lo mismo que la grilla de píxeles: prueba el dibujo
+    /// corrido en cuartos de píxel (hasta medio píxel para cada lado) y se queda con la posición en que sus bordes caen
+    /// mejor sobre los píxeles, la de más contraste entre vecinos (`nitidez`). El dibujo es el mismo; solo cambia dónde cae.
+    static func icono(_ dibujo: DibujoCursor, ladoPixeles: Int, sombra: Bool = true, calzado: Bool = false) -> CGImage {
+        let clave = "\(dibujo.clave)|i\(ladoPixeles)\(sombra ? "" : "|sin")\(calzado ? "|calzado" : "")" as NSString
         if let c = cacheIconos.object(forKey: clave) { return c.valor }
         let lado = max(1, ladoPixeles)
         let px = Double(lado) / CatalogoCursores.caja
-        let ctx = contexto(ancho: lado, alto: lado)
-        ctx.scaleBy(x: CGFloat(px), y: CGFloat(px))
-        pintar(interpretar(dibujo), en: ctx, pxPorUnidad: px, sombra: sombra)
-        let img = ctx.makeImage()!
-        cacheIconos.setObject(Caja(img), forKey: clave)
-        return img
+        let interpretado = interpretar(dibujo)
+        func dibujar(_ dx: Double, _ dy: Double) -> (imagen: CGImage, nitidez: Double) {
+            let ctx = contexto(ancho: lado, alto: lado)
+            ctx.translateBy(x: CGFloat(dx), y: CGFloat(dy))
+            ctx.scaleBy(x: CGFloat(px), y: CGFloat(px))
+            pintar(interpretado, en: ctx, pxPorUnidad: px, sombra: sombra)
+            return (ctx.makeImage()!, calzado ? nitidez(ctx) : 0)
+        }
+        var mejor = dibujar(0, 0)
+        if calzado {
+            let corrimientos = [-0.5, -0.25, 0, 0.25]
+            for dy in corrimientos {
+                for dx in corrimientos where dx != 0 || dy != 0 {
+                    let otro = dibujar(dx, dy)
+                    // Tiene que ganar por algo (1 %): con un dibujo sin bordes rectos todas las posiciones dan casi lo mismo
+                    // y se queda en su lugar.
+                    if otro.nitidez > mejor.nitidez * 1.01 { mejor = otro }
+                }
+            }
+        }
+        cacheIconos.setObject(Caja(mejor.imagen), forKey: clave)
+        return mejor.imagen
+    }
+
+    /// Cuánto contraste hay entre píxeles vecinos de lo dibujado en `ctx`: la suma de los cuadrados de las diferencias, en
+    /// los cuatro canales. Un borde que cae justo entre dos píxeles da un salto entero; el mismo borde a medio píxel lo
+    /// reparte en dos saltos a medias, que suman la mitad.
+    private static func nitidez(_ ctx: CGContext) -> Double {
+        guard let datos = ctx.data else { return 0 }
+        let ancho = ctx.width, alto = ctx.height, fila = ctx.bytesPerRow
+        let p = datos.bindMemory(to: UInt8.self, capacity: fila * alto)
+        var suma = 0.0
+        for y in 0..<alto {
+            for x in 0..<ancho {
+                let i = y * fila + x * 4
+                for c in 0..<4 {
+                    if x + 1 < ancho { let d = Double(p[i + c]) - Double(p[i + 4 + c]); suma += d * d }
+                    if y + 1 < alto { let d = Double(p[i + c]) - Double(p[i + fila + c]); suma += d * d }
+                }
+            }
+        }
+        return suma
     }
 
     static func anillo(escala: Double) -> CGImage {

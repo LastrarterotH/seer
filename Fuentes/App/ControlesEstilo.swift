@@ -60,9 +60,11 @@ private struct ArrastreCompleto: ViewModifier {
 
 /// `.desl`: riel de 3 pt (la parte recorrida en tinta) y perilla blanca de 15 pt, en 18 pt de alto. Arrastrar (o hacer clic)
 /// es un gesto: `empezar`, `mover` con el valor del punto (ya al paso) y `terminar` al soltar o si el arrastre se corta
-/// (`arrastreCompleto`).
+/// (`arrastreCompleto`). Con `marcas`, cada una es una rayita de 1 pt que cruza el riel, y el arrastre tiene imán: cerca
+/// de una marca, el valor es el de la marca, aunque no caiga en un paso.
 struct Deslizador: View {
     let rango: RangoAjuste
+    var marcas: [Double] = []
     /// La etiqueta de accesibilidad y el valor con su unidad que lee VoiceOver.
     let etiqueta: String
     let valorAccesible: String
@@ -77,15 +79,23 @@ struct Deslizador: View {
 
     var body: some View {
         let f = rango.fraccion(valor)
+        let enMarca = marcas.contains { abs($0 - valor) < 1e-6 }
         GeometryReader { g in
             let w = g.size.width
             ZStack(alignment: .leading) {
                 Capsule().fill(PaletaEditor.riel.color).frame(height: 3)
                 Capsule().fill(PaletaEditor.texto.color).frame(width: max(w * f, 0), height: 3)
+                ForEach(marcas, id: \.self) { m in
+                    // En un píxel entero, bajo el centro de la perilla cuando está en la marca.
+                    Rectangle().fill(PaletaEditor.gris.color).frame(width: 1, height: 9)
+                        .offset(x: (7.5 + rango.fraccion(m) * max(w - 15, 0)).rounded(.down))
+                }
                 Circle().fill(PaletaEditor.perilla.color)
                     .overlay(Circle().stroke(PaletaEditor.filetePerilla.color, lineWidth: 0.5))
                     .frame(width: 15, height: 15)
                     .shadow(color: PaletaEditor.sombraPerillaDeslizador.color, radius: 1.5, y: 1)
+                    // Sobre una marca, un punto de tinta en el centro: la perilla tapa la rayita y esto dice que está en ella.
+                    .overlay { if enMarca { Circle().fill(PaletaEditor.texto.color).frame(width: 5, height: 5) } }
                     .offset(x: f * max(w - 15, 0))
             }
             .frame(width: w, height: 18)
@@ -95,7 +105,12 @@ struct Deslizador: View {
                 agarre = abs(v.startLocation.x - centro) <= 7.5 ? centro - v.startLocation.x : 0
                 empezar()
             }, mover: { v in
-                mover(rango.valor(enFraccion: (v.location.x + agarre - 7.5) / max(w - 15, 1)))
+                let fraccion = min(max((v.location.x + agarre - 7.5) / max(w - 15, 1), 0), 1)
+                let crudo = rango.minimo + Double(fraccion) * (rango.maximo - rango.minimo)
+                // El imán toma lo que quede a 3 pt o menos de una marca.
+                let cerca = 3 * (rango.maximo - rango.minimo) / Double(max(w - 15, 1))
+                let conMarca = conIman(crudo, marcas: marcas, rango: rango, cerca: cerca)
+                mover(marcas.contains(conMarca) ? conMarca : rango.valor(enFraccion: Double(fraccion)))
             }, terminar: { _ in
                 // El último `mover` ya dejó el valor: soltar y cortar cierran igual, con un paso de deshacer.
                 terminar()
@@ -129,14 +144,19 @@ struct CajaAjuste: View {
 
     var body: some View {
         let valor = ajuste.valor(en: modelo.proyecto.estilo)
+        let marcas = modelo.marcas(de: ajuste)
         CajaCampo(etiqueta: ajuste.etiquetaAccesible, texto: ajuste.texto(valor), ancho: 30, unidad: ajuste.rango.unidad, activa: activa,
                   dibujada: dibujada, compacta: true,
                   confirmar: { s in
-                      if let v = ajuste.leer(s), abs(v - valor) > 1e-9 { aplicar(v, modelo.gestoDeCampoAbierto) }
+                      // Lo escrito con el mismo texto que la marca es la marca; el mismo texto que ya había no cambia nada.
+                      if let leido = ajuste.leer(s), ajuste.texto(leido) != ajuste.texto(valor) {
+                          aplicar(conIman(leido, marcas: marcas, rango: ajuste.rango), modelo.gestoDeCampoAbierto)
+                      }
                       modelo.cerrarCampo(cancelando: false)
                   },
                   paso: { flecha, mayusculas, s, enRafaga in
-                      let v = ajuste.paso(desde: ajuste.leer(s) ?? valor, flecha: flecha, mayusculas: mayusculas)
+                      let v = conIman(ajuste.paso(desde: ajuste.leer(s) ?? valor, flecha: flecha, mayusculas: mayusculas),
+                                      marcas: marcas, rango: ajuste.rango)
                       aplicar(v, enRafaga)
                       return ajuste.texto(v)
                   },
@@ -151,7 +171,9 @@ struct DeslizadorAjuste: View {
 
     var body: some View {
         let valor = ajuste.valor(en: modelo.proyecto.estilo)
-        Deslizador(rango: ajuste.rango, etiqueta: ajuste.etiquetaAccesible, valorAccesible: "\(ajuste.texto(valor)) \(ajuste.rango.unidad)",
+        let real = ajuste == .margen ? modelo.marcaTamanoReal : nil
+        Deslizador(rango: ajuste.rango, marcas: modelo.marcas(de: ajuste), etiqueta: ajuste.etiquetaAccesible,
+                   valorAccesible: "\(ajuste.texto(valor)) \(ajuste.rango.unidad)",
                    valor: valor,
                    empezar: { modelo.empezarGestoEstilo() },
                    mover: { v in modelo.enGestoEstilo { ajuste.fijar(v, en: &$0) } },
@@ -160,6 +182,7 @@ struct DeslizadorAjuste: View {
                        let v = ajuste.paso(desde: valor, flecha: d, mayusculas: false)
                        modelo.cambiarEstilo { ajuste.fijar(v, en: &$0) }
                    })
+            .help(real.map { ayudaTamanoReal($0) } ?? "")
     }
 }
 

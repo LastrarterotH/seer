@@ -323,10 +323,10 @@ func pruebasPrecision() {
     }
 
     prueba("subtítulo de la hoja") {
-        try igual(subtituloHoja(duracionFinal: 104, bytes: 210_496_000), "MP4 de 1:44 · unos 210 MB")
+        try igual(subtituloHoja(duracionFinal: 104, bytes: 210_496_000), "MP4 de 1:44 · hasta 210 MB")
         try igual(subtituloHoja(duracionFinal: 104, bytes: pesoEstimado(duracionFinal: 104, salida: Salida(), conAudio: true)),
-                  "MP4 de 1:44 · unos 210 MB")
-        try igual(subtituloHoja(duracionFinal: 3000, bytes: 2_000_000_000), "MP4 de 50:00 · unos 2,0 GB")
+                  "MP4 de 1:44 · hasta 210 MB")
+        try igual(subtituloHoja(duracionFinal: 3000, bytes: 2_000_000_000), "MP4 de 50:00 · hasta 2,0 GB")
     }
 
     prueba("texto de la barra al exportar") {

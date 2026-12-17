@@ -23,7 +23,92 @@ func areaGrabacion(lienzo: CGSize, estilo: Estilo, puntos: CGSize) -> CGRect {
     // cuadro justo (sin una rendija de fondo en los bordes).
     if abs(w - disponible.width) <= 1 { w = disponible.width }
     if abs(h - disponible.height) <= 1 { h = disponible.height }
+    // Calce al tamaño real: si el área queda a menos de un píxel de la grabación en puntos (o de su doble justo), toma
+    // esas medidas y cae en píxeles enteros. Así la grabación sale píxel por píxel, sin pasar por el reescalador. Si
+    // llenaba el lienzo, no: quedaría una rendija de fondo.
+    let llena = w >= ancho - 1e-6 && h >= alto - 1e-6
+    for n in [1.0, 2.0] where !llena {
+        let wn = Double(puntos.width) * n, hn = Double(puntos.height) * n
+        guard abs(wn - wn.rounded()) < 1e-6, abs(hn - hn.rounded()) < 1e-6, wn <= ancho, hn <= alto,
+              abs(Double(w) - wn) <= 1, abs(Double(h) - hn) <= 1 else { continue }
+        return CGRect(x: ((ancho - wn) / 2).rounded(.down), y: ((alto - hn) / 2).rounded(.down), width: wn, height: hn)
+    }
     return CGRect(x: (ancho - w) / 2, y: (alto - h) / 2, width: w, height: h)
+}
+
+// MARK: Tamaño real
+
+/// La marca de "tamaño real" del deslizador de Tamaño: el valor (en la unidad del panel, de 50 a 100) con el que, al
+/// exportar a `alto` (1080 o 1440), cada punto de la pantalla grabada ocupa justo un píxel del video. Una grabación de una
+/// pantalla sin Retina sale píxel por píxel; una de Retina, a la mitad justa.
+struct TamanoReal: Equatable {
+    let tamano: Double
+    let alto: Int
+}
+
+/// El cuadro de 1080p o de 1440p que ofrece la hoja de Exportar.
+func salidaFija(alto: Int, desde s: Salida = Salida()) -> Salida {
+    var r = s
+    r.alto = alto >= 1440 ? 1440 : 1080
+    r.ancho = alto >= 1440 ? 2560 : 1920
+    return r
+}
+
+/// La marca de tamaño real de esta grabación: en 1080p si cabe y, si no, en 1440p. nil si no cabe en ninguna de las dos
+/// o si el valor queda fuera del deslizador (una ventana muy chica).
+///
+/// Medido con una página de texto grabada a 1.552 × 970 y vista a pantalla completa en un monitor de 1080p: 98 % del
+/// contraste de los bordes con el Tamaño en la marca, 96 % con el Tamaño de fábrica (84 %).
+func tamanoReal(estilo: Estilo, eventos: Eventos) -> TamanoReal? {
+    let puntos = eventos.tamanoPuntos
+    let w = Double(puntos.width), h = Double(puntos.height)
+    guard eventos.anchoPixeles > 0, eventos.altoPixeles > 0, eventos.escala > 0,
+          abs(w - w.rounded()) < 1e-6, abs(h - h.rounded()) < 1e-6 else { return nil }
+    let rango = AjusteEstilo.margen.rango
+    for alto in [1080, 1440] {
+        let lienzo = lienzoSalida(salidaFija(alto: alto), proporcion: estilo.proporcion, grabacion: puntos)
+        let ancho = Double(lienzo.width)
+        guard w <= ancho, h <= Double(alto) else { continue }
+        // 16:9: el margen es el mismo por los cuatro lados y manda el lado que queda más justo. "Como la grabación": el
+        // Tamaño es el mismo porcentaje del ancho y del alto.
+        let tamano = estilo.proporcion == .grabacion ? h / Double(alto) * 100
+                                                     : (1 - min(ancho - w, Double(alto) - h) / Double(alto)) * 100
+        guard tamano >= rango.minimo - 1e-9, tamano <= rango.maximo + 1e-9 else { continue }
+        // Solo vale si con ese Tamaño el motor deja la grabación justo a su medida.
+        var e = estilo
+        e.margen = (100 - tamano) / 200
+        let area = areaGrabacion(lienzo: lienzo, estilo: e, puntos: puntos)
+        guard abs(Double(area.width) - w) < 1e-6, abs(Double(area.height) - h) < 1e-6 else { continue }
+        return TamanoReal(tamano: rango.tope(tamano), alto: alto)
+    }
+    return nil
+}
+
+/// La marca de tamaño real, si el Tamaño del estilo está justo en ella.
+func tamanoRealElegido(estilo: Estilo, eventos: Eventos) -> TamanoReal? {
+    guard let real = tamanoReal(estilo: estilo, eventos: eventos),
+          abs(AjusteEstilo.margen.valor(en: estilo) - real.tamano) < 1e-6 else { return nil }
+    return real
+}
+
+/// El imán de una caja o de un deslizador con marcas: el valor que muestra el mismo texto que una marca es la marca (con
+/// la marca en 89,8 la caja dice "90", y escribir 90 o llegar a 90 con las flechas cae en ella), y también el que queda a
+/// `cerca` o menos de ella (el arrastre del deslizador).
+func conIman(_ v: Double, marcas: [Double], rango: RangoAjuste, cerca: Double = 0) -> Double {
+    for m in marcas where abs(v - m) <= cerca || rango.texto(v) == rango.texto(m) { return m }
+    return v
+}
+
+/// La frase de la hoja de Exportar con 1080p o 1440p elegido: que la grabación sale a tamaño real, cuando el Tamaño está
+/// en la marca de esa resolución. nil si no.
+func fraseTamanoReal(alto: Int, estilo: Estilo, eventos: Eventos) -> String? {
+    guard let real = tamanoRealElegido(estilo: estilo, eventos: eventos), real.alto == alto else { return nil }
+    return "La grabación sale a tamaño real y el texto se ve nítido."
+}
+
+/// La ayuda del deslizador de Tamaño cuando tiene la marca.
+func ayudaTamanoReal(_ real: TamanoReal) -> String {
+    "La marca es el tamaño real en \(real.alto)p: la grabación sale sin agrandarse ni achicarse."
 }
 
 /// El video más grande que ofrece "Original": lo que aceptan H.264 y casi todos los reproductores.
@@ -114,10 +199,26 @@ func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) 
 /// que es lo que se ve más nítido.
 func abreEnOriginal(_ proyecto: Proyecto, eventos: Eventos) -> Bool {
     let s = proyecto.salida
+    // El Tamaño en la marca de tamaño real: la hoja abre en la resolución de la marca (`altoAlAbrir`).
+    if marcaQueDecideLaHoja(proyecto, eventos: eventos) != nil { return false }
     if s.alto != 1080 && s.alto != 1440 { return true }
     guard originalAlDoble(estilo: proyecto.estilo, eventos: eventos) else { return false }
     // Una grabación de 540 o 720 de alto: el doble es justo 1080 o 1440 y el video es el mismo; se muestra "Original",
     // que es la que explica por qué sale a esa medida.
     if s.alto == altoOriginal(estilo: proyecto.estilo, eventos: eventos) { return true }
     return proyecto.ultimoVideo == nil && s == Salida()
+}
+
+/// El alto (1080 o 1440) con que abre la hoja de Exportar: el de la marca de tamaño real si el Tamaño está en ella; si
+/// no, el último elegido.
+func altoAlAbrir(_ proyecto: Proyecto, eventos: Eventos) -> Int {
+    if let real = marcaQueDecideLaHoja(proyecto, eventos: eventos) { return real.alto }
+    return proyecto.salida.alto >= 1440 ? 1440 : 1080
+}
+
+/// La marca de tamaño real cuando el Tamaño está en ella a propósito. En el 100 % no cuenta: ahí la marca es también el
+/// tope del deslizador, y un estilo sin margen no dice nada sobre la resolución.
+private func marcaQueDecideLaHoja(_ proyecto: Proyecto, eventos: Eventos) -> TamanoReal? {
+    guard let real = tamanoRealElegido(estilo: proyecto.estilo, eventos: eventos), real.tamano < 100 - 1e-6 else { return nil }
+    return real
 }

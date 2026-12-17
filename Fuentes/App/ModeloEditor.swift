@@ -835,6 +835,14 @@ final class ModeloEditor {
     /// una medición con Emparejar volumen encendido, espera (decisión 18), también antes del primer avance; apagado, la
     /// exportación no lo usa. Lo mismo mientras prepara la música encendida. Solo lee propiedades observadas
     /// (`calculandoVozLimpia`, `midiendoVoz`, `musica`).
+    /// La marca de tamaño real del deslizador de Tamaño para esta grabación y la proporción elegida; nil si no tiene.
+    var marcaTamanoReal: TamanoReal? { tamanoReal(estilo: proyecto.estilo, eventos: eventos) }
+
+    /// Las marcas del deslizador de un ajuste: solo el Tamaño de la grabación tiene una, la de tamaño real.
+    func marcas(de ajuste: AjusteEstilo) -> [Double] {
+        ajuste == .margen ? (marcaTamanoReal.map { [$0.tamano] } ?? []) : []
+    }
+
     var motivoSinExportar: NoDisponibleEditor? {
         motivoSinExportarEditor(grabando: app?.grabando == true, otraEnCurso: app?.exportacion != nil, duracionFinal: mapa.duracionFinal,
                                 preparandoAudio: (calculandoVozLimpia && proyecto.audio.limpiarVoz)
