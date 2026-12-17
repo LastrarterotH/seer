@@ -217,8 +217,8 @@ private struct CampoHex: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 24)
         .background(RoundedRectangle(cornerRadius: 6).fill(PaletaEditor.ventana.color))
-        .overlay(RoundedRectangle(cornerRadius: 6)
-            .strokeBorder(enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, lineWidth: enfocado ? 1.5 : 1))
+        .overlay(Filete(forma: RoundedRectangle(cornerRadius: 6),
+                        color: enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, grueso: enfocado))
     }
 }
 

@@ -253,8 +253,8 @@ struct CajaCampo: View {
         .padding(.leading, compacta ? 6 : 9).padding(.trailing, compacta ? 1 : 2)
         .frame(height: compacta ? 24 : 28)
         .background(RoundedRectangle(cornerRadius: radio).fill(PaletaEditor.ventana.color))
-        .overlay(RoundedRectangle(cornerRadius: radio)
-            .strokeBorder(enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, lineWidth: enfocado ? 1.5 : 1))
+        .overlay(Filete(forma: RoundedRectangle(cornerRadius: radio),
+                        color: enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, grueso: enfocado))
         .opacity(activa ? 1 : compacta ? 0.4 : 0.5)
         .fixedSize()
     }
@@ -293,5 +293,22 @@ private struct Triangulo: Shape {
         }
         p.closeSubpath()
         return p
+    }
+}
+
+// MARK: Filete
+
+/// El borde interior de un control del editor: 1 pt, o el grueso cuando está elegido o enfocado. El grueso mide 1,5 pt en
+/// Retina (3 píxeles) y 2 pt en una pantalla sin Retina: allí 1,5 serían un píxel entero y otro a medias, y el borde se ve
+/// disparejo y sucio.
+struct Filete<Forma: InsettableShape>: View {
+    let forma: Forma
+    let color: Color
+    var grueso = false
+    @Environment(\.displayScale) private var escalaPantalla
+
+    var body: some View {
+        let escala = max(1, escalaPantalla.rounded())
+        forma.strokeBorder(color, lineWidth: grueso ? (1.5 * escala).rounded() / escala : 1)
     }
 }

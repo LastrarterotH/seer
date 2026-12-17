@@ -164,8 +164,8 @@ private struct TarjetaEstilo: View {
         .contentShape(forma)
         .onTapGesture(count: 2, perform: aplicar)
         // El borde de destino (acento) gana sobre el de "En uso".
-        .overlay(forma.strokeBorder(destino ? PaletaEditor.acento.color : enUso ? PaletaEditor.texto.color : PaletaEditor.linea.color,
-                                    lineWidth: destino || enUso ? 1.5 : 1))
+        .overlay(Filete(forma: forma, color: destino ? PaletaEditor.acento.color : enUso ? PaletaEditor.texto.color : PaletaEditor.linea.color,
+                        grueso: destino || enUso))
         .overlay(alignment: .topTrailing) { mas.padding(6) }
         .modifier(Arrastrable(id: g.id, activo: !renombrando && !dibujada))
         .onHover { encima = $0 }
@@ -431,7 +431,7 @@ private struct CajaTexto: View {
         .padding(.horizontal, 9)
         .frame(height: 28)
         .background(RoundedRectangle(cornerRadius: 7).fill(PaletaEditor.ventana.color))
-        .overlay(RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, lineWidth: enfocado ? 1.5 : 1))
+        .overlay(Filete(forma: RoundedRectangle(cornerRadius: 7),
+                        color: enfocado ? PaletaEditor.acento.color : PaletaEditor.linea.color, grueso: enfocado))
     }
 }

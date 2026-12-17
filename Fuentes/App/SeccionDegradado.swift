@@ -137,8 +137,8 @@ private struct PozoColor: View {
             .frame(maxWidth: .infinity)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 7).fill(encima ? PaletaEditor.hover.color : .clear))
-            .overlay(RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(abierto ? PaletaEditor.acento.color : PaletaEditor.linea.color, lineWidth: abierto ? 1.5 : 1))
+            .overlay(Filete(forma: RoundedRectangle(cornerRadius: 7),
+                            color: abierto ? PaletaEditor.acento.color : PaletaEditor.linea.color, grueso: abierto))
             .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)

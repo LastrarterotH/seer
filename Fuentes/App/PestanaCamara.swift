@@ -66,8 +66,8 @@ private struct BotonForma: View {
             .frame(maxWidth: .infinity)
             .frame(height: 66)
             .background(RoundedRectangle(cornerRadius: 10).fill(fondo.color))
-            .overlay(RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(elegida ? PaletaEditor.texto.color : PaletaEditor.linea.color, lineWidth: elegida ? 1.5 : 1))
+            .overlay(Filete(forma: RoundedRectangle(cornerRadius: 10),
+                            color: elegida ? PaletaEditor.texto.color : PaletaEditor.linea.color, grueso: elegida))
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)

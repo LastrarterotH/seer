@@ -3,30 +3,35 @@ import SwiftUI
 // La parte de arriba de la pestaña Cursor, medida sobre la maqueta (`docs/estilos/maquetas/estilos.html`): la fila de familias
 // (`.fams`, `.fam`, `.fam-fl`, `.fam-desc`) y la grilla de formas o variantes (`.vars`, `.var`, `.var-nombre`).
 
-/// El ícono de un dibujo de cursor para el panel: `ArteCursor.icono` a 2 píxeles por punto.
-private func iconoCursor(_ dibujo: DibujoCursor, puntos: Int) -> Image {
-    Image(decorative: ArteCursor.icono(dibujo, ladoPixeles: puntos * 2), scale: 2).interpolation(.high)
+/// El ícono de un dibujo de cursor para el panel: `ArteCursor.icono` dibujado a los píxeles de la pantalla (`escala` por
+/// punto: 2 en Retina, 1 en un monitor sin Retina). Dibujado siempre a 2 por punto, en un monitor sin Retina se achicaba a la
+/// mitad y quedaba blando.
+private func iconoCursor(_ dibujo: DibujoCursor, puntos: Int, escala: Int) -> Image {
+    Image(decorative: ArteCursor.icono(dibujo, ladoPixeles: puntos * escala), scale: CGFloat(escala)).interpolation(.high)
 }
 
 /// Una celda cuadrada de la fila o de la grilla: `suave` con filete de 1 pt en `linea`; la elegida, en `ventana` con filete
-/// interior de 1,5 pt en `texto`. Sin `accion` no es un botón (las formas de Clásico y Blanco).
+/// interior grueso en `texto` (`Filete`). Sin `accion` no es un botón (las formas de Clásico y Blanco).
 private struct CeldaCursor: View {
-    let imagen: Image
-    let punto: CGFloat
+    let dibujo: DibujoCursor
+    let punto: Int
     let radio: CGFloat
     let elegida: Bool
     var apagada = false
     let nombre: String
     var accion: (() -> Void)? = nil
     @State private var encima = false
+    @Environment(\.displayScale) private var escalaPantalla
 
     var body: some View {
+        let escala = max(1, Int(escalaPantalla.rounded()))
         let celda = ZStack {
             RoundedRectangle(cornerRadius: radio)
                 .fill(elegida ? PaletaEditor.ventana.color : (encima && accion != nil ? PaletaEditor.hover.color : PaletaEditor.suave.color))
-            RoundedRectangle(cornerRadius: radio)
-                .strokeBorder(elegida ? PaletaEditor.texto.color : PaletaEditor.linea.color, lineWidth: elegida ? 1.5 : 1)
-            imagen.resizable().frame(width: punto, height: punto).opacity(apagada ? 0.3 : 1)
+            Filete(forma: RoundedRectangle(cornerRadius: radio), color: elegida ? PaletaEditor.texto.color : PaletaEditor.linea.color,
+                   grueso: elegida)
+            iconoCursor(dibujo, puntos: punto, escala: escala).resizable()
+                .frame(width: CGFloat(punto), height: CGFloat(punto)).opacity(apagada ? 0.3 : 1)
         }
         if let accion {
             Button(action: accion) { celda.contentShape(Rectangle()) }
@@ -134,7 +139,7 @@ struct FilaFamilias: View {
     private func fila(_ elegida: String) -> some View {
         HStack(spacing: Self.separacion) {
             ForEach(CatalogoCursores.familias, id: \.id) { f in
-                CeldaCursor(imagen: iconoCursor(iconoDeFamilia(f), puntos: 34), punto: 34, radio: 10, elegida: f.id == elegida,
+                CeldaCursor(dibujo: iconoDeFamilia(f), punto: 34, radio: 10, elegida: f.id == elegida,
                             nombre: f.nombre) { elegir(f) }
                     .frame(width: Self.ladoCelda, height: Self.ladoCelda)
             }
@@ -216,7 +221,7 @@ struct GrillaVariantes: View {
             GrillaColumnas(columnas: 6, separacionH: 6, separacionV: 6) {
                 ForEach(familia.dibujos, id: \.id) { d in
                     // De sistema: nunca hay una elegida ni una acción, y con el puntero fijo solo la flecha queda encendida.
-                    CeldaCursor(imagen: iconoCursor(d, puntos: 32), punto: 32, radio: 9,
+                    CeldaCursor(dibujo: d, punto: 32, radio: 9,
                                 elegida: !familia.sistema && d.id == elegido.id,
                                 apagada: familia.sistema && cursor.siemprePuntero && d.id != "flecha", nombre: d.nombre,
                                 accion: familia.sistema ? nil : {
