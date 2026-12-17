@@ -219,7 +219,11 @@ final class Motor {
             }
         }
 
-        // 1. Pulsos y cursor sobre la pantalla, en píxeles de origen.
+        // 1. Pulsos y cursor, en píxeles de origen. Van en una capa aparte que se pone sobre la grabación ya llevada al
+        // área: así la grabación pasa sola por el filtro que la escala y el arte del cursor, que es más grande que como se
+        // dibuja, sigue nítido al agrandarse.
+        var encima: CIImage?
+        func sobre(_ img: CIImage) { encima = encima.map { img.composited(over: $0) } ?? img }
         let cursor = proyecto.estilo.cursor
         if cursor.pulsoClic && !cursor.oculto {
             for p in pulsos(en: instante.final, clics: clicsFinal) where p.opacidad > 0.001 {
@@ -237,10 +241,10 @@ final class Motor {
                     // una imagen escalada; el aro se dibuja al radio que toca para que su grosor no cambie (decisión 7).
                     let radios = ArteCursor.radiosOnda(progreso: p.progreso), alfa = 1 - p.progreso
                     let aro = CIImage(cgImage: ArteCursor.aroOnda(radio: radios.aro, escala: escalaOnda))
-                    fuente = centrada(aro, 1, alfa: alfa)
-                        .composited(over: centrada(ondaDisco, radios.disco / ArteCursor.radioDiscoOnda, alfa: alfa).composited(over: fuente))
+                    sobre(centrada(ondaDisco, radios.disco / ArteCursor.radioDiscoOnda, alfa: alfa))
+                    sobre(centrada(aro, 1, alfa: alfa))
                 } else {
-                    fuente = centrada(anillo, p.radio / 32, alfa: p.opacidad).composited(over: fuente)
+                    sobre(centrada(anillo, p.radio / 32, alfa: p.opacidad))
                 }
             }
         }
@@ -252,18 +256,22 @@ final class Motor {
                                  y: punto.y - (c.imagen.extent.height - c.punta.y) * 0.5)
             let img = Motor.conAlfa(c.imagen, opacidad)
                 .transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5).concatenating(CGAffineTransform(translationX: origen.x, y: origen.y)))
-            fuente = img.composited(over: fuente)
+            sobre(img)
         }
 
-        // 2. Recorte al encuadre y paso al área de contenido.
+        // 2. Recorte al encuadre y paso al área de contenido (`Reescalador`: sin ablandar el texto).
         let r = encuadre.rect(en: instante)
         let recorte = CGRect(x: e.minX + r.minX * e.width, y: e.minY + (1 - r.minY - r.height) * e.height,
                              width: r.width * e.width, height: r.height * e.height)
         let sx = areaCI.width / recorte.width, sy = areaCI.height / recorte.height
-        let contenido = fuente.cropped(to: recorte)
-            .transformed(by: CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
-                .concatenating(CGAffineTransform(scaleX: sx, y: sy))
-                .concatenating(CGAffineTransform(translationX: areaCI.minX, y: areaCI.minY)))
+        var contenido = Reescalador.aplicar(fuente, recorte: recorte, destino: areaCI)
+        if let encima {
+            let capa = encima.cropped(to: recorte)
+                .transformed(by: CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
+                    .concatenating(CGAffineTransform(scaleX: sx, y: sy))
+                    .concatenating(CGAffineTransform(translationX: areaCI.minX, y: areaCI.minY)))
+            contenido = capa.composited(over: contenido)
+        }
 
         // 3. Esquinas redondeadas sobre la capa fija. En modo Ventana el contenido tiene partes transparentes: va
         // primero sobre la capa fija para que ahí se vea el fondo.
@@ -296,11 +304,12 @@ final class Motor {
         var cw = e.width, ch = e.height
         if cw / ch > aspecto { cw = ch * aspecto } else { ch = cw / aspecto }
         let recorte = CGRect(x: e.midX - cw / 2, y: e.midY - ch / 2, width: cw, height: ch)
-        var t = CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
-        if estilo.espejo { t = t.concatenating(CGAffineTransform(scaleX: -1, y: 1)).concatenating(CGAffineTransform(translationX: cw, y: 0)) }
-        t = t.concatenating(CGAffineTransform(scaleX: rect.width / cw, y: rect.height / ch))
-            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
-        let imagen = camara.cropped(to: recorte).transformed(by: t)
+        // El espejo da vuelta la imagen sobre su propio centro (el recorte es central: queda en el mismo lugar), y de ahí
+        // va a su lugar con el mismo filtro que la grabación: la cámara casi siempre se achica mucho, y sin promediar
+        // sus píxeles titila.
+        var fuente = camara
+        if estilo.espejo { fuente = camara.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: e.minX + e.maxX, ty: 0)) }
+        let imagen = Reescalador.aplicar(fuente, recorte: recorte, destino: rect)
 
         let borde = estilo.borde * alto / 1080
         let c = estilo.colorBorde
