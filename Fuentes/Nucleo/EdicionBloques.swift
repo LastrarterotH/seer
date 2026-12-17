@@ -204,12 +204,22 @@ func rangoDeEscucha(_ t: TramoAudio, mapa: MapaTiempo) -> ClosedRange<Double>? {
 extension Proyecto {
     static let volumenMaximo = 2.0
 
-    func tramos(_ c: Carril) -> [TramoAudio] { c == .voz ? audio.voz : audio.apps }
+    func tramos(_ c: Carril) -> [TramoAudio] {
+        switch c {
+        case .voz: return audio.voz
+        case .apps: return audio.apps
+        case .musica: return audio.musica?.tramos ?? []
+        }
+    }
 
     private mutating func conTramos<R>(_ c: Carril, _ cambio: (inout [TramoAudio]) -> R) -> R {
         switch c {
         case .voz: return cambio(&audio.voz)
         case .apps: return cambio(&audio.apps)
+        case .musica:
+            // Sin receta no hay pista de Música: el cambio corre sobre una lista vacía y no queda nada.
+            guard audio.musica != nil else { var ninguno: [TramoAudio] = []; return cambio(&ninguno) }
+            return cambio(&audio.musica!.tramos)
         }
     }
 
@@ -221,6 +231,7 @@ extension Proyecto {
         let (a, b) = (min(a, b), max(a, b))
         let m = minimoBloque(fps)
         guard a >= 0, b - a >= m - tolerancia else { return nil }
+        if c == .musica, audio.musica == nil { return nil }          // sin música no hay pista donde ponerlo
         return conTramos(c) { tramos in
             var resultado: [TramoAudio] = []
             for t in tramos {
@@ -283,4 +294,41 @@ extension Proyecto {
     mutating func alternarSilencio(_ c: Carril, _ i: Int) {
         conTramos(c) { if $0.indices.contains(i) { $0[i].volumen = $0[i].volumen == 0 ? 1 : 0 } }
     }
+
+    /// La Entrada o la Salida de un tramo de Música: 0,1 a 10 s, al décimo; ignora NaN e infinito.
+    mutating func fijarFundidoTramo(_ c: Carril, _ i: Int, entrada: Bool, a s: Double) {
+        guard s.isFinite else { return }
+        let v = alDecimoDeSegundo(limitar(s, MusicaProyecto.fundidoTramoMinimo, MusicaProyecto.fundidoTramoMaximo))
+        conTramos(c) { z in
+            guard z.indices.contains(i) else { return }
+            if entrada { z[i].entrada = v } else { z[i].salida = v }
+        }
+    }
+
+    /// La entrada o la salida de toda la música: 0 a 15 s, al décimo, sin pasar del largo del video final. Sin receta no
+    /// hace nada; ignora NaN e infinito.
+    mutating func fijarFundidoMusica(entrada: Bool, a s: Double, duracionFinal: Double) {
+        guard s.isFinite, audio.musica != nil else { return }
+        let tope = max(0, min(MusicaProyecto.fundidoPuntaMaximo, duracionFinal.isFinite ? duracionFinal : 0))
+        let v = alDecimoDeSegundo(limitar(s, 0, tope))
+        if entrada { audio.musica!.entrada = v } else { audio.musica!.salida = v }
+    }
+}
+
+/// Un décimo exacto de segundo: 1,3 + 0,1 da 1,4.
+private func alDecimoDeSegundo(_ s: Double) -> Double { (s * 10).rounded() / 10 }
+
+/// La Entrada y la Salida con que suena un tramo: las suyas o, si no las trae, las de su carril (Música 1 s; Voz y Apps la
+/// rampa corta de siempre).
+func fundidos(de t: TramoAudio, carril: Carril) -> (entrada: Double, salida: Double) {
+    let porDefecto = carril == .musica ? MusicaProyecto.fundidoTramo : Envolvente.rampa
+    return (t.entrada ?? porDefecto, t.salida ?? porDefecto)
+}
+
+/// Al tirar de la línea de un tramo de Música: 2 pt de mouse son 5 % (40 pt, 100 %), en pasos de 5 % y dentro de 0…2.
+/// Hacia arriba (dy negativo) sube.
+func volumenMusicaPorArrastre(inicial: Double, dy: Double) -> Double {
+    guard inicial.isFinite, dy.isFinite else { return inicial.isFinite ? limitar(inicial, 0, Proyecto.volumenMaximo) : 1 }
+    let pasos = ((inicial * 100 - dy * 2.5) / 5).rounded()
+    return limitar(pasos * 5 / 100, 0, Proyecto.volumenMaximo)
 }

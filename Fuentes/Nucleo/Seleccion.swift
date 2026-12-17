@@ -2,21 +2,28 @@ import Foundation
 
 // Lo elegido en la línea de tiempo y lo que hacen las teclas de edición con ello. Lógica pura, con pruebas.
 
-enum Carril: String, Codable, Equatable { case voz, apps }
+/// Los carriles de la barra Audio. Voz y Apps son audio grabado; Música es la de fondo, que se genera.
+enum Carril: String, Codable, Equatable { case voz, apps, musica }
 
 /// Lo elegido. Decisión 13: un bloque por su índice en su lista.
-enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int) }
+/// `.musica` es la música entera (su entrada y su salida), que se elige en su cabecera o en los aros de sus puntas.
+enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int), musica }
 
 /// Las barras de la línea de tiempo.
 enum BarraEditor: Equatable { case contenido, audio(Carril), zoom, camara }
 
-/// Contenido, un carril de Audio por cada carril con audio, Zoom, y Cámara solo si `eventos.camaraInicio` existe y el
-/// proyecto tiene bloques de cámara.
+/// Contenido, un carril de Audio por cada carril con audio grabado, el de Música si la música de fondo está encendida,
+/// Zoom, y Cámara solo si `eventos.camaraInicio` existe y el proyecto tiene bloques de cámara.
 func barrasDelEditor(eventos: Eventos, proyecto: Proyecto, carriles: [Carril]) -> [BarraEditor] {
-    var b: [BarraEditor] = [.contenido] + carriles.map(BarraEditor.audio) + [.zoom]
+    var b: [BarraEditor] = [.contenido] + carriles.filter { $0 != .musica }.map(BarraEditor.audio)
+    if pistaMusicaVisible(proyecto) { b.append(.audio(.musica)) }
+    b.append(.zoom)
     if eventos.camaraInicio != nil, !proyecto.camara.isEmpty { b.append(.camara) }
     return b
 }
+
+/// La pista de Música está en la línea de tiempo: con la música de fondo encendida.
+func pistaMusicaVisible(_ p: Proyecto) -> Bool { p.audio.musica?.encendida == true }
 
 /// Un rango marcado sobre una barra, en segundos de la grabación.
 struct RangoMarcado: Equatable { var barra: BarraEditor; var inicio, fin: Double }
@@ -30,7 +37,9 @@ func seleccionValida(_ s: Seleccion?, proyecto: Proyecto) -> Seleccion? {
     case .zoom(let i): existe = proyecto.zooms.indices.contains(i)
     case .camara(let i): existe = proyecto.camara.indices.contains(i)
     case .tramo(let carril, let i):
-        existe = (carril == .voz ? proyecto.audio.voz : proyecto.audio.apps).indices.contains(i)
+        existe = proyecto.tramos(carril).indices.contains(i)
+    case .musica:
+        existe = proyecto.audio.musica?.encendida == true
     }
     return existe ? s : nil
 }
@@ -102,9 +111,11 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .zoom(let i): return .quitarZoom(i)
         case .camara(let i): return .quitarCamara(i)
         case .tramo(let c, let i): return .quitarTramo(c, i)
+        case .musica: return .aviso(.eligeAlgo)
         case nil:
             guard let r = rango else { return .aviso(.eligeAlgo) }
             switch r.barra {
+            case .audio(.musica): return .aviso(.musicaNoSeCorta)     // la música no se corta: se silencia
             case .contenido, .audio: return .cortarRango(r)
             case .zoom, .camara: return .aviso(.eligeAlgo)
             }
@@ -124,7 +135,7 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .zoom(let i): return .moverZoom(i, n)
         case .camara(let i): return .moverCamara(i, n)
         case .tramo(let c, let i): return .moverTramo(c, i, n)
-        case nil: return .aviso(.eligeAlgo)
+        case .musica, nil: return .aviso(.eligeAlgo)
         }
     default:
         return nil

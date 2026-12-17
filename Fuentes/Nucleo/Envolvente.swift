@@ -4,7 +4,11 @@ import Foundation
 // lo acompaña sobre 100 %. Lógica pura, con pruebas; la aplica el procesador de audio (ProcesadorAudio.swift).
 
 /// Un tramo en segundos del video final, con su valor (volumen o ganancia, factor lineal).
-struct TramoFinal: Equatable { var inicio, fin, valor: Double }
+/// `entrada` y `salida`: lo que tarda en llegar a `valor` antes de `inicio` y en volver a 1 después de `fin`.
+struct TramoFinal: Equatable {
+    var inicio, fin, valor: Double
+    var entrada = Envolvente.rampa, salida = Envolvente.rampa
+}
 
 /// La curva de volumen de un carril en el tiempo del video final: así sirve a todas las pistas de composición de un
 /// archivo (hay una por velocidad), que comparten ese tiempo.
@@ -28,6 +32,11 @@ struct Envolvente: Equatable {
     /// Los empalmes de las pausas (`Eventos.empalmes`) pasados al video final, ordenados. Los que caen en un pedazo cortado
     /// no se oyen y no entran, ni los que caen en el 0 del video final: antes de ellos no suena nada con qué chocar.
     let empalmes: [Double]
+    /// La entrada y la salida de toda la pista (solo la música): sube de 0 a 1 en los primeros `entradaTotal` segundos del
+    /// video final y baja a 0 en los últimos `salidaTotal`, que terminan en `duracionTotal`. 0: sin fundido.
+    let entradaTotal: Double, salidaTotal: Double, duracionTotal: Double
+    /// El resultado no pasa de 1 (la música: un tramo sobre 100 % sube la curva, pero nunca por encima del archivo).
+    let tope: Bool
 
     /// Solo la curva: sin tramos ni ganancias.
     init(curva: [PuntoCurva]) {
@@ -36,6 +45,25 @@ struct Envolvente: Equatable {
         superaUno = false
         self.curva = curva
         empalmes = []
+        entradaTotal = 0; salidaTotal = 0; duracionTotal = 0
+        tope = false
+    }
+
+    /// La música: su curva bajo la voz por los tramos de volumen de su pista (cada uno con su Entrada y su Salida) y por
+    /// la entrada y la salida de toda la música. Nunca pasa de 1, así que no pide limitador.
+    init(curva: [PuntoCurva], tramosMusica: [TramoAudio], entrada: Double, salida: Double, mapa: MapaTiempo) {
+        tramos = tramosMusica.compactMap { t -> TramoFinal? in
+            let a = mapa.aFinal(t.inicio), b = mapa.aFinal(t.fin)
+            guard b - a >= 1e-6 else { return nil }
+            let f = fundidos(de: t, carril: .musica)
+            return TramoFinal(inicio: a, fin: b, valor: t.volumen, entrada: max(f.entrada, 1e-3), salida: max(f.salida, 1e-3))
+        }.sorted { $0.inicio < $1.inicio }
+        ganancias = []
+        superaUno = false
+        self.curva = curva
+        empalmes = []
+        entradaTotal = max(0, entrada); salidaTotal = max(0, salida); duracionTotal = mapa.duracionFinal
+        tope = true
     }
 
     /// `empalmes`, en segundos de la grabación: en cada uno el audio pasa por 0 con una V de `fundidoEmpalme` a cada lado,
@@ -50,6 +78,8 @@ struct Envolvente: Equatable {
         superaUno = self.tramos.contains { $0.valor > 1 } || self.ganancias.contains { $0.valor > 1 }
         curva = nil
         self.empalmes = empalmes.filter { !mapa.estaCortado($0) }.map { mapa.aFinal($0) }.filter { $0 > 0 }.sorted()
+        entradaTotal = 0; salidaTotal = 0; duracionTotal = 0
+        tope = false
     }
 
     /// Sin tramos, ganancias ni empalmes: el audio pasa tal cual.
@@ -61,7 +91,19 @@ struct Envolvente: Equatable {
         var base = curvaTramos(tf) * curvaGanancias(tf)
         if !empalmes.isEmpty { base *= curvaEmpalmes(tf) }
         guard let curva else { return base }
-        return base * Self.valor(de: curva, en: tf)
+        let g = base * Self.valor(de: curva, en: tf) * puntas(tf)
+        return tope ? min(1, g) : g
+    }
+
+    /// Lo que piden los tramos y las puntas en `tf`, sin la curva ni las ganancias: la línea de la pista de Música.
+    func pedido(en tf: Double) -> Double { curvaTramos(tf) * puntas(tf) }
+
+    /// La entrada y la salida de toda la pista: manda la que esté más abajo. 1 sin fundidos.
+    private func puntas(_ tf: Double) -> Double {
+        var g = 1.0
+        if entradaTotal > 0 { g = min(g, tf / entradaTotal) }
+        if salidaTotal > 0 { g = min(g, (duracionTotal - tf) / salidaTotal) }
+        return max(0, g)
     }
 
     /// Lineal entre puntos (búsqueda binaria), constante antes del primero y después del último; 1 sin puntos.
@@ -102,8 +144,8 @@ struct Envolvente: Equatable {
         return min(1, distancia / Self.fundidoEmpalme)
     }
 
-    /// Dentro de un tramo, su valor. Entre dos tramos a menos de dos rampas, una recta de uno al otro (sin volver a 1);
-    /// si no, cada uno sale y entra con su rampa por fuera y en el resto vale 1. Sin tramos, 1.
+    /// Dentro de un tramo, su valor. Entre dos tramos más cerca que la salida de uno más la entrada del otro, una recta de
+    /// uno al otro (sin volver a 1); si no, cada uno sale y entra con su rampa por fuera y en el resto vale 1. Sin tramos, 1.
     private func curvaTramos(_ tf: Double) -> Double {
         guard !tramos.isEmpty else { return 1 }
         let i = Self.ultimo(tramos, hasta: tf)
@@ -112,13 +154,13 @@ struct Envolvente: Equatable {
         let siguiente = (i ?? -1) + 1 < tramos.count ? tramos[(i ?? -1) + 1] : nil
         if let a = anterior, let s = siguiente {
             let h = s.inicio - a.fin
-            if h < 2 * Self.rampa { return a.valor + (s.valor - a.valor) * (tf - a.fin) / h }
+            if h < a.salida + s.entrada { return a.valor + (s.valor - a.valor) * (tf - a.fin) / h }
         }
-        if let a = anterior, tf < a.fin + Self.rampa {
-            return a.valor + (1 - a.valor) * (tf - a.fin) / Self.rampa
+        if let a = anterior, tf < a.fin + a.salida {
+            return a.valor + (1 - a.valor) * (tf - a.fin) / a.salida
         }
-        if let s = siguiente, tf > s.inicio - Self.rampa {
-            return 1 + (s.valor - 1) * (tf - (s.inicio - Self.rampa)) / Self.rampa
+        if let s = siguiente, tf > s.inicio - s.entrada {
+            return 1 + (s.valor - 1) * (tf - (s.inicio - s.entrada)) / s.entrada
         }
         return 1
     }

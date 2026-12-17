@@ -149,6 +149,7 @@ enum AvisoEditor: Equatable {
     case zoomAgregado, yaHayZoom, noCabeZoom, zoomQuitado, camaraDividida(Double), camaraQuitada, camaraUnBloque, camaraMuyCerca
     case zoomAutomatico(Bool), aplicadoATodos(Int), camaraEn(PosicionCamara)
     case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
+    case tramoAl(Int), musicaNoSeCorta
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
     case emparejado, emparejarApagado, vozNoMedida
     case musicaDeFondo(String), otraVersion(String), musicaApagada, musicaNoPreparada, musicaVersionNueva(String)
@@ -273,6 +274,8 @@ func texto(_ a: AvisoEditor) -> String {
     case .aplicadoATodos(let n): return "Nivel y transición aplicados a \(n) zooms"
     case .tramoSilenciado: return "Tramo silenciado"
     case .tramoAlCien: return "Tramo al 100 %"
+    case .tramoAl(let p): return "Tramo al \(p) %"
+    case .musicaNoSeCorta: return "La música no se corta: silencia el rango con S"
     case .tramoQuitado: return "Tramo de volumen quitado: vuelve al 100 %"
     case .eligeAudio: return "Elige un tramo de audio o arrastra sobre Audio para marcar un rango"
     case .tramoCorto: return "Un tramo necesita al menos 6 cuadros"
@@ -404,7 +407,13 @@ func textoExportandoBarra(_ progreso: Double) -> String {
 
 /// Audio: el nombre del carril, la etiqueta de la cabecera de cada carril ("Audio, Voz"; Apps abre el bloque si no hay Voz),
 /// la de los campos de volumen de la fila y el título de la fila de un rango.
-func nombreCarril(_ c: Carril) -> String { c == .voz ? "Voz" : "Apps" }
+func nombreCarril(_ c: Carril) -> String {
+    switch c {
+    case .voz: return "Voz"
+    case .apps: return "Apps"
+    case .musica: return "Música"
+    }
+}
 func etiquetaCabeceraAudio(_ c: Carril, primera: Bool) -> String {
     primera ? "Audio, \(nombreCarril(c))" : nombreCarril(c)
 }

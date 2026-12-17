@@ -9,7 +9,6 @@ import AVFoundation
 /// Se puede usar desde cualquier hilo.
 final class CacheOndas: @unchecked Sendable {
     static let porSegundo = 100
-    private static let muestrasPorPico = 480            // 48 kHz / 100
     private static let marca: [UInt8] = Array("SOND".utf8)
 
     private let ubicacion: UbicacionPaquete
@@ -82,54 +81,10 @@ final class CacheOndas: @unchecked Sendable {
 
     // MARK: Cálculo (solo en la cola)
 
-    /// Un pico por cada 480 muestras: `min(255, round(max|x| · 255))`. Con varios canales, el máximo de todos. El último
-    /// grupo, si queda a medias, también cuenta.
+    /// Los picos del archivo (`picosDelAudio`); se corta si la caché se cierra.
     private func calcular(_ archivo: String) -> [UInt8]? {
-        let asset = AVURLAsset(url: origen.appendingPathComponent(archivo))
-        guard let pista = try? esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }),
-              let lector = try? AVAssetReader(asset: asset) else { return nil }
-        let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000,
-        ])
-        salida.alwaysCopiesSampleData = false
-        guard lector.canAdd(salida) else { return nil }
-        lector.add(salida)
-        guard lector.startReading() else { return nil }
-
-        var picos: [UInt8] = []
-        var maximo: Float = 0, enGrupo = 0
-        var trozo = [Float](repeating: 0, count: 8192)
-        while !estaCerrada, let buffer = salida.copyNextSampleBuffer() {
-            guard let bloque = CMSampleBufferGetDataBuffer(buffer),
-                  let formato = CMSampleBufferGetFormatDescription(buffer),
-                  let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee else { continue }
-            let canales = max(Int(asbd.mChannelsPerFrame), 1)
-            let total = CMBlockBufferGetDataLength(bloque) / (4 * canales) * canales      // muestras, sin cuadros a medias
-            var hecho = 0
-            while hecho < total {
-                let n = min(trozo.count / canales * canales, total - hecho)
-                let estado = trozo.withUnsafeMutableBytes {
-                    CMBlockBufferCopyDataBytes(bloque, atOffset: hecho * 4, dataLength: n * 4, destination: $0.baseAddress!)
-                }
-                guard estado == kCMBlockBufferNoErr else { return nil }
-                for k in stride(from: 0, to: n, by: canales) {
-                    for c in 0..<canales { maximo = max(maximo, abs(trozo[k + c])) }
-                    enGrupo += 1
-                    if enGrupo == Self.muestrasPorPico {
-                        picos.append(Self.pico(maximo))
-                        maximo = 0; enGrupo = 0
-                    }
-                }
-                hecho += n
-            }
-        }
-        guard !estaCerrada, lector.status == .completed else { return nil }
-        if enGrupo > 0 { picos.append(Self.pico(maximo)) }
-        return picos
+        picosDelAudio(origen.appendingPathComponent(archivo)) { !estaCerrada }
     }
-
-    private static func pico(_ x: Float) -> UInt8 { UInt8(min(255, (min(x, 1) * 255).rounded())) }
 
     // MARK: Memoria y disco
 
@@ -165,6 +120,105 @@ final class CacheOndas: @unchecked Sendable {
     }
 
     private func marcarSinDisco() { candado.lock(); sinDisco = true; candado.unlock() }
+}
+
+/// Los picos de un archivo de audio: uno por cada 480 muestras a 48 kHz (`CacheOndas.porSegundo` por segundo),
+/// `min(255, round(max|x| · 255))`; con varios canales, el máximo de todos. nil si no se puede leer o si `seguir` deja de
+/// valer a mitad de camino. Bloquea: se llama desde una cola de trabajo.
+func picosDelAudio(_ url: URL, seguir: () -> Bool) -> [UInt8]? {
+    let muestrasPorPico = 480
+    func pico(_ x: Float) -> UInt8 { UInt8(min(255, (min(x, 1) * 255).rounded())) }
+    let asset = AVURLAsset(url: url)
+    guard let pista = try? esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }),
+          let lector = try? AVAssetReader(asset: asset) else { return nil }
+    let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000,
+    ])
+    salida.alwaysCopiesSampleData = false
+    guard lector.canAdd(salida) else { return nil }
+    lector.add(salida)
+    guard lector.startReading() else { return nil }
+
+    var picos: [UInt8] = []
+    var maximo: Float = 0, enGrupo = 0
+    var trozo = [Float](repeating: 0, count: 8192)
+    while seguir(), let buffer = salida.copyNextSampleBuffer() {
+        guard let bloque = CMSampleBufferGetDataBuffer(buffer),
+              let formato = CMSampleBufferGetFormatDescription(buffer),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee else { continue }
+        let canales = max(Int(asbd.mChannelsPerFrame), 1)
+        let total = CMBlockBufferGetDataLength(bloque) / (4 * canales) * canales      // muestras, sin cuadros a medias
+        var hecho = 0
+        while hecho < total {
+            let n = min(trozo.count / canales * canales, total - hecho)
+            let estado = trozo.withUnsafeMutableBytes {
+                CMBlockBufferCopyDataBytes(bloque, atOffset: hecho * 4, dataLength: n * 4, destination: $0.baseAddress!)
+            }
+            guard estado == kCMBlockBufferNoErr else { return nil }
+            for k in stride(from: 0, to: n, by: canales) {
+                for c in 0..<canales { maximo = max(maximo, abs(trozo[k + c])) }
+                enGrupo += 1
+                if enGrupo == muestrasPorPico {
+                    picos.append(pico(maximo))
+                    maximo = 0; enGrupo = 0
+                }
+            }
+            hecho += n
+        }
+    }
+    guard seguir(), lector.status == .completed else { return nil }
+    if enGrupo > 0 { picos.append(pico(maximo)) }
+    return picos
+}
+
+/// Los picos del archivo de la música de fondo, solo en memoria: el archivo cambia con cada estilo y cada versión, y llega
+/// por partes (un adelanto que crece y después el completo), así que nada se guarda en disco. Guarda los del último archivo
+/// pedido. Se puede usar desde cualquier hilo.
+final class PicosMusica: @unchecked Sendable {
+    private let cola = DispatchQueue(label: "seer.ondas.musica", qos: .utility)
+    private let candado = NSLock()
+    private var ultimos: (clave: String, picos: [UInt8])?
+    private var pidiendo: String?
+    private var cerrada = false
+
+    private static func clave(_ url: URL, hasta: Double) -> String { "\(url.path)|\(hasta)" }
+
+    /// Los picos de `url` hasta el segundo `hasta`, si ya están.
+    func picos(_ url: URL, hasta: Double) -> [UInt8]? {
+        candado.lock(); defer { candado.unlock() }
+        return ultimos?.clave == Self.clave(url, hasta: hasta) ? ultimos?.picos : nil
+    }
+
+    /// Los calcula si no están y avisa, desde su cola, cuando ya se pueden leer. Si llega otro pedido antes, el anterior se
+    /// abandona. Lo que no se puede leer no avisa.
+    func pedir(_ url: URL, hasta: Double, listo: @escaping () -> Void) {
+        let clave = Self.clave(url, hasta: hasta)
+        candado.lock()
+        let sobra = cerrada || pidiendo == clave || ultimos?.clave == clave
+        if !sobra { pidiendo = clave }
+        candado.unlock()
+        guard !sobra else { return }
+        cola.async { [self] in
+            func vigente() -> Bool { candado.lock(); defer { candado.unlock() }; return !cerrada && pidiendo == clave }
+            guard vigente(), var nuevos = picosDelAudio(url, seguir: vigente) else {
+                candado.lock(); if pidiendo == clave { pidiendo = nil }; candado.unlock()
+                return
+            }
+            let tope = Int((max(hasta, 0) * Double(CacheOndas.porSegundo)).rounded(.up))
+            if nuevos.count > tope { nuevos.removeLast(nuevos.count - tope) }      // después de `hasta` el archivo no vale
+            candado.lock()
+            let sigue = !cerrada && pidiendo == clave
+            if sigue { ultimos = (clave, nuevos); pidiendo = nil }
+            candado.unlock()
+            if sigue { listo() }
+        }
+    }
+
+    /// Corta lo que esté calculando e ignora los pedidos nuevos (se cerró el editor).
+    func cerrar() {
+        candado.lock(); cerrada = true; candado.unlock()
+    }
 }
 
 /// Los picos de un archivo y dónde cae en la grabación: `enVideo` s después de la pantalla, descartando `recorte` s de su comienzo.
@@ -211,6 +265,8 @@ func archivosDeCarril(_ c: Carril, eventos: Eventos) -> [(archivo: String, inici
         return primero + (eventos.microfonoSegmentos ?? []).map { ($0.archivo, $0.inicio) }
     case .apps:
         return eventos.appsInicio.map { [("audio-apps.mov", $0)] } ?? []
+    case .musica:
+        return []          // la música no se graba: su archivo lo entrega el preparador
     }
 }
 

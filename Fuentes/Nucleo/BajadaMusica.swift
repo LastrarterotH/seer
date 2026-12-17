@@ -395,6 +395,14 @@ func sonoridadVoz(_ a: ActividadVoz, audio: AudioProyecto, mapa: MapaTiempo, aju
 
 // MARK: La curva
 
+/// El nivel de la música en las pausas, en dB: `clamp(V + sobreVEnPausa, pausaMinima, pausaMaxima)`.
+func pausaMusicaDB(v: Double, ajustes a: AjustesBajadaMusica) -> Double {
+    min(max(v + a.sobreVEnPausa, a.pausaMinima), a.pausaMaxima)
+}
+
+/// Lo mismo como factor lineal.
+func nivelPausaMusica(v: Double, ajustes a: AjustesBajadaMusica) -> Double { pow(10, pausaMusicaDB(v: v, ajustes: a) / 20) }
+
 /// Decisión 20: la ganancia de la música a lo largo del video final. En las pausas vale `clamp(V + sobreVEnPausa, pausaMinima,
 /// pausaMaxima)` dB y bajo la voz `bajada` dB menos; dos intervalos se unen si el hueco entre ellos es menor que
 /// `pausaQueNoSube` o si la bajada del segundo (`s − anticipo`) empezaría antes de que termine la subida del primero
@@ -403,7 +411,7 @@ func sonoridadVoz(_ a: ActividadVoz, audio: AudioProyecto, mapa: MapaTiempo, aju
 /// Los tramos planos no llevan puntos intermedios.
 func curvaMusica(voz: [IntervaloVoz], v: Double, volumen: Double, duracion: Double, ajustes a: AjustesBajadaMusica) -> [PuntoCurva] {
     guard duracion > 0 else { return [] }
-    let pausa = min(max(v + a.sobreVEnPausa, a.pausaMinima), a.pausaMaxima)
+    let pausa = pausaMusicaDB(v: v, ajustes: a)
     let abajo = pausa - a.bajada
     // Se unen con un hueco menor que la pausa que no sube, o si las rampas se pisarían o repetirían un instante.
     var unidos: [IntervaloVoz] = []

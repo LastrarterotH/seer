@@ -7,7 +7,7 @@ struct Ancla: Equatable { var t: Double; var tipo: TipoAncla }
 
 /// Cabezal primero; clics que bajan; límites entre pedazos (salvo `excluirLimite`, el índice del límite
 /// entre el pedazo i e i + 1); inicio y fin de cada zoom; inicio de cada bloque de cámara salvo el primero;
-/// inicio y fin de cada tramo de voz y de apps. `excluir` quita los bordes del bloque que se arrastra: `.zoom(i)` sus dos
+/// inicio y fin de cada tramo de voz, de apps y de música. `excluir` quita los bordes del bloque que se arrastra: `.zoom(i)` sus dos
 /// bordes, `.camara(i)` el inicio del bloque i, `.tramo(c, i)` sus dos bordes; un pedazo no quita nada (para eso está
 /// `excluirLimite`).
 func anclas(proyecto: Proyecto, clics: [Clic], cabezal: Double, excluirLimite: Int? = nil, excluir: Seleccion? = nil) -> [Ancla] {
@@ -20,8 +20,8 @@ func anclas(proyecto: Proyecto, clics: [Clic], cabezal: Double, excluirLimite: I
         a += [Ancla(t: z.inicio, tipo: .zoom), Ancla(t: z.fin, tipo: .zoom)]
     }
     for (i, c) in proyecto.camara.enumerated().dropFirst() where excluir != .camara(i) { a.append(Ancla(t: c.inicio, tipo: .camara)) }
-    for (carril, tramos) in [(Carril.voz, proyecto.audio.voz), (Carril.apps, proyecto.audio.apps)] {
-        for (i, tr) in tramos.enumerated() where excluir != .tramo(carril, i) {
+    for carril in [Carril.voz, .apps, .musica] {
+        for (i, tr) in proyecto.tramos(carril).enumerated() where excluir != .tramo(carril, i) {
             a += [Ancla(t: tr.inicio, tipo: .tramoAudio), Ancla(t: tr.fin, tipo: .tramoAudio)]
         }
     }

@@ -178,7 +178,13 @@ final class MemoriaBajadaMusica: @unchecked Sendable {
         var puntos = curvaMusica(voz: voz, v: v, volumen: receta.volumen, duracion: mapa.duracionFinal, ajustes: ajustes)
         guard !puntos.isEmpty else { return Self.muda }   // sin puntos la curva valdría 1
         if pista.validaHasta < pista.identidad.segundos { puntos = Self.conFundido(puntos, hasta: pista.validaHasta) }
-        return Envolvente(curva: puntos)
+        return Envolvente(curva: puntos, tramosMusica: receta.tramos, entrada: receta.entrada, salida: receta.salida, mapa: mapa)
+    }
+
+    /// El nivel de la música en las pausas con su volumen al 100 % (lineal): contra él se dibuja la onda de su pista, así
+    /// una voz más fuerte o más suave no la achica.
+    func nivelEnPausa(_ audio: AudioProyecto, mapa: MapaTiempo) -> Double {
+        nivelPausaMusica(v: vozYSonoridad(audio, mapa: mapa).v, ajustes: ajustes)
     }
 
     /// La voz que se oye y V para `audio` y `mapa`, de la memoria si la clave es la última.

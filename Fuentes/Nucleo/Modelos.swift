@@ -304,7 +304,12 @@ struct Pedazo: Codable, Equatable {
     }
 }
 
-struct TramoAudio: Codable, Equatable { var inicio, fin: Double; var volumen: Double }   // 0 a 2 (200 %)
+struct TramoAudio: Codable, Equatable {
+    var inicio, fin: Double; var volumen: Double   // 0 a 2 (200 %)
+    /// Lo que tarda el sonido en llegar al volumen del tramo y en volver, por fuera del tramo y en segundos del video final.
+    /// Solo los tramos de Música los llevan; nil es el de siempre (`fundidos(de:)`).
+    var entrada: Double? = nil, salida: Double? = nil
+}
 struct GananciaVoz: Codable, Equatable { var inicio, fin: Double; var ganancia: Double } // factor lineal
 
 /// La receta de la música de fondo: con ella y el catálogo se vuelve a generar la misma música. Un estilo que el
@@ -316,6 +321,16 @@ struct MusicaProyecto: Codable, Equatable {
     var version = 1
     var semilla: UInt32 = 0
     var volumen = 1.0                    // 1 = 100 %, de 0 a 2
+    /// Los tramos de volumen de la pista de Música, en segundos de la grabación como los de Voz y Apps: siguen al video
+    /// si se corta o se acelera lo de antes. No son de la receta: cambiarlos no vuelve a generar la música.
+    var tramos: [TramoAudio] = []
+    /// Lo que tarda la música en aparecer al comienzo del video final y en apagarse al final, en segundos (0: sin fundido).
+    var entrada = 0.0, salida = 0.0
+
+    /// El fundido de un tramo de Música que no trae el suyo, y entre qué valores se mueve.
+    static let fundidoTramo = 1.0, fundidoTramoMinimo = 0.1, fundidoTramoMaximo = 10.0
+    /// Lo más que duran la entrada y la salida de toda la música.
+    static let fundidoPuntaMaximo = 15.0
 
     init(estilo: String, version: Int, semilla: UInt32) {
         self.estilo = estilo
@@ -330,6 +345,9 @@ struct MusicaProyecto: Codable, Equatable {
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
         semilla = (try? c.decodeIfPresent(UInt32.self, forKey: .semilla)) ?? 0
         volumen = (try? c.decodeIfPresent(Double.self, forKey: .volumen)) ?? 1.0
+        tramos = (try? c.decodeIfPresent([TramoAudio].self, forKey: .tramos)) ?? []
+        entrada = (try? c.decodeIfPresent(Double.self, forKey: .entrada)) ?? 0
+        salida = (try? c.decodeIfPresent(Double.self, forKey: .salida)) ?? 0
     }
 }
 

@@ -28,10 +28,14 @@ struct FilaTramo: Equatable {
     var titulo, duracion, empieza, termina: String      // "Volumen de voz", "0,70 s"
     var volumen: Int                                    // 0 a 200
     var botonSilencio, ayuda: String
+    /// Solo en un tramo de Música: su Entrada y su Salida, en segundos.
+    var entrada: Double? = nil, salida: Double? = nil
 }
+/// La música entera: su estilo y los fundidos del comienzo y del final del video.
+struct FilaMusica: Equatable { var estilo: String; var entrada, salida: Double; var ayuda: String }
 enum ContenidoFila: Equatable {
     case atajos, pedazo(FilaPedazo), rango(FilaRango), zoom(FilaZoom), camara(FilaCamara)
-    case tramo(FilaTramo), rangoAudio(FilaRango, Carril)
+    case tramo(FilaTramo), rangoAudio(FilaRango, Carril), musica(FilaMusica)
 }
 
 /// El rango gana; después lo elegido; sin nada (o con un bloque que ya no existe), `.atajos`. Los tiempos y las duraciones
@@ -86,15 +90,37 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         let tramos = proyecto.tramos(carril)
         guard tramos.indices.contains(i) else { return .atajos }
         let t = tramos[i]
+        let f = carril == .musica ? fundidos(de: t, carril: carril) : nil
         return .tramo(FilaTramo(
-            titulo: "Volumen de \(carril == .voz ? "voz" : "apps")", duracion: dura(t.inicio, t.fin),
+            titulo: "Volumen de \(nombreCarril(carril).lowercased())", duracion: dura(t.inicio, t.fin),
             empieza: tf(t.inicio), termina: tf(t.fin),
             volumen: Int((t.volumen * 100).rounded()),
             botonSilencio: t.volumen == 0 ? "Devolver al 100 %" : "Silenciar",
-            ayuda: "0 % es silencio; 100 % es el volumen grabado"))
+            ayuda: carril == .musica ? ayudaVolumenMusica : "0 % es silencio; 100 % es el volumen grabado",
+            entrada: f?.entrada, salida: f?.salida))
+    case .musica?:
+        guard let m = proyecto.audio.musica, m.encendida else { return .atajos }
+        return .musica(FilaMusica(estilo: estiloMusica(m.estilo)?.nombre ?? "", entrada: m.entrada, salida: m.salida,
+                                  ayuda: "Fundidos al comienzo y al final del video. El estilo y el volumen general siguen en la pestaña Música"))
     case nil:
         return .atajos
     }
+}
+
+/// La ayuda del volumen en la pista de Música (un tramo o un rango).
+let ayudaVolumenMusica = "0 % es silencio; 100 % es el volumen normal de la música"
+
+/// ± 0,1 o, con ⇧, ± 0,5; al décimo y dentro de `minimo`…`maximo` (un fundido de la música).
+func pasoCampoFundido(_ s: Double, flecha: Int, mayusculas: Bool, minimo: Double, maximo: Double) -> Double {
+    min(max(alDecimo(s + Double(flecha) * (mayusculas ? 0.5 : 0.1)), minimo), maximo)
+}
+
+/// Lo escrito ("2,5", "0.8 s") limitado a `minimo`…`maximo`, o `actual` si no se entiende.
+func confirmarCampoFundido(_ s: String, actual: Double, minimo: Double, maximo: Double) -> Double {
+    var texto = s.trimmingCharacters(in: .whitespaces)
+    if let ultimo = texto.last, ultimo == "s" || ultimo == "S" { texto.removeLast() }
+    guard let t = leerTiempo(texto) else { return actual }
+    return min(max(alDecimo(t), minimo), maximo)
 }
 
 /// La de 3A: un pedazo o un rango de Contenido. Llama a la de `Seleccion`.
