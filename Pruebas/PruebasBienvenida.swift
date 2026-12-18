@@ -40,8 +40,8 @@ func pruebasBienvenida() {
         try esperar(CreditosSeer.desarrollo.contains("Claude (Anthropic)"), "el desarrollo no nombra a Claude")
     }
 
-    prueba("versión 1.4 y la de build.sh coincide con Marca.version") {
-        try igual(Marca.version, "1.4")
+    prueba("versión 1.5 y la de build.sh coincide con Marca.version") {
+        try igual(Marca.version, "1.5")
         let texto = try String(contentsOf: rutaBuildSh, encoding: .utf8)
         let clave = "<key>CFBundleShortVersionString</key><string>"
         guard let r = texto.range(of: clave), let fin = texto[r.upperBound...].firstIndex(of: "<")
