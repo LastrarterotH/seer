@@ -235,7 +235,7 @@ func pruebasPrecision() {
     }
 
     prueba("atajos de la fila y de la hoja") {
-        try igual(atajosFila.map(\.texto), ["Reproducir", "Un cuadro", "Un segundo", "Dividir", "Zoom", "Deshacer", "Lupa"])
+        try igual(atajosFila.map(\.texto), ["Reproducir", "Un cuadro", "Un segundo", "Dividir", "Zoom", "Tapar", "Deshacer", "Lupa"])
         try igual(atajosFila.first, AtajoEditor(teclas: ["Espacio"], texto: "Reproducir"))
         for t in ["Quitar", "Silenciar", "Mover bloque"] { try esperar(!atajosFila.contains { $0.texto == t }) }
         try esperar(!atajosFila.contains { $0.texto == "Mover pedazo" })
@@ -265,6 +265,7 @@ func pruebasPrecision() {
             ("Dividir en el cabezal (Contenido; Cámara si hay un bloque de cámara elegido)", ["C"]),
             ("Quitar lo elegido", ["⌫"]),
             ("Agregar un zoom en el cabezal", ["Z"]),
+            ("Tapar una zona desde el cabezal", ["T"]),
             ("Silenciar el rango marcado (Audio)", ["S"]),
             ("Mover el bloque elegido un cuadro", ["⌥←", "⌥→"]),
             ("Deshacer y rehacer", ["⌘Z", "⇧⌘Z"]),

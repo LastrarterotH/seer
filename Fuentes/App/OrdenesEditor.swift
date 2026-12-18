@@ -66,6 +66,30 @@ extension ModeloEditor {
             } else {
                 avisar(encima ? .yaHayZoom : .noCabeZoom)
             }
+        case .agregarTapar:
+            let t = cabezal, duracion = eventos.duracion
+            let encima = proyecto.bloquesTapar.contains { t >= $0.inicio - 1e-9 && t < $0.fin - 1e-9 }
+            var indice: Int?
+            cambiar { indice = $0.agregarTapar(en: t, duracion: duracion, fps: fps) }
+            if let indice {
+                seleccion = .tapar(indice)
+                rango = nil
+                avisar(.taparAgregado)
+            } else {
+                avisar(encima ? .yaHayTapar : .noCabeTapar)
+            }
+        case .quitarTapar(let i):
+            guard proyecto.bloquesTapar.indices.contains(i) else { return }
+            cambiar { $0.quitarTapar(i) }
+            seleccion = nil
+            avisar(.taparQuitado)
+        case .moverTapar(let i, let n):
+            guard proyecto.bloquesTapar.indices.contains(i) else { return }
+            let destino = proyecto.bloquesTapar[i].inicio + Double(n) / Double(fps), duracion = eventos.duracion
+            cambiar { $0.moverTapar(i, aInicio: destino, duracion: duracion) }
+            // Que el cabezal la acompañe: si no, la tapa se suelta al salir de él.
+            let b = proyecto.bloquesTapar[i]
+            if !taparContiene(b, t: cabezal, fps: fps) { cabezal = tiempoDentroDeTapar(cabezal, tapa: b, fps: fps) }
         case .quitarZoom(let i):
             guard proyecto.zooms.indices.contains(i) else { return }
             cambiar { $0.quitarZoom(i) }
@@ -101,11 +125,11 @@ extension ModeloEditor {
     }
 
     /// Corta de r.inicio a r.fin con `Proyecto.cortarRango(desde:hasta:fps:)`: el único camino de la orden ⌫ y del menú
-    /// "Cortar el rango", para rangos de Contenido y de Audio. Los de Zoom y Cámara no cortan nada.
+    /// "Cortar el rango", para rangos de Contenido y de Audio. Los de Zoom, Tapar y Cámara no cortan nada.
     func cortarElRango(_ r: RangoMarcado) {
         switch r.barra {
         case .contenido, .audio: break
-        case .zoom, .camara: return
+        case .zoom, .tapar, .camara: return
         }
         cambiarConservandoElegido { $0.cortarRango(desde: r.inicio, hasta: r.fin, fps: fps) }
         rango = nil

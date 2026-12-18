@@ -355,13 +355,13 @@ func pruebasCarrilMusica() {
     prueba("pista de música: su carril aparece con la música encendida") {
         var p = proyectoConMusica(nil)
         let e = eventosDe(60)
-        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: [.voz]), [.contenido, .audio(.voz), .zoom])
+        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: [.voz]), [.contenido, .audio(.voz), .zoom, .tapar])
         p.audio.musica = recetaMusica()
         try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: [.voz, .apps]),
-                  [.contenido, .audio(.voz), .audio(.apps), .audio(.musica), .zoom])
-        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: []), [.contenido, .audio(.musica), .zoom])
+                  [.contenido, .audio(.voz), .audio(.apps), .audio(.musica), .zoom, .tapar])
+        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: []), [.contenido, .audio(.musica), .zoom, .tapar])
         p.audio.musica?.encendida = false
-        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: []), [.contenido, .zoom])
+        try igual(barrasDelEditor(eventos: e, proyecto: p, carriles: []), [.contenido, .zoom, .tapar])
         try esperar(!pistaMusicaVisible(p))
     }
 

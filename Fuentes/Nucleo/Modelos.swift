@@ -382,6 +382,8 @@ struct Proyecto: Codable, Equatable {
     var ultimoVideoPaquete: String? = nil
     /// Los `id` de los marcadores que la persona borró en el editor. Los marcadores mismos viven en `Eventos`, que no se toca.
     var marcadoresBorrados: [Int]? = nil
+    /// Las tapas (Tapar.swift): zonas que no deben verse. Se leen y se escriben con `bloquesTapar`; sin tapas, la clave no va.
+    var tapar: [BloqueTapar]? = nil
 
     /// Lee v1 (y la migra) o v2; rechaza una versión mayor con `ErrorModelos.versionNueva`. Normaliza el contenido.
     static func cargar(_ url: URL, eventos: Eventos) throws -> Proyecto {

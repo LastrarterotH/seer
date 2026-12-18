@@ -91,6 +91,46 @@ struct FilaDeZoom: View {
     }
 }
 
+// MARK: Tapar
+
+/// `.ajustes` de una tapa: cómo se tapa (Desenfocar, Pixelar, Color liso), Empieza, Termina, Agregar zona y Quitar tapa.
+struct FilaDeTapar: View {
+    let modelo: ModeloEditor
+    let f: FilaTapar
+    let i: Int
+    var ayuda = true
+    var etiquetas = true
+    var dibujada = false
+
+    var body: some View {
+        if modelo.proyecto.bloquesTapar.indices.contains(i) { fila }
+    }
+
+    @ViewBuilder private var fila: some View {
+        let duracion = modelo.eventos.duracion
+        HStack(spacing: 12) {
+            Segmentos(opciones: EstiloTapar.allCases.map { e in
+                .init(titulo: nombreEstiloTapar(e), encendida: f.estilo == e) { modelo.cambiarEstiloTapar(i, e) }
+            }, compacto: !etiquetas)
+            .help(ayudaEstilosTapar)
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].inicio,
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
+                modelo.fijarInicioTapar(i, t, enRafaga: r)
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].fin,
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
+                modelo.fijarFinTapar(i, t, enRafaga: r)
+            }
+            BotonFila(titulo: "Agregar zona") { modelo.agregarZonaTapar(i) }
+                .help("Tapa otra parte de la pantalla durante esta misma tapa")
+            BotonFila(titulo: "Quitar tapa", tecla: "⌫") { modelo.ejecutar(.quitarTapar(i)) }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
 // MARK: Cámara
 
 /// `.esquinas` de la maqueta: cuatro recuadros de 18 × 11 pt en dos columnas; el de la esquina actual va en tinta.

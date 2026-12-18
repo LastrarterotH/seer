@@ -75,6 +75,7 @@ enum PaletaEditor {
         static let audio = ColorEditor(0x5FAFA8)
         static let zoom = ColorEditor(0x9B91E3)
         static let camara = ColorEditor(0xD2AC66)
+        static let tapar = ColorEditor(0xD98FA3)
     }
 
     /// Bloques de Contenido: fondo, línea, texto y la pastilla de velocidad.
@@ -112,6 +113,17 @@ enum PaletaEditor {
         static let f = ColorEditor(0xECE9FB)
         static let l = ColorEditor(0xA79EE6)
         static let t = ColorEditor(0x3E3199)
+    }
+
+    /// Las tapas: el bloque en su barra y la zona sobre la vista previa (relleno, filete y su contorno, que la separa de un
+    /// fondo blanco o negro).
+    enum Tapar {
+        static let f = ColorEditor(0xFBE9EE)
+        static let l = ColorEditor(0xE2A3B4)
+        static let t = ColorEditor(0x8C2C4A)
+        static let zona = ColorEditor(0xD6456E, alfa: 0.16)
+        static let filete = ColorEditor(0xD6456E)
+        static let contorno = ColorEditor(0xFFFFFF, alfa: 0.9)
     }
 
     enum Camara {

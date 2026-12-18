@@ -95,6 +95,12 @@ enum Fotografo {
             return []
         }
         var escritos: [URL] = []
+        // SEER_FOTOS=tapar: solo el recorrido de Tapar (para probarlo sin esperar los demás).
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "tapar" {
+            escritos += tapar(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+            ventana.orderOut(nil)
+            return escritos
+        }
         for (nombre, pestana) in [("fondo", PestanaEstilo.fondo), ("cursor", .cursor), ("camara", .camara), ("estilos", .estilos), ("musica", .musica)] {
             modelo.pestanaEstilo = pestana
             girar(0.6)
@@ -107,7 +113,182 @@ enum Fotografo {
         escritos += musicaConVentanaChica(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += pistaDeMusica(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+        escritos += tapar(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
+        return escritos
+    }
+
+    /// Tapar (1.5) con el mouse simulado, primero lo que intentaría alguien que no conoce el diseño: doble clic en la barra,
+    /// arrastrar la zona en la vista previa, estirar una esquina, dibujar otra zona arrastrando sobre el video, el clic derecho,
+    /// los tres estilos, arrastrar de lado en la barra vacía, la T, ⌫, mover y estirar el bloque, y los menús. Imprime cada paso
+    /// y deja una foto por estado (`editor-real-tapar-…`). El editor guarda lo que cambia: se le pasa una copia.
+    private static func tapar(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        func buscar<T: NSView>(_ v: NSView?, _ tipo: T.Type) -> T? {
+            guard let v else { return nil }
+            if let x = v as? T { return x }
+            for h in v.subviews { if let x = buscar(h, tipo) { return x } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func foto(_ nombre: String) {
+            girar(0.6)
+            guard let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor) else { return }
+            let url = carpeta.appendingPathComponent("editor-real-tapar-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        modelo.pestanaEstilo = .fondo
+        modelo.seleccion = nil
+        modelo.rango = nil
+        if !modelo.proyecto.bloquesTapar.isEmpty { modelo.cambiar { $0.bloquesTapar = [] } }
+        girar(1)
+        guard let linea = buscar(ventana.contentView, LineaTiempo.self), let arriba = linea.arribaDe({ $0 is BarraTapar }),
+              let previa = buscar(ventana.contentView, PreviaEditor.self) else {
+            print("Tapar: no encontré la línea de tiempo, su barra o la vista previa.")
+            return []
+        }
+        let capa = previa.capa
+        print("Tapar: la barra empieza a los \(Int(arriba)) pt de la línea (que mide \(Int(linea.bounds.height))); ventana "
+              + "\(Int(ventana.frame.width)) × \(Int(ventana.frame.height))")
+        foto("1-sin-tapas")
+        let largo = modelo.mapa.duracionFinal
+        /// Un punto de la barra Tapar en coordenadas de la ventana: `tf` en segundos del video final, `y` desde arriba de la barra.
+        func punto(_ tf: Double, _ y: Double = 22) -> NSPoint {
+            linea.convert(NSPoint(x: CGFloat(modelo.vista.xFinal(tf)) + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - (arriba + CGFloat(y))),
+                          to: nil)
+        }
+        /// Un punto de la grabación (normalizado, origen arriba-izquierda) sobre la vista previa, en coordenadas de la ventana.
+        func enVideo(_ x: Double, _ y: Double) -> NSPoint {
+            guard let g = capa.geometria else { return .zero }
+            let r = EscenaPrevia(marco: capa.marco, lienzo: g.lienzo, areaContenido: g.area).aVista(contenido: CGRect(x: x, y: y, width: 0, height: 0))
+            return capa.convert(NSPoint(x: r.minX, y: capa.bounds.height - r.minY), to: nil)
+        }
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint, clics: Int = 1) -> NSEvent? {
+            NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: clics,
+                               pressure: tipo == .leftMouseUp || tipo == .mouseMoved ? 0 : 1)
+        }
+        func clic(_ p: NSPoint, clics: Int = 1) {
+            if let e = evento(.leftMouseDown, p, clics: clics) { ventana.sendEvent(e) }
+            girar(0.05)
+            if let e = evento(.leftMouseUp, p, clics: clics) { ventana.sendEvent(e) }
+            girar(0.3)
+        }
+        func tecla(_ c: String, _ codigo: UInt16) {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: ventana.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
+                                           isARepeat: false, keyCode: codigo) else { return }
+            ventana.sendEvent(e)
+            girar(0.4)
+        }
+        func bajar(_ p: NSPoint) { if let e = evento(.leftMouseDown, p) { ventana.sendEvent(e) }; girar(0.05) }
+        func llevar(de a: NSPoint, a b: NSPoint, pasos: Int = 10) {
+            for k in 1...pasos {
+                let f = CGFloat(k) / CGFloat(pasos)
+                if let e = evento(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)) { ventana.sendEvent(e) }
+                girar(0.02)
+            }
+        }
+        func soltar(_ p: NSPoint) { if let e = evento(.leftMouseUp, p) { ventana.sendEvent(e) }; girar(0.4) }
+        func arrastrar(de a: NSPoint, a b: NSPoint) { bajar(a); llevar(de: a, a: b); soltar(b) }
+        func menuBarra(_ p: NSPoint) -> NSMenu? {
+            guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return nil }
+            return linea.menu(for: e)
+        }
+        func menuVideo(_ p: NSPoint) -> NSMenu? {
+            guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return nil }
+            return capa.menu(for: e)
+        }
+        func zonas(_ b: BloqueTapar) -> String {
+            b.zonas.map { String(format: "(%.3f, %.3f, %.3f × %.3f)", $0.minX, $0.minY, $0.width, $0.height) }.joined(separator: " ")
+        }
+        func estado() -> String {
+            let b = modelo.proyecto.bloquesTapar.map { String(format: "[%.2f a %.2f s, %@, zonas %@]", $0.inicio, $0.fin, nombreEstiloTapar($0.estilo), zonas($0)) }
+            return "tapas \(b.isEmpty ? "ninguna" : b.joined(separator: " ")); elegido \(String(describing: modelo.seleccion)); "
+                + String(format: "cabezal %.2f s; ", modelo.cabezal) + "zonas a la vista \(capa.zonas?.count ?? 0)"
+        }
+
+        // 1. Doble clic en la barra vacía: una tapa de 3 s ahí, elegida, con su zona a la vista.
+        clic(punto(largo * 0.2))
+        clic(punto(largo * 0.2), clics: 2)
+        girar(1.2)                                    // la vista previa se rearma sin zoom
+        print("Doble clic en la barra Tapar: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        foto("2-doble-clic")
+        guard case .tapar(let i)? = modelo.seleccion, modelo.proyecto.bloquesTapar.indices.contains(i) else {
+            print("Tapar: el doble clic no creó ni eligió una tapa; no sigo.")
+            return escritos
+        }
+        // 2. Arrastrar la zona en la vista previa: se mueve (y es un solo paso de deshacer).
+        let z0 = modelo.proyecto.bloquesTapar[i].zonas[0]
+        arrastrar(de: enVideo(z0.midX, z0.midY), a: enVideo(z0.midX - 0.15, z0.midY - 0.25))
+        print("Arrastrar la zona en el video: \(estado())")
+        modelo.deshacer(); girar(0.3)
+        print("Un deshacer: \(estado())")
+        arrastrar(de: enVideo(z0.midX, z0.midY), a: enVideo(z0.midX - 0.15, z0.midY - 0.25))
+        // 3. Estirar la esquina de abajo a la derecha.
+        let z1 = modelo.proyecto.bloquesTapar[i].zonas[0]
+        arrastrar(de: enVideo(z1.maxX, z1.maxY), a: enVideo(z1.maxX + 0.1, z1.maxY + 0.05))
+        print("Estirar la esquina de abajo a la derecha: \(estado())")
+        // 4. Arrastrar sobre el video donde no hay zona: otra zona.
+        arrastrar(de: enVideo(0.55, 0.65), a: enVideo(0.85, 0.75))
+        print("Arrastrar en vacío sobre el video: \(estado())")
+        foto("3-dos-zonas")
+        // Un clic en vacío sobre el video no crea nada.
+        clic(enVideo(0.1, 0.9))
+        print("Un clic en vacío sobre el video: \(estado())")
+        // 5. El clic derecho sobre la segunda zona: "Quitar esta zona".
+        let z2 = modelo.proyecto.bloquesTapar[i].zonas.last!
+        let m1 = menuVideo(enVideo(z2.midX, z2.midY))
+        print("Clic derecho sobre una zona: \(m1?.items.map(\.title) ?? [])")
+        if let m1, !m1.items.isEmpty { m1.performActionForItem(at: 0); girar(0.3) }
+        print("Quitar esta zona: \(estado())")
+        let m2 = menuVideo(enVideo(modelo.proyecto.bloquesTapar[i].zonas[0].midX, modelo.proyecto.bloquesTapar[i].zonas[0].midY))
+        if let m2, !m2.items.isEmpty { m2.performActionForItem(at: 0); girar(0.3) }
+        print("Quitar la única zona: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // 6. Los tres estilos, con la tapa suelta (así se ve el efecto en la vista previa). Sin zooms, y la zona sobre el panel de
+        // la derecha de la grabación (con texto), para que el efecto quede a la vista.
+        modelo.cambiar { $0.zooms = []; $0.cambiarZonaTapar(i, zona: 0, a: CGRect(x: 0.62, y: 0.1, width: 0.3, height: 0.28)) }
+        for (k, e) in EstiloTapar.allCases.enumerated() {
+            modelo.cambiarEstiloTapar(i, e)
+            modelo.seleccion = nil
+            girar(1.2)
+            foto("4\(["a", "b", "c"][k])-\(e.rawValue)")
+            modelo.seleccion = .tapar(i)
+        }
+        modelo.cambiarEstiloTapar(i, .desenfocar)
+        // 7. Arrastrar de lado en la barra vacía: una tapa sobre lo arrastrado.
+        modelo.seleccion = nil
+        arrastrar(de: punto(largo * 0.6), a: punto(largo * 0.75))
+        print("Arrastrar de lado en la barra vacía: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        foto("5-tapa-arrastrada")
+        modelo.deshacer(); girar(0.3)
+        print("Un deshacer: \(estado())")
+        // 8. La T en el cabezal, en vacío; otra T encima de esa tapa no crea nada.
+        clic(punto(largo * 0.45))
+        tecla("t", 17)
+        print("T en el cabezal: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        tecla("t", 17)
+        print("T otra vez: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // 9. ⌫ con la tapa elegida la quita.
+        tecla("\u{7F}", 51)
+        print("⌫ con la tapa elegida: \(estado()); aviso: \(modelo.aviso ?? "ninguno")")
+        // 10. Mover el bloque y estirar su borde en la barra.
+        let b0 = modelo.proyecto.bloquesTapar[0]
+        let medio = modelo.mapa.aFinal((b0.inicio + b0.fin) / 2)
+        arrastrar(de: punto(medio), a: punto(medio + largo * 0.05))
+        print("Mover el bloque en la barra: \(estado())")
+        let fin = modelo.mapa.aFinal(modelo.proyecto.bloquesTapar[0].fin)
+        arrastrar(de: punto(fin - 0.02), a: punto(fin + largo * 0.05))
+        print("Estirar su final: \(estado())")
+        // 11. Los menús de la barra.
+        let mb = menuBarra(punto(modelo.mapa.aFinal((modelo.proyecto.bloquesTapar[0].inicio + modelo.proyecto.bloquesTapar[0].fin) / 2)))
+        print("Clic derecho en una tapa: \(mb?.items.map { $0.isSeparatorItem ? "—" : $0.title } ?? [])")
+        let mv = menuBarra(punto(largo * 0.9))
+        print("Clic derecho en vacío: \(mv?.items.map(\.title) ?? [])")
+        foto("6-final")
         return escritos
     }
 

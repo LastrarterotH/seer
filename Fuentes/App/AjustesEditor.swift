@@ -342,6 +342,7 @@ struct FilaAjustesEditor: View {
         case .tramo(let f): (f.titulo, f.duracion)
         case .rangoAudio(let f, let carril): (tituloRangoAudio(carril), f.duracion)
         case .musica(let f): ("Música", f.estilo.isEmpty ? nil : f.estilo)
+        case .tapar(let f): ("Tapar", f.duracion)
         }
         // Si la ayuda no cabe en la fila (ventana angosta), queda como ayuda emergente del título.
         let ayuda: String = switch c {
@@ -350,6 +351,7 @@ struct FilaAjustesEditor: View {
         case .camara(let f): f.ayuda
         case .tramo(let f): f.ayuda
         case .musica(let f): f.ayuda
+        case .tapar(let f): f.ayuda
         case .rangoAudio(_, let carril): carril == .musica ? ayudaRangoMusica : ""
         case .atajos, .rango: ""
         }
@@ -415,6 +417,17 @@ struct FilaAjustesEditor: View {
                     FilaDeZoom(modelo: modelo, f: f, i: i, ayuda: true, etiquetas: true, dibujada: dibujada)
                     FilaDeZoom(modelo: modelo, f: f, i: i, ayuda: false, etiquetas: true, dibujada: dibujada)
                     FilaDeZoom(modelo: modelo, f: f, i: i, ayuda: false, etiquetas: false, dibujada: dibujada)
+                }
+                .padding(.horizontal, 18)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
+            }
+        case .tapar(let f):
+            if case .tapar(let i) = modelo.seleccion, modelo.proyecto.bloquesTapar.indices.contains(i) {
+                ViewThatFits(in: .horizontal) {
+                    FilaDeTapar(modelo: modelo, f: f, i: i, ayuda: true, etiquetas: true, dibujada: dibujada)
+                    FilaDeTapar(modelo: modelo, f: f, i: i, ayuda: false, etiquetas: true, dibujada: dibujada)
+                    FilaDeTapar(modelo: modelo, f: f, i: i, ayuda: false, etiquetas: false, dibujada: dibujada)
                 }
                 .padding(.horizontal, 18)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)

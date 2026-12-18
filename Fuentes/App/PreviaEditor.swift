@@ -140,7 +140,7 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
     /// `versionVozLimpia` es la del modelo al armar (cuenta siempre, decisión 10): con otra, la composición no se reutiliza.
     /// `musica` es la pista de música en uso (decisión 24: con otra, tampoco).
     private struct Armado {
-        var proyecto: Proyecto; var tamano: CGSize; var motor: Motor; var composicion: ComposicionEditada?; var elegido: Int?
+        var proyecto: Proyecto; var tamano: CGSize; var motor: Motor; var composicion: ComposicionEditada?; var elegido: Seleccion?
         var mapa: MapaTiempo; var versionVozLimpia: Int; var musica: PistaMusica?
     }
     private var armado: Armado?
@@ -149,8 +149,9 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
     private var mezclaViva: MezclaCompartida?
     /// Lo último que se pidió armar (puede estar en camino); `turno` descarta lo que llega tarde.
     private var pedido: (proyecto: Proyecto, tamano: CGSize, versionVozLimpia: Int, musica: PistaMusica?)?
-    /// Decisión 7: con un zoom elegido la vista se compone sin zooms; lo pedido en `pedido` ya lo trae así.
-    private var pedidoElegido: Int? = nil
+    /// Decisión 7: con un zoom elegido la vista se compone sin ese zoom (con una tapa, sin zooms ni esa tapa); lo pedido en
+    /// `pedido` ya lo trae así.
+    private var pedidoElegido: Seleccion? = nil
     private var turno = 0
 
     private var observadorTiempo: Any?
@@ -225,6 +226,17 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         v.capa.alCambiar = { [weak self] cambio in self?.modelo?.arrastrarRecuadro(cambio) }
         v.capa.alTerminar = { [weak self] in self?.modelo?.terminarGesto() }
         // La cámara (tarea 6): al agarrarla se elige su bloque; al soltarla, un solo cambio con su paso de deshacer.
+        // Las zonas de la tapa elegida (1.5): mover, estirar o dibujar una nueva es un gesto, un paso de deshacer al soltar.
+        v.capa.alEmpezarZona = { [weak self] in
+            self?.pausar()
+            self?.modelo?.empezarGesto()
+        }
+        v.capa.alCambiarZona = { [weak self] cambio in self?.modelo?.arrastrarZona(cambio) }
+        v.capa.alTerminarZona = { [weak self] in self?.modelo?.terminarGesto() }
+        v.capa.alQuitarZona = { [weak self] k in
+            guard let m = self?.modelo, case .tapar(let i)? = m.seleccion else { return }
+            m.quitarZonaTapar(i, zona: k)
+        }
         v.capa.alEmpezarCamara = { [weak self] in self?.modelo?.empezarArrastreCamara() }
         v.capa.alSoltarCamara = { [weak self] centro in self?.modelo?.soltarCamara(centro: centro) }
         aplicarVista()
@@ -241,7 +253,7 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         turno += 1
         let mio = turno
         let proyecto = proyectoDeVista(modelo), mapa = modelo.mapa
-        let elegido = zoomElegido(modelo)
+        let elegido = elegidoDeVista(modelo)
         let version = modelo.versionVozLimpia
         // Decisión 22: con otro contenido, la música en uso sirve solo hasta antes de la cadencia que empiece primero.
         if let m = musicaEnUso, let antes = pedido?.proyecto ?? armado?.proyecto, antes.contenido != proyecto.contenido {
@@ -363,10 +375,13 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         rearmar()
     }
 
-    /// El zoom elegido (índice), si lo hay y existe.
-    private func zoomElegido(_ modelo: ModeloEditor) -> Int? {
-        if case .zoom(let i)? = modelo.seleccion, modelo.proyecto.zooms.indices.contains(i) { return i }
-        return nil
+    /// Lo elegido que cambia cómo se compone la vista: un zoom o una tapa que existen. Lo demás, nil.
+    private func elegidoDeVista(_ modelo: ModeloEditor) -> Seleccion? {
+        switch modelo.seleccion {
+        case .zoom(let i)? where modelo.proyecto.zooms.indices.contains(i): return .zoom(i)
+        case .tapar(let i)? where modelo.proyecto.bloquesTapar.indices.contains(i): return .tapar(i)
+        default: return nil
+        }
     }
 
     /// Decisión 7: con un zoom elegido, la vista se compone sin ese zoom (los demás sí se ven) y el recuadro dice dónde está,
@@ -644,7 +659,7 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         if !reproduciendo && !enBucle && jugador.rate != 0 { jugador.rate = 0 }
         let modo = modoPrevia(cabezal: modelo.cabezal, recorrido: modelo.recorrido, arrastre: modelo.arrastre,
                               reproduciendo: reproduciendo, mapa: modelo.mapa)
-        if pedido != nil, zoomElegido(modelo) != pedidoElegido { rearmar() }      // cambió qué zoom está elegido, o se pasó a otra cosa
+        if pedido != nil, elegidoDeVista(modelo) != pedidoElegido { rearmar() }   // cambió qué zoom o qué tapa está elegida, o se pasó a otra cosa
         guard let vista else { return }
         let lienzo = lienzoSalida(salida, proporcion: modelo.proyecto.estilo.proporcion, grabacion: modelo.eventos.tamanoPuntos)
         vista.aspecto = Double(lienzo.width) / Double(max(lienzo.height, 1))
@@ -684,12 +699,23 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         vista.capa.camara = (d, estilo.forma)
     }
 
+    /// Las zonas de la tapa elegida, solo cuando la vista ya se armó sin ella (y sin zooms: así las zonas, que van en la
+    /// grabación, calzan con el área de contenido) y `t` está dentro de la tapa (`zonasVisibles`).
+    private func mostrarZonas(_ modelo: ModeloEditor, t: Double, en vista: PreviaEditor) {
+        guard case .tapar(let i)? = elegidoDeVista(modelo), let a = armado, a.elegido == .tapar(i),
+              zonasVisibles(seleccion: modelo.seleccion, t: t, proyecto: modelo.proyecto, fps: fps)
+        else { vista.capa.zonas = nil; return }
+        vista.capa.geometria = (a.motor.lienzo, a.motor.areaContenido)
+        vista.capa.zonas = modelo.proyecto.bloquesTapar[i].zonas
+    }
+
     /// El recuadro del zoom elegido en el instante `t` que muestra la vista: con el centro fijo, el suyo; en `.sigueMouse`, el
     /// de la pista del mouse en `t`. Solo cuando la vista ya se armó sin ese zoom (si no, el recuadro caería sobre el video
     /// acercado) y `t` está dentro de su rango (`recuadroVisible`). El de la capa solo se rehace si algo cambió.
     private func mostrarRecuadro(_ modelo: ModeloEditor, t: Double, en vista: PreviaEditor) {
         mostrarCamara(t: t, en: vista)
-        guard let i = zoomElegido(modelo), let a = armado, a.elegido == i,
+        mostrarZonas(modelo, t: t, en: vista)
+        guard case .zoom(let i)? = elegidoDeVista(modelo), let a = armado, a.elegido == .zoom(i),
               recuadroVisible(seleccion: modelo.seleccion, t: t, proyecto: modelo.proyecto, fps: fps)
         else { vista.capa.recuadro = nil; return }
         let z = modelo.proyecto.zooms[i]

@@ -35,6 +35,8 @@ final class Motor {
     private let pistaCursor: PistaMouse
     private let opacidadCursor: PistaOpacidad
     private let bloquesCamara: [BloqueCamara]
+    /// Las tapas con alguna zona, por inicio (Tapar.swift).
+    private let tapas: [BloqueTapar]
     private let camaraIniciosFinal: [Double], camaraFinesFinal: [Double]    // `mapa.aFinal` de cada bloque, una vez
     private let clicsFinal: [Clic]           // los clics fuera de cortes, con t en el video final
     private let cursores: [FormaCursor: (imagen: CIImage, punta: CGPoint)]
@@ -134,6 +136,7 @@ final class Motor {
         opacidadCursor = PistaOpacidad(muestras: mousePropio, clics: eventos.clics, tamanoPuntos: puntos,
                                        ocultarQuieto: estilo.cursor.ocultarQuieto, empalmes: eventos.empalmes ?? [])
         encuadre = Encuadre(zooms: proyecto.zooms, pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
+        tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty }.sorted { $0.inicio < $1.inicio }
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados
         let mapaFinal = mapa
@@ -221,6 +224,12 @@ final class Motor {
             }
         }
 
+        // 0b. Tapar: cada zona de las tapas de este instante se cambia por su versión tapada, en píxeles de la grabación y antes
+        // del zoom, así la tapa sigue al contenido. El cursor y sus pulsos van encima, como siempre.
+        for b in tapasActivas(tapas, en: t) {
+            for z in b.zonas { fuente = Motor.tapada(fuente, zona: z, en: e, estilo: b.estilo, escala: escX) }
+        }
+
         // 1. Pulsos y cursor, en píxeles de origen. Van en una capa aparte que se pone sobre la grabación ya llevada al
         // área: así la grabación pasa sola por el filtro que la escala y el arte del cursor, que es más grande que como se
         // dibuja, sigue nítido al agrandarse.
@@ -294,6 +303,35 @@ final class Motor {
             }
         }
         return escena.cropped(to: completo)
+    }
+
+    /// La zona `z` de `img` (normalizada a la grabación, origen arriba-izquierda; `e` es el rect de la grabación en la imagen),
+    /// tapada. Lo tapado sale solo de los píxeles de la zona: lo de afuera no se mezcla. `escala` son los píxeles de la imagen
+    /// por punto de la pantalla grabada, para que el desenfoque y los cuadros midan lo mismo en la vista previa y en el video.
+    /// Los dos tienen un mínimo pensado para que una línea de texto no se lea. La zona se reemplaza (no se pone encima): aunque
+    /// lo tapado tuviera transparencias, lo de abajo no se asoma.
+    static func tapada(_ img: CIImage, zona z: CGRect, en e: CGRect, estilo: EstiloTapar, escala: Double) -> CIImage {
+        let r = CGRect(x: e.minX + z.minX * e.width, y: e.minY + (1 - z.maxY) * e.height,
+                       width: z.width * e.width, height: z.height * e.height).integral.intersection(e)
+        guard !r.isNull, r.width >= 1, r.height >= 1 else { return img }
+        let lado = min(r.width, r.height)
+        let tapa: CIImage
+        switch estilo {
+        case .desenfocar:
+            let sigma = min(max(8 * escala, lado * 0.22), 40 * escala)
+            tapa = img.cropped(to: r).clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: r)
+        case .pixelar:
+            let cuadro = min(max(10 * escala, lado / 5), 40 * escala)
+            tapa = img.cropped(to: r).clampedToExtent()
+                .applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: cuadro, kCIInputCenterKey: CIVector(x: r.minX, y: r.minY)])
+                .cropped(to: r)
+        case .solido:
+            tapa = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: r)])
+                .clampedToExtent().cropped(to: r)
+        }
+        return tapa.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: CIImage(color: .white).cropped(to: r)])
+            .cropped(to: img.extent)
     }
 
     private func capaCamara(_ camara: CIImage, _ d: Disposicion, quieta: Bool) -> CIImage {

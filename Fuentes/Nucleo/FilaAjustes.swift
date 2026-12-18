@@ -19,6 +19,10 @@ struct FilaZoom: Equatable {
     var nivel: Double; var sigueMouse: Bool
     var empieza: String, termina: String; var transicion: Double; var ayuda: String
 }
+/// Una tapa: su estilo, cuántas zonas tiene y la ayuda de cómo se editan.
+struct FilaTapar: Equatable {
+    var duracion: String; var estilo: EstiloTapar; var zonas: Int; var ayuda: String
+}
 struct FilaCamara: Equatable {
     var duracion: String; var posicion: PosicionCamara
     var empieza: String, termina: String; var empiezaActiva: Bool, terminaActiva: Bool
@@ -35,7 +39,7 @@ struct FilaTramo: Equatable {
 struct FilaMusica: Equatable { var estilo: String; var entrada, salida: Double; var ayuda: String }
 enum ContenidoFila: Equatable {
     case atajos, pedazo(FilaPedazo), rango(FilaRango), zoom(FilaZoom), camara(FilaCamara)
-    case tramo(FilaTramo), rangoAudio(FilaRango, Carril), musica(FilaMusica)
+    case tramo(FilaTramo), rangoAudio(FilaRango, Carril), musica(FilaMusica), tapar(FilaTapar)
 }
 
 /// El rango gana; después lo elegido; sin nada (o con un bloque que ya no existe), `.atajos`. Los tiempos y las duraciones
@@ -102,6 +106,11 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         guard let m = proyecto.audio.musica, m.encendida else { return .atajos }
         return .musica(FilaMusica(estilo: estiloMusica(m.estilo)?.nombre ?? "", entrada: m.entrada, salida: m.salida,
                                   ayuda: ayudaFilaMusica))
+    case .tapar(let i)?:
+        let b = proyecto.bloquesTapar
+        guard b.indices.contains(i) else { return .atajos }
+        return .tapar(FilaTapar(duracion: dura(b[i].inicio, b[i].fin), estilo: b[i].estilo, zonas: b[i].zonas.count,
+                                ayuda: ayudaFilaTapar))
     case nil:
         return .atajos
     }

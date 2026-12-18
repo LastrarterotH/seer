@@ -2,7 +2,7 @@ import Foundation
 
 // Imán, lupa, regla y teclas del editor. Lógica pura: las vistas la consumen tal cual.
 
-enum TipoAncla: Equatable { case cabezal, clic, corte, zoom, camara, tramoAudio }
+enum TipoAncla: Equatable { case cabezal, clic, corte, zoom, camara, tramoAudio, tapar }
 struct Ancla: Equatable { var t: Double; var tipo: TipoAncla }
 
 /// Cabezal primero; clics que bajan; límites entre pedazos (salvo `excluirLimite`, el índice del límite
@@ -20,6 +20,9 @@ func anclas(proyecto: Proyecto, clics: [Clic], cabezal: Double, excluirLimite: I
         a += [Ancla(t: z.inicio, tipo: .zoom), Ancla(t: z.fin, tipo: .zoom)]
     }
     for (i, c) in proyecto.camara.enumerated().dropFirst() where excluir != .camara(i) { a.append(Ancla(t: c.inicio, tipo: .camara)) }
+    for (i, b) in proyecto.bloquesTapar.enumerated() where excluir != .tapar(i) {
+        a += [Ancla(t: b.inicio, tipo: .tapar), Ancla(t: b.fin, tipo: .tapar)]
+    }
     for carril in [Carril.voz, .apps, .musica] {
         for (i, tr) in proyecto.tramos(carril).enumerated() where excluir != .tramo(carril, i) {
             a += [Ancla(t: tr.inicio, tipo: .tramoAudio), Ancla(t: tr.fin, tipo: .tramoAudio)]
@@ -189,7 +192,7 @@ private func reglaEntero(_ s: Int) -> String { "\(s / 60):" + (s % 60 < 10 ? "0"
 
 enum AccionTecla: Equatable {
     case reproducir, cuadros(Int), segundos(Int), dividir, quitar, velocidad(Double), moverElegido(Int)
-    case atras, pausar, adelante, verAtajos, soltar, lupa(Int), zoom, silenciar
+    case atras, pausar, adelante, verAtajos, soltar, lupa(Int), zoom, silenciar, tapar
 }
 
 /// ⌘Z y ⇧⌘Z se atienden en la raíz del editor cuando el foco quedó fuera de ella (un globo abierto) y no se edita un campo.
@@ -230,6 +233,7 @@ func accionTecla(caracteres: String, codigo: UInt16, comando: Bool, opcion: Bool
     switch caracteres.lowercased() {
     case "c": return .dividir
     case "z": return .zoom
+    case "t": return .tapar
     case "s": return .silenciar
     case "j": return .atras
     case "k": return .pausar
@@ -266,6 +270,7 @@ let atajosFila: [AtajoEditor] = [
     AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo", acciones: [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))]),
     AtajoEditor(teclas: ["C"], texto: "Dividir", acciones: [.tecla(.dividir)]),
     AtajoEditor(teclas: ["Z"], texto: "Zoom", acciones: [.tecla(.zoom)]),
+    AtajoEditor(teclas: ["T"], texto: "Tapar", acciones: [.tecla(.tapar)]),
     AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer", acciones: [.deshacer]),
     AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa", acciones: [.tecla(.lupa(1)), .tecla(.lupa(-1))]),
 ]
@@ -281,6 +286,7 @@ let atajosCompletos: [AtajoEditor] = [
     AtajoEditor(teclas: ["C"], texto: "Dividir en el cabezal (Contenido; Cámara si hay un bloque de cámara elegido)"),
     AtajoEditor(teclas: ["⌫"], texto: "Quitar lo elegido"),
     AtajoEditor(teclas: ["Z"], texto: "Agregar un zoom en el cabezal"),
+    AtajoEditor(teclas: ["T"], texto: "Tapar una zona desde el cabezal"),
     AtajoEditor(teclas: ["S"], texto: "Silenciar el rango marcado (Audio)"),
     AtajoEditor(teclas: ["⌥←", "⌥→"], texto: "Mover el bloque elegido un cuadro"),
     AtajoEditor(teclas: ["⌘Z", "⇧⌘Z"], texto: "Deshacer y rehacer"),

@@ -140,6 +140,7 @@ func nombre(_ t: TipoAncla) -> String {
     case .zoom: return "otro zoom"
     case .camara: return "la cámara"
     case .tramoAudio: return "un tramo de audio"
+    case .tapar: return "una tapa"
     }
 }
 
@@ -148,6 +149,7 @@ enum AvisoEditor: Equatable {
     case deshecho, rehecho, nadaQueDeshacer, nadaQueRehacer, imanActivado, imanDesactivado, eligeAlgo, primeroYUltimo, noSeGuardo
     case zoomAgregado, yaHayZoom, noCabeZoom, zoomQuitado, camaraDividida(Double), camaraQuitada, camaraUnBloque, camaraMuyCerca
     case zoomAutomatico(Bool), aplicadoATodos(Int), camaraEn(PosicionCamara)
+    case taparAgregado, yaHayTapar, noCabeTapar, taparQuitado, unaZonaAlMenos, zonaAgregada
     case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
     case tramoAl(Int), musicaNoSeCorta, musicaDividida(Double), musicaMuyCerca, tramoSeparado
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
@@ -265,6 +267,12 @@ func texto(_ a: AvisoEditor) -> String {
     case .yaHayZoom: return "Ya hay un zoom en el cabezal"
     case .noCabeZoom: return "No cabe un zoom aquí"
     case .zoomQuitado: return "Zoom quitado"
+    case .taparAgregado: return "Tapa agregada: pon su recuadro sobre lo que no debe verse"
+    case .yaHayTapar: return "Ya hay una tapa en el cabezal"
+    case .noCabeTapar: return "No cabe una tapa aquí"
+    case .taparQuitado: return "Tapa quitada"
+    case .unaZonaAlMenos: return "Una tapa necesita al menos una zona: para quitarla entera, usa ⌫"
+    case .zonaAgregada: return "Zona agregada: muévela sobre lo que no debe verse"
     case .camaraDividida(let t): return "Cámara dividida en \(formatoTiempo(t))"
     case .camaraQuitada: return "Bloque de cámara quitado"
     case .camaraUnBloque: return "La cámara necesita al menos un bloque"

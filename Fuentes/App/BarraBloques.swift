@@ -19,7 +19,7 @@ func marcoDeBloque(_ ctx: CGContext, _ r: CGRect, radio: CGFloat) {
     }
 }
 
-/// Los límites de lo elegido en el proyecto: zoom, bloque de cámara o tramo de audio. nil si ya no existe.
+/// Los límites de lo elegido en el proyecto: zoom, tapa, bloque de cámara o tramo de audio. nil si ya no existe.
 func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)? {
     switch s {
     case .zoom(let i): return p.zooms.indices.contains(i) ? (p.zooms[i].inicio, p.zooms[i].fin) : nil
@@ -28,6 +28,9 @@ func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)?
         let tramos = p.tramos(carril)
         return tramos.indices.contains(i) ? (tramos[i].inicio, tramos[i].fin) : nil
     case .musica: return nil                     // la música entera no tiene bordes que arrastrar
+    case .tapar(let i):
+        let b = p.bloquesTapar
+        return b.indices.contains(i) ? (b[i].inicio, b[i].fin) : nil
     case .pedazo(let i): return p.contenido.indices.contains(i) ? (p.contenido[i].inicio, p.contenido[i].fin) : nil
     }
 }

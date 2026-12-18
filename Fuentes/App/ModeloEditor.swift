@@ -50,8 +50,11 @@ final class ModeloEditor {
     /// mostrar los zooms. Solo reacciona a cambios del cabezal, no a mover o estirar el zoom.
     var cabezal = 0.0 {
         didSet {
-            guard cabezal != oldValue, case .zoom? = seleccion else { return }
-            seleccion = seleccionTrasMoverCabezal(seleccion, cabezal: cabezal, proyecto: proyecto, fps: fps)
+            guard cabezal != oldValue else { return }
+            switch seleccion {
+            case .zoom?, .tapar?: seleccion = seleccionTrasMoverCabezal(seleccion, cabezal: cabezal, proyecto: proyecto, fps: fps)
+            default: return
+            }
         }
     }
     /// El instante bajo el puntero cuando recorre las barras (lo fija la línea de tiempo).

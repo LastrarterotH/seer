@@ -3,6 +3,10 @@ import AppKit
 /// Lo que cambia un arrastre sobre el recuadro: el cuerpo mueve el centro (y deja el zoom fijo), una asa cambia el nivel.
 enum CambioRecuadro: Equatable { case centro(CGPoint), nivel(Double) }
 
+/// Lo que cambia un arrastre sobre las zonas de una tapa: una zona movida o estirada (su índice y cómo queda), o una zona
+/// nueva dibujada en vacío. Los rects van normalizados a la grabación.
+enum CambioZona: Equatable { case zona(Int, CGRect), nueva(CGRect) }
+
 /// Sobre la `PreviaEditor`: la edición directa sobre el video. Aquí el recuadro del zoom elegido (el velo, el filete, las
 /// cuatro asas y la pastilla) y la cámara arrastrable (una silueta que sigue al puntero). Es "tonta": recibe los rects ya
 /// calculados y avisa con closures lo que hace el mouse; no lee el modelo. Dibuja con capas, como la vista, para que las muestras la incluyan.
@@ -35,6 +39,14 @@ final class CapaEdicionPrevia: NSView {
     var alEmpezarCamara: (() -> Void)?
     /// Se soltó la cámara con el centro de la silueta normalizado al lienzo (puede salir de 0…1).
     var alSoltarCamara: ((CGPoint) -> Void)?
+    /// Las zonas de la tapa elegida, normalizadas al área de contenido (la vista va sin zoom: son las de la grabación). nil: no
+    /// hay tapa elegida a la vista. Con zonas, la capa toma el mouse en toda la escena: arrastrar en vacío dibuja otra zona.
+    var zonas: [CGRect]? { didSet { if zonas != oldValue { needsLayout = true } } }
+    var alEmpezarZona: (() -> Void)?
+    var alCambiarZona: ((CambioZona) -> Void)?
+    var alTerminarZona: (() -> Void)?
+    /// "Quitar esta zona" del clic derecho, con el índice de la zona.
+    var alQuitarZona: ((Int) -> Void)?
     /// La escala de los textos (la de la pantalla; las muestras la fijan).
     var escalaTexto: CGFloat = 2 { didSet { textoPastilla.contentsScale = escalaTexto } }
 
@@ -53,11 +65,25 @@ final class CapaEdicionPrevia: NSView {
     private var arrastre: Arrastre?
     private var agarrandoCamara = false
 
+    /// Las zonas: el relleno, el contorno claro (separa del fondo), el filete y las asas, que se reusan.
+    private let rellenoZonas = CAShapeLayer()
+    private let contornoZonas = CAShapeLayer()
+    private let fileteZonas = CAShapeLayer()
+    private var asasZonas: [CALayer] = []
+    /// Un arrastre sobre las zonas: la zona agarrada y cómo era (cuerpo o asa), o una zona nueva desde `inicio`. `empezado`: ya
+    /// se movió (una zona nueva espera 3 pt para no crear nada con un clic).
+    private enum AgarreZona: Equatable { case cuerpo(Int), asa(Int, Int), nueva }
+    private struct ArrastreZona { var agarre: AgarreZona; var inicio: CGPoint; var inicioVista: CGPoint; var original: CGRect; var desfase: CGPoint; var empezado: Bool }
+    private var arrastreZona: ArrastreZona?
+
     /// Medidas de la maqueta (`.recuadro`): filete de 1,5 pt, asas de 11 pt (radio 2, aro de 1 pt al 35 % de negro),
     /// pastilla de 22 pt a 28 pt del recuadro (adentro, a 6 pt, si el recuadro está a menos de 32 pt del borde de arriba).
     private enum Medida {
         static let filete = 1.5, asa = 11.0, altoPastilla = 22.0, subida = 28.0, cerca = 32.0, adentro = 6.0
         static let agarreAsa = 18.0     // lado del cuadro donde se agarra una asa
+        static let asaZona = 9.0        // las asas de una zona, más chicas: las zonas suelen ser una línea de texto
+        static let agarreAsaZona = 14.0
+        static let arrastreMinimo = 3.0 // lo que hay que mover el mouse para que un arrastre en vacío dibuje una zona
     }
 
     override init(frame: NSRect) {
@@ -91,6 +117,15 @@ final class CapaEdicionPrevia: NSView {
         contornoSilueta.fillColor = nil
         contornoSilueta.strokeColor = PaletaEditor.contornoSilueta.cg
         contornoSilueta.lineWidth = 4
+        rellenoZonas.fillColor = PaletaEditor.Tapar.zona.cg
+        rellenoZonas.strokeColor = nil
+        contornoZonas.fillColor = nil
+        contornoZonas.strokeColor = PaletaEditor.Tapar.contorno.cg
+        contornoZonas.lineWidth = 4
+        fileteZonas.fillColor = nil
+        fileteZonas.strokeColor = PaletaEditor.Tapar.filete.cg
+        fileteZonas.lineWidth = Medida.filete
+        for c in [rellenoZonas, contornoZonas, fileteZonas] { c.actions = Self.sinAnimar; c.isHidden = true; raiz.addSublayer(c) }
         let capas = [velo, filete] + asas + [pastilla, contornoSilueta, silueta]
         for c in capas + [raiz, textoPastilla] as [CALayer] { c.actions = Self.sinAnimar }
         for c in capas { c.isHidden = true; raiz.addSublayer(c) }
@@ -149,9 +184,53 @@ final class CapaEdicionPrevia: NSView {
         contornoSilueta.isHidden = false
     }
 
+    /// Las zonas en puntos de la vista, origen arriba-izquierda.
+    private var zonasVista: [CGRect] {
+        guard let e = escena, let z = zonas else { return [] }
+        return z.map { e.aVista(contenido: $0) }
+    }
+
+    /// Una asa como las del recuadro: el aro oscuro y el cuadro blanco.
+    private func asaNueva() -> CALayer {
+        let a = CALayer()
+        a.backgroundColor = CGColor(gray: 0, alpha: 0.35)
+        a.cornerRadius = 3
+        let blanco = CALayer()
+        blanco.backgroundColor = CGColor(gray: 1, alpha: 1)
+        blanco.cornerRadius = 2
+        blanco.frame = CGRect(x: 1, y: 1, width: Medida.asaZona, height: Medida.asaZona)
+        blanco.actions = Self.sinAnimar
+        a.addSublayer(blanco)
+        a.actions = Self.sinAnimar
+        layer?.addSublayer(a)
+        return a
+    }
+
+    private func colocarZonas() {
+        let rects = zonasVista
+        for c in [rellenoZonas, contornoZonas, fileteZonas] { c.isHidden = rects.isEmpty; c.frame = bounds }
+        let relleno = CGMutablePath(), borde = CGMutablePath()
+        for r in rects {
+            relleno.addRect(capa(r))
+            borde.addRect(capa(r).insetBy(dx: -Medida.filete / 2, dy: -Medida.filete / 2))
+        }
+        rellenoZonas.path = relleno
+        contornoZonas.path = borde
+        fileteZonas.path = borde
+        let esquinasTodas = rects.flatMap(esquinas)
+        while asasZonas.count < esquinasTodas.count { asasZonas.append(asaNueva()) }
+        for (k, a) in asasZonas.enumerated() {
+            guard k < esquinasTodas.count else { a.isHidden = true; continue }
+            let c = capa(esquinasTodas[k]), lado = Medida.asaZona + 2
+            a.isHidden = false
+            a.frame = CGRect(x: c.x - lado / 2, y: c.y - lado / 2, width: lado, height: lado)
+        }
+    }
+
     override func layout() {
         super.layout()
         colocarSilueta()
+        colocarZonas()
         guard let r = rectVista, let rec = recuadro else {
             for c in [velo, filete, pastilla] + asas { c.isHidden = true }
             window?.invalidateCursorRects(for: self)
@@ -224,7 +303,33 @@ final class CapaEdicionPrevia: NSView {
     override func hitTest(_ punto: NSPoint) -> NSView? {
         let p = arribaIzquierda(convert(punto, from: superview))
         if let r = rectVista, agarre(en: p, r) != nil { return self }
+        if zonas != nil, marco.contains(p) { return self }           // con una tapa elegida, toda la escena
         return tocaLaCamara(vista: p) ? self : nil
+    }
+
+    /// La zona bajo el punto (la de más arriba si se pisan): una asa gana al cuerpo.
+    private func agarreZona(en p: CGPoint) -> AgarreZona? {
+        let rects = zonasVista, m = Medida.agarreAsaZona / 2
+        for k in rects.indices.reversed() {
+            for (i, e) in esquinas(rects[k]).enumerated() where abs(p.x - e.x) <= m && abs(p.y - e.y) <= m { return .asa(k, i) }
+        }
+        for k in rects.indices.reversed() where rects[k].contains(p) { return .cuerpo(k) }
+        return nil
+    }
+
+    /// Clic derecho sobre una zona: "Quitar esta zona".
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let p = arribaIzquierda(convert(event.locationInWindow, from: nil))
+        guard zonas != nil, let ag = agarreZona(en: p) else { return nil }
+        let k: Int
+        switch ag {
+        case .cuerpo(let i), .asa(let i, _): k = i
+        case .nueva: return nil
+        }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(ItemAccion("Quitar esta zona") { [weak self] in self?.alQuitarZona?(k) })
+        return menu
     }
 
     private func tocaLaCamara(vista p: CGPoint) -> Bool {
@@ -242,6 +347,28 @@ final class CapaEdicionPrevia: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = arribaIzquierda(convert(event.locationInWindow, from: nil))
+        if let z = zonas, let e = escena, recuadro == nil {
+            let q = e.aContenido(vista: p)
+            if let ag = agarreZona(en: p) {
+                var original = CGRect.zero, desfase = CGPoint.zero
+                switch ag {
+                case .cuerpo(let k): original = z[k]
+                case .asa(let k, let i):
+                    original = z[k]
+                    let esq = e.aContenido(vista: esquinas(zonasVista[k])[i])
+                    desfase = CGPoint(x: q.x - esq.x, y: q.y - esq.y)             // la asa no salta al agarrarla
+                case .nueva: break
+                }
+                arrastreZona = ArrastreZona(agarre: ag, inicio: q, inicioVista: p, original: original, desfase: desfase, empezado: true)
+                alEmpezarZona?()
+                if case .cuerpo = ag { NSCursor.closedHand.set() }
+                return
+            }
+            if !tocaLaCamara(vista: p) {
+                arrastreZona = ArrastreZona(agarre: .nueva, inicio: q, inicioVista: p, original: .zero, desfase: .zero, empezado: false)
+                return
+            }
+        }
         guard let e = escena, let r = recuadro, let v = rectVista, let ag = agarre(en: p, v) else {
             // No es del recuadro: si es de la cámara, se agarra (la silueta aparece con el primer movimiento).
             if tocaLaCamara(vista: p) {
@@ -268,6 +395,25 @@ final class CapaEdicionPrevia: NSView {
             colocarSilueta()
             return
         }
+        if var a = arrastreZona, let e = escena {
+            let pv = arribaIzquierda(convert(event.locationInWindow, from: nil))
+            let q = e.aContenido(vista: pv)
+            switch a.agarre {
+            case .cuerpo(let k):
+                alCambiarZona?(.zona(k, zonaMovida(a.original, delta: CGPoint(x: q.x - a.inicio.x, y: q.y - a.inicio.y))))
+            case .asa(let k, let i):
+                alCambiarZona?(.zona(k, zonaPorEsquina(a.original, esquina: i, a: CGPoint(x: q.x - a.desfase.x, y: q.y - a.desfase.y))))
+            case .nueva:
+                if !a.empezado {
+                    guard hypot(pv.x - a.inicioVista.x, pv.y - a.inicioVista.y) >= Medida.arrastreMinimo else { return }
+                    a.empezado = true
+                    arrastreZona = a
+                    alEmpezarZona?()
+                }
+                if let r = zonaDibujada(desde: a.inicio, hasta: q) { alCambiarZona?(.nueva(r)) }
+            }
+            return
+        }
         guard let a = arrastre, let e = escena else { return }
         let q = e.aContenido(vista: arribaIzquierda(convert(event.locationInWindow, from: nil)))
         switch a.agarre {
@@ -291,6 +437,12 @@ final class CapaEdicionPrevia: NSView {
             window?.invalidateCursorRects(for: self)
             return
         }
+        if let a = arrastreZona {
+            arrastreZona = nil
+            if a.empezado { alTerminarZona?() }
+            window?.invalidateCursorRects(for: self)
+            return
+        }
         guard arrastre != nil else { return }
         arrastre = nil
         alTerminar?()
@@ -299,6 +451,23 @@ final class CapaEdicionPrevia: NSView {
 
     /// Mover en el cuerpo (la mano) y las diagonales en las asas.
     override func resetCursorRects() {
+        // Con una tapa elegida: la cruz en toda la escena (arrastrar dibuja una zona), la mano sobre cada zona y las diagonales
+        // en sus asas. Los rects que se agregan después mandan sobre los de antes.
+        if zonas != nil {
+            addCursorRect(capa(marco).intersection(bounds), cursor: .crosshair)
+            if let c = rectCamara { addCursorRect(capa(c).intersection(bounds), cursor: .openHand) }
+            let posiciones: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+            let m = Medida.agarreAsaZona
+            for r in zonasVista {
+                addCursorRect(capa(r).intersection(bounds), cursor: .openHand)
+                for (e, pos) in zip(esquinas(r), posiciones) {
+                    let c = capa(e)
+                    addCursorRect(CGRect(x: c.x - m / 2, y: c.y - m / 2, width: m, height: m).intersection(bounds),
+                                  cursor: NSCursor.frameResize(position: pos, directions: .all))
+                }
+            }
+            return
+        }
         if let c = rectCamara { addCursorRect(capa(c).intersection(bounds), cursor: .openHand) }
         guard let v = rectVista else { return }
         addCursorRect(capa(v).intersection(bounds), cursor: .openHand)
@@ -308,6 +477,18 @@ final class CapaEdicionPrevia: NSView {
             let c = capa(e)
             addCursorRect(CGRect(x: c.x - m / 2, y: c.y - m / 2, width: m, height: m).intersection(bounds),
                           cursor: NSCursor.frameResize(position: pos, directions: .all))
+        }
+    }
+}
+
+extension ModeloEditor {
+    /// Un paso de un arrastre sobre las zonas de la tapa elegida, dentro del gesto que abrió `mouseDown`. Cada paso parte del
+    /// proyecto de antes del gesto: una zona nueva se suma una sola vez.
+    func arrastrarZona(_ cambio: CambioZona) {
+        guard hayGesto, case .tapar(let i)? = seleccion, proyecto.bloquesTapar.indices.contains(i) else { return }
+        switch cambio {
+        case .zona(let k, let r): enGesto { $0.cambiarZonaTapar(i, zona: k, a: r) }
+        case .nueva(let r): enGesto { $0.agregarZonaTapar(i, r) }
         }
     }
 }
