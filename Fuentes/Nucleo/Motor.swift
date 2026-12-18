@@ -29,6 +29,11 @@ final class Motor {
     /// "Llega al borde"), así que las puntas de la ventana se rellenan con su propio borde en vez de mostrar el fondo.
     private let ladoRelleno: Int?
     private let areaCI: CGRect
+    /// Redes: el recorte tiene la forma del área y sigue al mouse (`recorteBase`). Con la cámara abajo el área cambia con
+    /// la cámara (`repartoAbajo`); si no, es `areaContenido` y su recorte, `baseFija`.
+    private let recorta: Bool
+    private let abajo: Bool
+    private let baseFija: CGSize
     private let encuadre: Encuadre
     private let pistaZoom: PistaMouse        // la que sigue `.sigueMouse`
     private let puntosPantalla: CGSize
@@ -89,13 +94,18 @@ final class Motor {
         let estilo = proyecto.estilo
         lienzo = lienzoSalida(proyecto.salida, proporcion: estilo.proporcion, grabacion: eventos.tamanoPuntos)
         let ancho = Double(lienzo.width), alto = Double(lienzo.height)
-        let escalaAlto = alto / 1080
+        // Las medidas fijas (esquinas, sombra) van en proporción al lado corto: el alto en 16:9, el ancho en un cuadro vertical.
+        let escalaAlto = min(ancho, alto) / 1080
 
         // Área de contenido: aspecto de la pantalla dentro del lienzo menos el margen, centrada (`areaGrabacion`).
         let puntos = eventos.tamanoPuntos
         areaContenido = areaGrabacion(lienzo: lienzo, estilo: estilo, puntos: puntos)
         let w = areaContenido.width, h = areaContenido.height
         areaCI = CGRect(x: areaContenido.minX, y: alto - areaContenido.maxY, width: w, height: h)
+        recorta = estilo.proporcion.recortaLaGrabacion
+        abajo = camaraAbajoAplica(estilo, hayCamara: eventos.camaraInicio != nil)
+        baseFija = recorta && h > 0 && puntos.height > 0
+            ? recorteBase(aspectoArea: Double(w / h), aspectoGrabacion: Double(puntos.width / puntos.height)) : recorteEntero
         // En modo Ventana el área se redondea al menos como la ventana, para que su sombra calce con ella; si la
         // grabación llega al borde, no: ahí las puntas se rellenan (paso 0).
         // También cuando la grabación llena el cuadro en 16:9 sin margen (una ventana de esa proporción, o casi): las puntas
@@ -165,9 +175,10 @@ final class Motor {
         return CGPoint(x: p.x / puntosPantalla.width, y: p.y / puntosPantalla.height)
     }
 
-    /// Dónde está la cámara en `instante` (la que dibuja `cuadro`); nil sin bloques de cámara o sin archivo de cámara.
+    /// Dónde está la cámara en `instante` (la que dibuja `cuadro`); nil sin bloques de cámara o sin archivo de cámara, y con la
+    /// cámara abajo (ahí no se arrastra: su lugar lo da el reparto).
     func camara(en instante: Instante) -> Disposicion? {
-        guard eventos.camaraInicio != nil, !bloquesCamara.isEmpty else { return nil }
+        guard eventos.camaraInicio != nil, !bloquesCamara.isEmpty, !abajo else { return nil }
         return disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
                                  iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
     }
@@ -195,6 +206,7 @@ final class Motor {
     func cuadro(en instante: Instante, pantalla: CIImage, camara: CIImage?) -> CIImage {
         let t = instante.grabacion
         let completo = CGRect(origin: .zero, size: lienzo)
+        let completoArriba = completo.insetBy(dx: 0.5, dy: 0.5)     // lo que de verdad se ve (un rect justo debajo no cuenta)
         // Posiciones del mouse (en puntos) a píxeles de la imagen real: sirve aunque los cuadros
         // decodificados no estén a tamaño nativo.
         let e = pantalla.extent
@@ -270,28 +282,49 @@ final class Motor {
             sobre(img)
         }
 
-        // 2. Recorte al encuadre y paso al área de contenido (`Reescalador`: sin ablandar el texto).
-        let r = encuadre.rect(en: instante)
+        // 2. Recorte al encuadre y paso al área de contenido (`Reescalador`: sin ablandar el texto). Con la cámara abajo, el
+        // área de este instante sale del reparto, y el recorte toma su forma.
+        // En píxeles enteros hacia afuera: donde la pantalla y la cámara se tocan se pisan un píxel en vez de dejar una rendija.
+        let reparto = abajo ? repartoAbajo(en: instante, bloques: bloquesCamara, lienzo: lienzo,
+                                           inicioFinal: { self.camaraIniciosFinal[$0] }, finFinal: { self.camaraFinesFinal[$0] })
+            .redondeado : nil
+        var destino = areaCI, base = baseFija
+        if let reparto, reparto.pantalla.width > 0, reparto.pantalla.height > 0 {
+            let p = reparto.pantalla
+            destino = CGRect(x: p.minX, y: Double(lienzo.height) - p.maxY, width: p.width, height: p.height)
+            base = recorteBase(aspectoArea: Double(p.width / p.height), aspectoGrabacion: Double(puntos.width / puntos.height))
+        }
+        let r = recorta ? encuadre.rect(en: instante, base: base) : encuadre.rect(en: instante)
         let recorte = CGRect(x: e.minX + r.minX * e.width, y: e.minY + (1 - r.minY - r.height) * e.height,
                              width: r.width * e.width, height: r.height * e.height)
-        let sx = areaCI.width / recorte.width, sy = areaCI.height / recorte.height
-        var contenido = Reescalador.aplicar(fuente, recorte: recorte, destino: areaCI)
+        let sx = destino.width / recorte.width, sy = destino.height / recorte.height
+        var contenido = Reescalador.aplicar(fuente, recorte: recorte, destino: destino)
         if let encima {
             let capa = encima.cropped(to: recorte)
                 .transformed(by: CGAffineTransform(translationX: -recorte.minX, y: -recorte.minY)
                     .concatenating(CGAffineTransform(scaleX: sx, y: sy))
-                    .concatenating(CGAffineTransform(translationX: areaCI.minX, y: areaCI.minY)))
+                    .concatenating(CGAffineTransform(translationX: destino.minX, y: destino.minY)))
             contenido = capa.composited(over: contenido)
         }
 
         // 3. Esquinas redondeadas sobre la capa fija. En modo Ventana el contenido tiene partes transparentes: va
         // primero sobre la capa fija para que ahí se vea el fondo.
+        // Con la cámara abajo el área cambia con el reparto: la máscara es la de este instante. Lo escalado puede pasarse de su
+        // rect al dibujar el cuadro entero (no al pedir unos pocos píxeles): la máscara es la que lo deja en su lugar.
+        let mascara = reparto != nil ? CIImage(color: CIColor.white).cropped(to: destino) : mascaraEsquinas
         var escena = (mascaraVentana == nil ? contenido : contenido.composited(over: capaFija))
             .applyingFilter("CIBlendWithAlphaMask", parameters: [
-            kCIInputBackgroundImageKey: capaFija, kCIInputMaskImageKey: mascaraEsquinas])
+            kCIInputBackgroundImageKey: capaFija, kCIInputMaskImageKey: mascara])
 
-        // 4. Cámara.
-        if let camara = camara {
+        // 4. Cámara. Abajo, llena su rect del reparto (sin forma, aro ni sombra); oculta queda fuera del cuadro.
+        if let camara, let reparto {
+            if reparto.camara.intersects(completoArriba) {
+                let r = reparto.camara
+                let rect = CGRect(x: r.minX, y: Double(lienzo.height) - r.maxY, width: r.width, height: r.height)
+                escena = capaCamaraLlena(camara, rect).applyingFilter("CIBlendWithAlphaMask", parameters: [
+                    kCIInputBackgroundImageKey: escena, kCIInputMaskImageKey: CIImage(color: CIColor.white).cropped(to: rect)])
+            }
+        } else if let camara = camara {
             let d = disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
                                      iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
             if d.opacidad > 0.001 {
@@ -334,6 +367,20 @@ final class Motor {
             .cropped(to: img.extent)
     }
 
+    /// La cámara abajo: llena `rect` (coordenadas de Core Image) con un recorte central de esa forma, en espejo si el estilo lo
+    /// pide. Sin forma, aro ni sombra: va de borde a borde. Quien la pone la limita a `rect` con una máscara.
+    private func capaCamaraLlena(_ camara: CIImage, _ rect: CGRect) -> CIImage {
+        let e = camara.extent
+        guard rect.width > 0, rect.height > 0, e.width > 0, e.height > 0 else { return CIImage.empty() }
+        let aspecto = rect.width / rect.height
+        var cw = e.width, ch = e.height
+        if cw / ch > aspecto { cw = ch * aspecto } else { ch = cw / aspecto }
+        let recorte = CGRect(x: e.midX - cw / 2, y: e.midY - ch / 2, width: cw, height: ch)
+        var fuente = camara
+        if proyecto.estilo.camara.espejo { fuente = camara.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: e.minX + e.maxX, ty: 0)) }
+        return Reescalador.aplicar(fuente, recorte: recorte, destino: rect).cropped(to: rect)
+    }
+
     private func capaCamara(_ camara: CIImage, _ d: Disposicion, quieta: Bool) -> CIImage {
         let estilo = proyecto.estilo.camara
         let alto = lienzo.height
@@ -351,7 +398,7 @@ final class Motor {
         if estilo.espejo { fuente = camara.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: e.minX + e.maxX, ty: 0)) }
         let imagen = Reescalador.aplicar(fuente, recorte: recorte, destino: rect)
 
-        let borde = estilo.borde * alto / 1080
+        let borde = estilo.borde * ladoDeReferencia(lienzo) / 1080
         let c = estilo.colorBorde
         let aro = CIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a, colorSpace: Motor.sRGB)!
         let forma: (CGRect, CIColor) -> CIImage

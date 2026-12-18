@@ -95,9 +95,15 @@ enum Fotografo {
             return []
         }
         var escritos: [URL] = []
-        // SEER_FOTOS=tapar: solo el recorrido de Tapar (para probarlo sin esperar los demás).
+        // SEER_FOTOS=tapar: solo el recorrido de Tapar (para probarlo sin esperar los demás); =redes, solo el de los formatos
+        // para redes.
         if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "tapar" {
             escritos += tapar(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+            ventana.orderOut(nil)
+            return escritos
+        }
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "redes" {
+            escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
             ventana.orderOut(nil)
             return escritos
         }
@@ -114,7 +120,126 @@ enum Fotografo {
         escritos += pistaDeMusica(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += tapar(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+        escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
+        return escritos
+    }
+
+    /// Los formatos para redes (1.5): 9:16 con la cámara en su esquina y abajo, la fila de un bloque de cámara, un zoom elegido
+    /// (la vista previa pasa a la grabación entera y el recuadro tiene la forma del cuadro) que se arrastra y se estira con el
+    /// mouse simulado, 4:5 y la hoja de Exportar. Imprime cada paso y deja una foto por estado (`editor-real-redes-…`). El
+    /// editor guarda lo que cambia: se le pasa una copia.
+    private static func redes(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        func buscar<T: NSView>(_ v: NSView?, _ tipo: T.Type) -> T? {
+            guard let v else { return nil }
+            if let x = v as? T { return x }
+            for h in v.subviews { if let x = buscar(h, tipo) { return x } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func guardar(_ foto: CGImage?, _ nombre: String) {
+            guard let foto else { return }
+            let url = carpeta.appendingPathComponent("editor-real-redes-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        func foto(_ nombre: String) {
+            girar(0.6)
+            guardar(fotografiar(ventana, escala: pantalla.backingScaleFactor), nombre)
+        }
+        guard let previa = buscar(ventana.contentView, PreviaEditor.self) else { print("Redes: no encontré la vista previa."); return [] }
+        let capa = previa.capa
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                               pressure: tipo == .leftMouseUp ? 0 : 1)
+        }
+        func arrastrar(de a: NSPoint, a b: NSPoint) {
+            if let e = evento(.leftMouseDown, a) { ventana.sendEvent(e) }
+            girar(0.05)
+            for k in 1...10 {
+                let f = CGFloat(k) / 10
+                if let e = evento(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)) { ventana.sendEvent(e) }
+                girar(0.02)
+            }
+            if let e = evento(.leftMouseUp, b) { ventana.sendEvent(e) }
+            girar(0.4)
+        }
+        /// Un punto normalizado del área de contenido sobre la vista previa, en coordenadas de la ventana.
+        func enVideo(_ x: Double, _ y: Double) -> NSPoint {
+            guard let g = capa.geometria else { return .zero }
+            let r = EscenaPrevia(marco: capa.marco, lienzo: g.lienzo, areaContenido: g.area).aVista(contenido: CGRect(x: x, y: y, width: 0, height: 0))
+            return capa.convert(NSPoint(x: r.minX, y: capa.bounds.height - r.minY), to: nil)
+        }
+        func estado() -> String {
+            let e = modelo.proyecto.estilo
+            let g = capa.geometria.map { "lienzo de la vista \(Int($0.lienzo.width)) × \(Int($0.lienzo.height))" } ?? "sin geometría"
+            let r = capa.recuadro.map { String(format: "recuadro (%.3f, %.3f, %.3f × %.3f) base %.3f × %.3f", $0.rect.minX, $0.rect.minY,
+                                               $0.rect.width, $0.rect.height, $0.base.width, $0.base.height) } ?? "sin recuadro"
+            let z = modelo.proyecto.zooms.map { z -> String in
+                if case .fijo(let c) = z.modo { return String(format: "[×%.1f fijo en (%.3f, %.3f)]", z.nivel, c.x, c.y) }
+                return String(format: "[×%.1f sigue al mouse]", z.nivel)
+            }.joined(separator: " ")
+            return "proporción \(e.proporcion.rawValue), cámara abajo \(e.camaraAbajo); vista \(String(format: "%.4f", previa.aspecto)) "
+                + "(\(previa.proporcion.rawValue)); \(g); \(r); zooms \(z.isEmpty ? "ninguno" : z); elegido \(String(describing: modelo.seleccion))"
+        }
+
+        modelo.pestanaEstilo = .fondo
+        modelo.seleccion = nil
+        modelo.rango = nil
+        modelo.cambiar { $0.zooms = []; $0.bloquesTapar = [] }
+        let medio = modelo.mapa.duracionFinal / 2
+        modelo.cabezal = modelo.mapa.aGrabacion(medio)
+        girar(1)
+        // 1. 9:16 con la cámara en su esquina.
+        modelo.cambiarEstilo { $0.proporcion = .nueveDieciseis }
+        girar(1.5)
+        print("9:16: \(estado())")
+        foto("1-vertical")
+        // 2. La cámara abajo, y la fila de su bloque.
+        modelo.cambiarEstilo { $0.camaraAbajo = true }
+        girar(1.5)
+        print("Cámara abajo: \(estado()); cámara arrastrable \(capa.camara == nil ? "no" : "sí")")
+        foto("2-camara-abajo")
+        if let k = modelo.proyecto.camara.firstIndex(where: { $0.inicio <= modelo.cabezal && modelo.cabezal < $0.fin }) {
+            modelo.seleccion = .camara(k)
+            girar(0.8)
+            foto("3-fila-camara")
+            modelo.seleccion = nil
+        }
+        // 3. Un zoom elegido: la vista previa pasa a la grabación entera y el recuadro tiene la forma del recorte.
+        let t = modelo.cabezal
+        modelo.cambiar { $0.zooms = [BloqueZoom(inicio: t - 2, fin: t + 2, nivel: 2, modo: .sigueMouse)] }
+        modelo.seleccion = .zoom(0)
+        girar(2)
+        print("Zoom elegido: \(estado())")
+        foto("4-zoom-elegido")
+        // 4. Arrastrar el recuadro de lado (queda fijo en otro centro) y estirar su esquina de abajo a la derecha.
+        if let r = capa.recuadro?.rect {
+            arrastrar(de: enVideo(r.midX, r.midY), a: enVideo(r.midX + 0.3, r.midY + 0.1))
+            print("Arrastrar el recuadro: \(estado())")
+            if let r2 = capa.recuadro?.rect {
+                arrastrar(de: enVideo(r2.maxX, r2.maxY), a: enVideo(r2.maxX + 0.05, r2.maxY + 0.2))
+                print("Estirar su esquina: \(estado())")
+            }
+            foto("5-zoom-movido")
+        }
+        // 5. Sin nada elegido vuelve el cuadro de redes.
+        modelo.seleccion = nil
+        girar(1.5)
+        print("Sin elegir: \(estado())")
+        foto("6-vuelta")
+        // 6. 4:5 (la fila Cámara no va).
+        modelo.cambiarEstilo { $0.proporcion = .cuatroQuintos }
+        girar(1.5)
+        print("4:5: \(estado())")
+        foto("7-cuatro-quintos")
+        // 7. La hoja de Exportar en 9:16.
+        modelo.cambiarEstilo { $0.proporcion = .nueveDieciseis }
+        girar(0.5)
+        guardar(Muestras.fotografo?(AnyView(HojaExportar(modelo: modelo, alCancelar: {}, alExportar: { _ in })
+            .frame(width: 430).background(PaletaEditor.ventana.color))), "8-hoja-exportar")
         return escritos
     }
 

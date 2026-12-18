@@ -94,6 +94,38 @@ struct Encuadre {
         rect(en: mapa?.instante(grabacion: t) ?? Instante(grabacion: t, final: t))
     }
 
+    /// `base` es el recorte sin zoom (`recorteBase`): (1, 1) muestra la grabación entera, como siempre. Más chico (las
+    /// proporciones de redes), el recorte tiene esa forma, sigue a la pista del mouse aunque no haya zoom, y un zoom de
+    /// nivel n lo achica n veces yendo de la posición del mouse a la suya.
+    func rect(en instante: Instante, base: CGSize) -> CGRect {
+        guard base.width < 1 - 1e-12 || base.height < 1 - 1e-12 else { return rect(en: instante) }
+        let t = instante.grabacion
+        let raton: CGPoint
+        if pista.muestras.isEmpty || area.width <= 0 || area.height <= 0 {
+            raton = CGPoint(x: 0.5, y: 0.5)
+        } else {
+            let p = pista.posicion(en: t)
+            raton = CGPoint(x: p.x / area.width, y: p.y / area.height)
+        }
+        var escala = 1.0, e = 0.0, objetivo = raton
+        if let i = bloque(en: t) {
+            let z = zooms[i]
+            let fi = iniciosFinal[i], ff = finesFinal[i]
+            let trans = min(z.transicion, (ff - fi) / 2)
+            let entrada = trans > 0 ? suave((instante.final - fi) / trans) : 1
+            let salida = trans > 0 ? suave((ff - instante.final) / trans) : 1
+            e = min(entrada, salida)
+            escala = 1 + (z.nivel - 1) * e
+            if case .fijo(let c) = z.modo { objetivo = c }
+        }
+        let w = base.width / escala, h = base.height / escala
+        let cx = raton.x + (objetivo.x - raton.x) * e
+        let cy = raton.y + (objetivo.y - raton.y) * e
+        let x = min(max(cx - w / 2, 0), 1 - w)
+        let y = min(max(cy - h / 2, 0), 1 - h)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
     func rect(en instante: Instante) -> CGRect {
         let t = instante.grabacion
         guard let i = bloque(en: t) else { return CGRect(x: 0, y: 0, width: 1, height: 1) }

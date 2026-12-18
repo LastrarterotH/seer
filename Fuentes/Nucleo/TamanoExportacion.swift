@@ -10,6 +10,8 @@ import Foundation
 /// El motor la usa tal cual para `areaContenido`.
 func areaGrabacion(lienzo: CGSize, estilo: Estilo, puntos: CGSize) -> CGRect {
     let ancho = Double(lienzo.width), alto = Double(lienzo.height)
+    // Redes: la grabación, recortada a la forma del cuadro, lo llena entero (el margen no se usa).
+    if estilo.proporcion.recortaLaGrabacion { return CGRect(x: 0, y: 0, width: ancho, height: alto) }
     let disponible: CGSize
     if estilo.proporcion == .grabacion {
         disponible = CGSize(width: ancho * (1 - 2 * estilo.margen), height: alto * (1 - 2 * estilo.margen))
@@ -67,7 +69,7 @@ func salidaFija(alto: Int, desde s: Salida = Salida()) -> Salida {
 func tamanoReal(estilo: Estilo, eventos: Eventos) -> TamanoReal? {
     let puntos = eventos.tamanoPuntos
     let w = Double(puntos.width), h = Double(puntos.height)
-    guard eventos.anchoPixeles > 0, eventos.altoPixeles > 0, eventos.escala > 0,
+    guard !estilo.proporcion.recortaLaGrabacion, eventos.anchoPixeles > 0, eventos.altoPixeles > 0, eventos.escala > 0,
           abs(w - w.rounded()) < 1e-6, abs(h - h.rounded()) < 1e-6 else { return nil }
     let rango = AjusteEstilo.margen.rango
     for alto in [1080, 1440] {
@@ -143,9 +145,10 @@ func originalAlDoble(estilo: Estilo, eventos: Eventos) -> Bool {
     return alto <= Double(maximoOriginal.height) && alto * proporcion <= Double(maximoOriginal.width) + 1
 }
 
-/// Ancho / alto del cuadro: el de la grabación con "Como la grabación", 16:9 si no.
+/// Ancho / alto del cuadro: el de la grabación con "Como la grabación", el suyo en las de redes, 16:9 si no.
 private func proporcionDelCuadro(estilo: Estilo, eventos: Eventos) -> Double {
     let puntos = eventos.tamanoPuntos
+    if estilo.proporcion.recortaLaGrabacion { return 1 / estilo.proporcion.altoPorAncho }
     return estilo.proporcion == .grabacion && puntos.width > 0 && puntos.height > 0 ? Double(puntos.width / puntos.height) : 16.0 / 9.0
 }
 

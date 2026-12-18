@@ -121,8 +121,10 @@ struct EstiloCamara: Codable, Equatable {
     static let colorBordeDeHoy = RGBA(r: 1, g: 1, b: 1, a: 0.9)
 }
 
-/// La forma del cuadro del video: 16:9 de siempre, o la de la grabación (sin franjas de fondo a los lados).
-enum ProporcionCuadro: String, Codable, Equatable { case dieciseisNovenos, grabacion }
+/// La forma del cuadro del video: 16:9 de siempre, la de la grabación (sin franjas de fondo a los lados), o una de redes:
+/// 9:16 (vertical, para Reels, TikTok y Shorts) y 4:5 (el feed de Instagram). Las de redes recortan la grabación a la forma
+/// del cuadro y el recorte sigue al mouse (Redes.swift).
+enum ProporcionCuadro: String, Codable, Equatable { case dieciseisNovenos, grabacion, nueveDieciseis, cuatroQuintos }
 
 struct Estilo: Codable, Equatable {
     var fondo: Fondo
@@ -131,7 +133,9 @@ struct Estilo: Codable, Equatable {
     var camara: EstiloCamara
     var zoomAutomatico: Bool
     var desenfoque = 0.0                            // 0…1; el motor lo usa solo con galería e imagen
-    var proporcion = ProporcionCuadro.dieciseisNovenos    // el cuadro del video: 16:9 o el de la grabación
+    var proporcion = ProporcionCuadro.dieciseisNovenos    // el cuadro del video: 16:9, el de la grabación o uno de redes
+    /// En 9:16 con cámara: la pantalla arriba y la cámara abajo, a lo ancho (`camaraAbajoAplica`).
+    var camaraAbajo = false
 
     /// La sombra de la pantalla en un porcentaje (0…100): opacidad v/100 y radio 12 + 0,36·v.
     var sombraPorcentaje: Double {
@@ -195,6 +199,7 @@ extension Estilo {
         zoomAutomatico = try c.decodeIfPresent(Bool.self, forKey: .zoomAutomatico) ?? d.zoomAutomatico
         desenfoque = try c.decodeIfPresent(Double.self, forKey: .desenfoque) ?? d.desenfoque
         proporcion = (try? c.decodeIfPresent(ProporcionCuadro.self, forKey: .proporcion)) ?? d.proporcion
+        camaraAbajo = (try? c.decodeIfPresent(Bool.self, forKey: .camaraAbajo)) ?? d.camaraAbajo
     }
 }
 
@@ -246,11 +251,17 @@ extension BloqueCamara {
 enum Codec: String, Codable, Equatable { case h264, hevc }
 
 /// El tamaño del cuadro del video. 16:9 es `salida` tal cual; "Como la grabación" mantiene el alto y toma el ancho de la
-/// proporción de lo grabado, al par más cercano (los códecs piden medidas pares) y de 2 como mínimo.
+/// proporción de lo grabado, al par más cercano (los códecs piden medidas pares) y de 2 como mínimo. Las de redes toman el
+/// lado corto de `salida` como ancho y sacan el alto de su proporción: 1920 × 1080 da 1080 × 1920 en 9:16 y 1080 × 1350 en
+/// 4:5 (y la escena de la vista previa, que ya viene con esa forma, se queda como está).
 func lienzoSalida(_ s: Salida, proporcion: ProporcionCuadro, grabacion: CGSize) -> CGSize {
     switch proporcion {
     case .dieciseisNovenos:
         return CGSize(width: Double(s.ancho), height: Double(s.alto))
+    case .nueveDieciseis, .cuatroQuintos:
+        let corto = max(2, (Double(min(s.ancho, s.alto)) / 2).rounded(.down) * 2)
+        let alto = max(2, (corto * proporcion.altoPorAncho / 2).rounded() * 2)
+        return CGSize(width: corto, height: alto)
     case .grabacion:
         guard grabacion.width.isFinite, grabacion.height.isFinite, grabacion.width > 0, grabacion.height > 0 else {
             return CGSize(width: Double(s.ancho), height: Double(s.alto))
@@ -273,7 +284,8 @@ func salidaReal(_ s: Salida, proporcion: ProporcionCuadro, grabacion: CGSize) ->
 /// Con "Como la grabación" y margen 0 la grabación llega al borde: sin esquinas redondeadas ni sombra, aunque el estilo guarde otros valores.
 /// Solo vale cuando la grabación llega a los cuatro bordes ("Como la grabación" y margen 0): en 16:9 con margen 0 quedan
 /// franjas de fondo a los lados y las esquinas y la sombra del estilo se siguen viendo, como en los proyectos viejos.
-func grabacionLlegaAlBorde(_ e: Estilo) -> Bool { e.proporcion == .grabacion && e.margen <= 0 }
+/// En las proporciones de redes la grabación siempre llena el cuadro.
+func grabacionLlegaAlBorde(_ e: Estilo) -> Bool { e.proporcion.recortaLaGrabacion || (e.proporcion == .grabacion && e.margen <= 0) }
 func radioEsquinasEfectivo(_ e: Estilo) -> Double { grabacionLlegaAlBorde(e) ? 0 : e.radioEsquinas }
 func sombraOpacidadEfectiva(_ e: Estilo) -> Double { grabacionLlegaAlBorde(e) ? 0 : e.sombraOpacidad }
 

@@ -13,9 +13,12 @@ enum CambioZona: Equatable { case zona(Int, CGRect), nueva(CGRect) }
 /// Solo toma el mouse sobre el recuadro y sobre la cámara (si el punto cae en los dos, gana el recuadro): fuera deja pasar todo.
 final class CapaEdicionPrevia: NSView {
     /// El recuadro de un zoom elegido: su rect normalizado 0…1 en el área de contenido, su nivel y los dos rótulos de la pastilla.
+    /// `base` es el recorte sin zoom (`recorteBase`): en las proporciones de redes, el recuadro tiene la forma del cuadro.
     struct Recuadro: Equatable { var rect: CGRect; var nivel: Double; var rotulo: (nivel: String, modo: String)
+        var base = recorteEntero
         static func == (a: Recuadro, b: Recuadro) -> Bool {
             a.rect == b.rect && a.nivel == b.nivel && a.rotulo.nivel == b.rotulo.nivel && a.rotulo.modo == b.rotulo.modo
+                && a.base == b.base
         }
     }
 
@@ -61,7 +64,8 @@ final class CapaEdicionPrevia: NSView {
     var siluetaEn: CGPoint? { didSet { if siluetaEn != oldValue { needsLayout = true } } }
 
     private enum Agarre: Equatable { case cuerpo, asa(Int) }       // asas: arriba-izquierda, arriba-derecha, abajo-izquierda, abajo-derecha
-    private struct Arrastre { var agarre: Agarre; var inicio: CGPoint; var centro: CGPoint; var nivel: Double; var desfase: CGPoint }
+    private struct Arrastre { var agarre: Agarre; var inicio: CGPoint; var centro: CGPoint; var nivel: Double; var desfase: CGPoint
+        var base = recorteEntero }
     private var arrastre: Arrastre?
     private var agarrandoCamara = false
 
@@ -384,7 +388,8 @@ final class CapaEdicionPrevia: NSView {
             let esq = e.aContenido(vista: esquinas(v)[i])
             desfase = CGPoint(x: inicio.x - esq.x, y: inicio.y - esq.y)
         }
-        arrastre = Arrastre(agarre: ag, inicio: inicio, centro: CGPoint(x: r.rect.midX, y: r.rect.midY), nivel: r.nivel, desfase: desfase)
+        arrastre = Arrastre(agarre: ag, inicio: inicio, centro: CGPoint(x: r.rect.midX, y: r.rect.midY), nivel: r.nivel, desfase: desfase,
+                            base: r.base)
         alEmpezar?()
         if ag == .cuerpo { NSCursor.closedHand.set() }
     }
@@ -418,9 +423,11 @@ final class CapaEdicionPrevia: NSView {
         let q = e.aContenido(vista: arribaIzquierda(convert(event.locationInWindow, from: nil)))
         switch a.agarre {
         case .cuerpo:
-            alCambiar?(.centro(centroArrastrado(a.centro, delta: CGPoint(x: q.x - a.inicio.x, y: q.y - a.inicio.y), nivel: a.nivel)))
+            alCambiar?(.centro(centroArrastrado(a.centro, delta: CGPoint(x: q.x - a.inicio.x, y: q.y - a.inicio.y), nivel: a.nivel,
+                                                base: a.base)))
         case .asa:
-            alCambiar?(.nivel(nivelPorEsquina(centro: a.centro, esquina: CGPoint(x: q.x - a.desfase.x, y: q.y - a.desfase.y))))
+            alCambiar?(.nivel(nivelPorEsquina(centro: a.centro, esquina: CGPoint(x: q.x - a.desfase.x, y: q.y - a.desfase.y),
+                                              base: a.base)))
         }
     }
 

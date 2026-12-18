@@ -89,7 +89,10 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
             empieza: tf(b.inicio), termina: tf(b.fin),
             empiezaActiva: i > 0, terminaActiva: i < c.count - 1,
             transicion: b.transicion,
-            ayuda: "También puedes arrastrar la cámara en la vista previa"))
+            // Con la cámara abajo (9:16) no se arrastra: su lugar lo da el reparto (`repartoAbajo`). Hay bloques de cámara
+            // solo si la grabación tiene cámara.
+            ayuda: camaraAbajoAplica(proyecto.estilo, hayCamara: true) ? ayudaFilaCamaraAbajo
+                                                                       : "También puedes arrastrar la cámara en la vista previa"))
     case .tramo(let carril, let i)?:
         let tramos = proyecto.tramos(carril)
         guard tramos.indices.contains(i) else { return .atajos }

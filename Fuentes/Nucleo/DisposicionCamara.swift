@@ -21,14 +21,20 @@ func radioCamara(_ forma: FormaCamara, rect: CGRect) -> Double {
     }
 }
 
+/// El lado con que se miden la cámara y su margen: el alto en un cuadro apaisado y el ancho en uno vertical (9:16 o 4:5).
+/// Así la cámara ocupa en un cuadro vertical lo mismo que en uno de 16:9 del mismo ancho corto.
+func ladoDeReferencia(_ lienzo: CGSize) -> Double { Double(min(lienzo.width, lienzo.height)) }
+
 private func rectBase(_ p: PosicionCamara, estilo: EstiloCamara, lienzo: CGSize) -> CGRect? {
-    let alto = estilo.tamano * lienzo.height
+    let lado = ladoDeReferencia(lienzo)
+    let alto = estilo.tamano * lado
     let ancho = alto * aspectoCamara(estilo.forma)
-    let margen = 32 * lienzo.height / 1080
+    let margen = 32 * lado / 1080
     switch p {
     case .oculta: return nil
     case .grande:
-        let a = 0.8 * lienzo.height
+        // El 80 % del alto, sin pasar del 80 % del ancho (en un cuadro vertical manda el ancho).
+        let a = min(0.8 * lienzo.height, 0.8 * lienzo.width / aspectoCamara(estilo.forma))
         let w = a * aspectoCamara(estilo.forma)
         return CGRect(x: (lienzo.width - w) / 2, y: (lienzo.height - a) / 2, width: w, height: a)
     case .esquina(let e):
@@ -62,9 +68,34 @@ func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: E
                       inicioFinal: { iniciosFinal[$0] }, finFinal: { finesFinal[$0] })
 }
 
+/// El bloque de cámara que manda en `instante` y, si está entrando, el anterior y cuánto va de la mezcla (0…1, ya suavizada).
+/// Antes del primer bloque manda el primero. nil sin bloques. `bloques` ordenado por `inicio`; el bloque activo sale del
+/// tiempo de la grabación y la transición dura `transicion` segundos del video final, acortada a lo que dura el bloque ahí.
+func tramoCamara(en instante: Instante, bloques: [BloqueCamara], inicioFinal: (Int) -> Double,
+                 finFinal: (Int) -> Double) -> (actual: Int, anterior: Int?, mezcla: Double)? {
+    guard !bloques.isEmpty else { return nil }
+    let t = instante.grabacion
+    var bajo = 0, alto = bloques.count            // primer índice con inicio > t
+    while bajo < alto {
+        let medio = (bajo + alto) / 2
+        if bloques[medio].inicio <= t { bajo = medio + 1 } else { alto = medio }
+    }
+    let i = bajo - 1
+    if i < 0 { return (0, nil, 1) }
+    let pasado = instante.final - inicioFinal(i)
+    let trans = min(bloques[i].transicion, finFinal(i) - inicioFinal(i))
+    guard i > 0, trans > 0, pasado < trans else { return (i, nil, 1) }
+    return (i, i - 1, suave(pasado / trans))
+}
+
+/// El rect de `a` a `b` en la fracción `e`.
+func mezclaRect(_ a: CGRect, _ b: CGRect, _ e: Double) -> CGRect {
+    func m(_ x: Double, _ y: Double) -> Double { x + (y - x) * e }
+    return CGRect(x: m(a.minX, b.minX), y: m(a.minY, b.minY), width: m(a.width, b.width), height: m(a.height, b.height))
+}
+
 private func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize,
                                inicioFinal: (Int) -> Double, finFinal: (Int) -> Double) -> Disposicion {
-    let t = instante.grabacion
     let porDefecto = rectBase(.esquina(.inferiorDerecha), estilo: estilo, lienzo: lienzo)!
 
     // Disposición del bloque k: `.oculta` conserva el rect del anterior con opacidad 0.
@@ -79,23 +110,12 @@ private func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], e
         return Disposicion(rect: porDefecto, opacidad: bloques[k].posicion == .oculta ? 0 : 1)
     }
 
-    guard !bloques.isEmpty else { return Disposicion(rect: porDefecto, opacidad: 1) }
-    var bajo = 0, alto = bloques.count            // primer índice con inicio > t
-    while bajo < alto {
-        let medio = (bajo + alto) / 2
-        if bloques[medio].inicio <= t { bajo = medio + 1 } else { alto = medio }
+    guard let tramo = tramoCamara(en: instante, bloques: bloques, inicioFinal: inicioFinal, finFinal: finFinal) else {
+        return Disposicion(rect: porDefecto, opacidad: 1)
     }
-    let i = bajo - 1
-    if i < 0 { return disposicion(0) }
-    let actual = disposicion(i)
-    let pasado = instante.final - inicioFinal(i)
-    let trans = min(bloques[i].transicion, finFinal(i) - inicioFinal(i))
-    guard i > 0, trans > 0, pasado < trans else { return actual }
-    let e = suave(pasado / trans)
-    let ant = disposicion(i - 1)
-    func mezcla(_ a: Double, _ b: Double) -> Double { a + (b - a) * e }
-    return Disposicion(
-        rect: CGRect(x: mezcla(ant.rect.minX, actual.rect.minX), y: mezcla(ant.rect.minY, actual.rect.minY),
-                     width: mezcla(ant.rect.width, actual.rect.width), height: mezcla(ant.rect.height, actual.rect.height)),
-        opacidad: mezcla(ant.opacidad, actual.opacidad))
+    let actual = disposicion(tramo.actual)
+    guard let a = tramo.anterior else { return actual }
+    let e = tramo.mezcla
+    let ant = disposicion(a)
+    return Disposicion(rect: mezclaRect(ant.rect, actual.rect, e), opacidad: ant.opacidad + (actual.opacidad - ant.opacidad) * e)
 }

@@ -31,7 +31,9 @@ struct HojaExportar: View {
         self.alExportar = alExportar
         let s = modelo.proyecto.salida
         _alto = State(initialValue: altoAlAbrir(modelo.proyecto, eventos: modelo.eventos))
-        _original = State(initialValue: abreEnOriginal(modelo.proyecto, eventos: modelo.eventos))
+        // Redes: no hay "Original" (el recorte ya se agranda; ver `opcionesResolucion`).
+        _original = State(initialValue: !modelo.proyecto.estilo.proporcion.recortaLaGrabacion
+                              && abreEnOriginal(modelo.proyecto, eventos: modelo.eventos))
         _fps = State(initialValue: s.fps == 30 ? 30 : 60)
         _codec = State(initialValue: s.codec)
     }
@@ -54,7 +56,9 @@ struct HojaExportar: View {
 
     /// La línea bajo las opciones con "Original" elegido (`fraseOriginal`): que sale al doble, o que así no se agranda. nil
     /// si la grabación no tiene nada que decir.
-    private var fraseTamano: String? { fraseOriginal(estilo: modelo.proyecto.estilo, eventos: modelo.eventos) }
+    private var fraseTamano: String? {
+        modelo.proyecto.estilo.proporcion.recortaLaGrabacion ? nil : fraseOriginal(estilo: modelo.proyecto.estilo, eventos: modelo.eventos)
+    }
 
     /// La línea con 1080p o 1440p elegido y el Tamaño en la marca de esa resolución (`fraseTamanoReal`).
     private func fraseReal(_ alto: Int) -> String? {
@@ -72,6 +76,15 @@ struct HojaExportar: View {
         return r
     }
 
+    /// 1080p, 1440p y Original. En las proporciones de redes no va Original: el video saldría del tamaño del recorte (en
+    /// 9:16, un tercio del ancho de la grabación), más chico que 1080p.
+    private func opcionesResolucion(redes: Bool) -> [(String, Bool, () -> Void)] {
+        var r: [(String, Bool, () -> Void)] = [("1080p", !original && alto == 1080, { alto = 1080; original = false }),
+                                               ("1440p", !original && alto == 1440, { alto = 1440; original = false })]
+        if !redes { r.append(("Original", original, { original = true })) }
+        return r
+    }
+
     var body: some View {
         let duracion = modelo.mapa.duracionFinal
         let proporcion = modelo.proyecto.estilo.proporcion
@@ -85,15 +98,13 @@ struct HojaExportar: View {
                 .foregroundStyle(PaletaEditor.gris.color)
                 .padding(.top, 2)
             VStack(spacing: 0) {
-                fila("Resolución", opciones: [("1080p", !original && alto == 1080, { alto = 1080; original = false }),
-                                              ("1440p", !original && alto == 1440, { alto = 1440; original = false }),
-                                              ("Original", original, { original = true })])
+                fila("Resolución", opciones: opcionesResolucion(redes: proporcion.recortaLaGrabacion))
                 fila("Cuadros por segundo", opciones: [("60", fps == 60, { fps = 60 }), ("30", fps == 30, { fps = 30 })])
                 fila("Formato", opciones: [("H.264", codec == .h264, { codec = .h264 }), ("HEVC", codec == .hevc, { codec = .hevc })])
             }
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
-            if proporcion == .grabacion {
+            if proporcion == .grabacion || proporcion.recortaLaGrabacion {
                 Text("Medidas del video: \(real.ancho) × \(real.alto)")
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(PaletaEditor.gris.color)

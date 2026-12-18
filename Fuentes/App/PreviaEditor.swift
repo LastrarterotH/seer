@@ -661,9 +661,10 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
                               reproduciendo: reproduciendo, mapa: modelo.mapa)
         if pedido != nil, elegidoDeVista(modelo) != pedidoElegido { rearmar() }   // cambió qué zoom o qué tapa está elegida, o se pasó a otra cosa
         guard let vista else { return }
-        let lienzo = lienzoSalida(salida, proporcion: modelo.proyecto.estilo.proporcion, grabacion: modelo.eventos.tamanoPuntos)
+        let proporcion = proporcionParaVistaPrevia(modelo.proyecto, seleccion: modelo.seleccion)
+        let lienzo = lienzoSalida(salida, proporcion: proporcion, grabacion: modelo.eventos.tamanoPuntos)
         vista.aspecto = Double(lienzo.width) / Double(max(lienzo.height, 1))
-        vista.proporcion = modelo.proyecto.estilo.proporcion
+        vista.proporcion = proporcion
         vista.grabacion = modelo.eventos.tamanoPuntos
         switch modo {
         case .reproductor(let t):
@@ -724,10 +725,12 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         case .fijo(let c): objetivo = c
         case .sigueMouse: objetivo = a.motor.posicionZoom(en: t)
         }
+        // Redes: el recuadro tiene la forma del recorte del cuadro en `t` (la vista muestra la grabación entera).
+        let base = recorteBaseDelProyecto(modelo.proyecto, eventos: modelo.eventos, en: t, mapa: modelo.mapa)
         vista.capa.geometria = (a.motor.lienzo, a.motor.areaContenido)
         vista.capa.valorAccesible = valorRecuadro(z)
-        vista.capa.recuadro = CapaEdicionPrevia.Recuadro(rect: rectZoomPleno(nivel: z.nivel, objetivo: objetivo), nivel: z.nivel,
-                                                         rotulo: rotuloRecuadro(z))
+        vista.capa.recuadro = CapaEdicionPrevia.Recuadro(rect: rectZoomPleno(nivel: z.nivel, objetivo: objetivo, base: base),
+                                                         nivel: z.nivel, rotulo: rotuloRecuadro(z), base: base)
     }
 }
 

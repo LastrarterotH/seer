@@ -76,12 +76,28 @@ func proyectoParaVistaPrevia(_ p: Proyecto, seleccion: Seleccion?) -> Proyecto {
         var q = p
         q.zooms = []
         q.bloquesTapar.remove(at: i)
+        q.estilo.proporcion = proporcionParaVistaPrevia(p, seleccion: seleccion)
         return q
     }
     guard case .zoom(let i)? = seleccion, p.zooms.indices.contains(i) else { return p }
     var q = p
     q.zooms.remove(at: i)
+    // Redes: la grabación entera, sin ningún zoom, para ver dónde cae el recuadro (que tiene la forma del cuadro).
+    if p.estilo.proporcion.recortaLaGrabacion { q.zooms = [] }
+    q.estilo.proporcion = proporcionParaVistaPrevia(p, seleccion: seleccion)
     return q
+}
+
+/// La proporción con que se ve la vista previa. En las de redes, con un zoom o una tapa elegidos, "Como la grabación": el
+/// cuadro de redes muestra solo una parte, y para ubicar el recuadro del zoom o las zonas de la tapa hay que ver la
+/// grabación entera. Si no, la del proyecto.
+func proporcionParaVistaPrevia(_ p: Proyecto, seleccion: Seleccion?) -> ProporcionCuadro {
+    guard p.estilo.proporcion.recortaLaGrabacion else { return p.estilo.proporcion }
+    switch seleccion {
+    case .zoom(let i)? where p.zooms.indices.contains(i): return .grabacion
+    case .tapar(let i)? where p.bloquesTapar.indices.contains(i): return .grabacion
+    default: return p.estilo.proporcion
+    }
 }
 
 /// El recuadro del zoom elegido se ve solo si `t` (el instante que muestra la vista) está dentro de ese zoom.

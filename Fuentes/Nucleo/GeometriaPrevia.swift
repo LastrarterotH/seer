@@ -41,24 +41,29 @@ struct EscenaPrevia: Equatable {
     }
 }
 
-/// El rect del zoom a nivel pleno: lado 1/nivel, centrado en `objetivo` y metido en [0, 1]. Es el que el Motor muestra
-/// en medio de un bloque.
-func rectZoomPleno(nivel: Double, objetivo: CGPoint) -> CGRect {
-    let lado = 1 / max(nivel, 1)
-    let x = min(max(objetivo.x - lado / 2, 0), 1 - lado)
-    let y = min(max(objetivo.y - lado / 2, 0), 1 - lado)
-    return CGRect(x: x, y: y, width: lado, height: lado)
+/// El recorte sin zoom de siempre: la grabación entera.
+let recorteEntero = CGSize(width: 1, height: 1)
+
+/// El rect del zoom a nivel pleno: `base`/nivel (lado 1/nivel con la de siempre), centrado en `objetivo` y metido en
+/// [0, 1]. Es el que el Motor muestra en medio de un bloque. `base` es el recorte sin zoom (`recorteBase`): en las
+/// proporciones de redes el recuadro tiene la forma del cuadro.
+func rectZoomPleno(nivel: Double, objetivo: CGPoint, base: CGSize = recorteEntero) -> CGRect {
+    let w = base.width / max(nivel, 1), h = base.height / max(nivel, 1)
+    let x = min(max(objetivo.x - w / 2, 0), 1 - w)
+    let y = min(max(objetivo.y - h / 2, 0), 1 - h)
+    return CGRect(x: x, y: y, width: w, height: h)
 }
 
-/// El centro tras arrastrar el recuadro, limitado a [lado/2, 1 − lado/2] para que el rect quepa.
-func centroArrastrado(_ centro: CGPoint, delta: CGPoint, nivel: Double) -> CGPoint {
-    let medio = 0.5 / max(nivel, 1)
-    return CGPoint(x: min(max(centro.x + delta.x, medio), 1 - medio), y: min(max(centro.y + delta.y, medio), 1 - medio))
+/// El centro tras arrastrar el recuadro, limitado para que el rect quepa ([lado/2, 1 − lado/2] con la base de siempre).
+func centroArrastrado(_ centro: CGPoint, delta: CGPoint, nivel: Double, base: CGSize = recorteEntero) -> CGPoint {
+    let mx = 0.5 * base.width / max(nivel, 1), my = 0.5 * base.height / max(nivel, 1)
+    return CGPoint(x: min(max(centro.x + delta.x, mx), 1 - mx), y: min(max(centro.y + delta.y, my), 1 - my))
 }
 
-/// Estirar desde una esquina: 0,5 / max(|e.x − c.x|, |e.y − c.y|), en 1,1…4, al décimo.
-func nivelPorEsquina(centro: CGPoint, esquina: CGPoint) -> Double {
-    let medio = max(abs(esquina.x - centro.x), abs(esquina.y - centro.y))
+/// Estirar desde una esquina: 0,5 / max(|e.x − c.x| / base.ancho, |e.y − c.y| / base.alto), en 1,1…4, al décimo.
+func nivelPorEsquina(centro: CGPoint, esquina: CGPoint, base: CGSize = recorteEntero) -> Double {
+    let bw = base.width > 0 ? base.width : 1, bh = base.height > 0 ? base.height : 1
+    let medio = max(abs(esquina.x - centro.x) / bw, abs(esquina.y - centro.y) / bh)
     guard medio > 0 else { return Proyecto.nivelZoomMaximo }
     let n = min(max(0.5 / medio, Proyecto.nivelZoomMinimo), Proyecto.nivelZoomMaximo)
     return (n * 10).rounded() / 10

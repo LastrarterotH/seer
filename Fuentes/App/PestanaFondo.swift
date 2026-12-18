@@ -378,21 +378,40 @@ private struct AjustesFijosFondo: View {
 
     var body: some View {
         let estilo = modelo.proyecto.estilo
-        let nota = desenfoqueAplica(estilo.fondo) ? nil : "Solo galería e imagen"
-        let notaBorde = grabacionLlegaAlBorde(estilo) ? "Llega al borde" : nil
+        // Redes: la grabación llena el cuadro y el fondo no se ve; los cuatro ajustes no hacen nada.
+        let redes = estilo.proporcion.recortaLaGrabacion
+        let nota = redes ? textoLlenaElCuadro : desenfoqueAplica(estilo.fondo) ? nil : "Solo galería e imagen"
+        let notaBorde = redes ? textoLlenaElCuadro : grabacionLlegaAlBorde(estilo) ? "Llega al borde" : nil
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 10) {
+            // El título arriba y las opciones a lo ancho: con cuatro, "Como la grabación" no cabe al lado del título.
+            VStack(alignment: .leading, spacing: 5) {
                 Text("Proporción").font(.system(size: 12)).lineLimit(1).fixedSize()
                 Segmentos(opciones: [
                     Segmentos.Opcion(titulo: "16:9", encendida: estilo.proporcion == .dieciseisNovenos) { fijar(.dieciseisNovenos) },
+                    Segmentos.Opcion(titulo: "9:16", encendida: estilo.proporcion == .nueveDieciseis) { fijar(.nueveDieciseis) },
+                    Segmentos.Opcion(titulo: "4:5", encendida: estilo.proporcion == .cuatroQuintos) { fijar(.cuatroQuintos) },
                     Segmentos.Opcion(titulo: "Como la grabación", encendida: estilo.proporcion == .grabacion) { fijar(.grabacion) },
                 ], lleno: true)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Proporción")
+                .help(ayudaProporcion)
+            }
+            // La cámara abajo: solo en 9:16 y si la grabación tiene cámara.
+            if estilo.proporcion == .nueveDieciseis, modelo.eventos.camaraInicio != nil {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Cámara").font(.system(size: 12)).lineLimit(1).fixedSize()
+                    Segmentos(opciones: [
+                        Segmentos.Opcion(titulo: "Sobre el video", encendida: !estilo.camaraAbajo) { fijarCamaraAbajo(false) },
+                        Segmentos.Opcion(titulo: "Abajo", encendida: estilo.camaraAbajo) { fijarCamaraAbajo(true) },
+                    ], lleno: true)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Cámara")
+                    .help(ayudaCamaraAbajo)
+                }
             }
             DosColumnas {
                 AjusteEnColumna(modelo: modelo, ajuste: .desenfoque, nota: nota, dibujada: dibujada)
-                AjusteEnColumna(modelo: modelo, ajuste: .margen, dibujada: dibujada)
+                AjusteEnColumna(modelo: modelo, ajuste: .margen, nota: redes ? textoLlenaElCuadro : nil, dibujada: dibujada)
                 AjusteEnColumna(modelo: modelo, ajuste: .esquinas, nota: notaBorde, dibujada: dibujada)
                 AjusteEnColumna(modelo: modelo, ajuste: .sombra, nota: notaBorde, dibujada: dibujada)
             }
@@ -405,5 +424,10 @@ private struct AjustesFijosFondo: View {
     private func fijar(_ p: ProporcionCuadro) {
         guard modelo.proyecto.estilo.proporcion != p else { return }
         modelo.cambiarEstilo { $0.proporcion = p }
+    }
+
+    private func fijarCamaraAbajo(_ abajo: Bool) {
+        guard modelo.proyecto.estilo.camaraAbajo != abajo else { return }
+        modelo.cambiarEstilo { $0.camaraAbajo = abajo }
     }
 }

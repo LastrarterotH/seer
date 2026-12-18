@@ -13,6 +13,9 @@ enum MiniaturaEstilo {
     /// El estilo dibujado por el Motor sobre el material sintético de la decisión 22; nil si el Motor no se pudo armar.
     static func imagen(_ e: Estilo, carpeta: URL) -> CGImage? {
         let ancho = Double(Self.ancho), alto = Double(Self.alto)
+        // La miniatura es apaisada: un estilo de redes se muestra en 16:9 (el recorte vertical no cabría).
+        var e = e
+        if e.proporcion.recortaLaGrabacion { e.proporcion = .dieciseisNovenos }
         let eventos = Eventos(anchoPixeles: Int(pantallaPuntos.width), altoPixeles: Int(pantallaPuntos.height), escala: 1,
                               duracion: 1, pantallaInicio: 0, camaraInicio: 0,
                               muestras: [MuestraMouse(t: 0, x: 120, y: 63, forma: .flecha)], clics: [])
