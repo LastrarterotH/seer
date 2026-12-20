@@ -425,6 +425,13 @@ struct VistaAjustes: View {
                         .accessibilityValue(TextoAjustes.interruptor(estado.iniciaSesion))
                         .accessibilityAddTraits(.isToggle)
                 }
+                FilaAjuste(textoAjusteVersiones, nota: notaAjusteVersiones, primera: false) {
+                    Button { modelo.preferencias.buscarVersiones.toggle() } label: { Interruptor(encendido: p.buscarVersiones) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(textoAjusteVersiones)
+                        .accessibilityValue(TextoAjustes.interruptor(p.buscarVersiones))
+                        .accessibilityAddTraits(.isToggle)
+                }
             }
             Seccion("Permisos", ultima: true) {
                 FilaPermiso("Pantalla", nota: "macOS vuelve a pedir confirmarlo cada cierto tiempo.", permiso: .pantalla, estado: estado, acciones: acciones)

@@ -415,6 +415,12 @@ enum Muestras {
         let modelo = modeloDeMuestra()
         try foto("panel-listo", panel(modelo))
         try foto("panel-audio", panel(modelo, audioAbierto: true))
+        // Con una versión más nueva publicada (de ejemplo): la línea sobre el pie.
+        modelo.preferencias.versionPublicada = "9.0"
+        modelo.preferencias.paginaVersionPublicada = "https://github.com/LastrarterotH/seer/releases/tag/v9.0"
+        try foto("panel-version-nueva", panel(modelo))
+        modelo.preferencias.versionPublicada = nil
+        modelo.preferencias.paginaVersionPublicada = nil
         let nueva = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         modelo.miniaturas[nueva.carpeta.path] = miniDiapo()
         modelo.tarjetas = ColaTarjetas()

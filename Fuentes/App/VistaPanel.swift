@@ -576,6 +576,7 @@ private struct PanelListo: View {
                 FilaGrabar(parar: false, atajo: p.atajo.texto, activo: nivelDisco != .sinEspacio) { modelo.acciones.grabar() }
                 if modelo.atajoOcupado { atajoOcupado }
             }
+            if let v = p.versionNueva(actual: Marca.version) { versionNueva(v) }
             pie
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { altoTotal = $0 }
@@ -955,6 +956,23 @@ private struct PanelListo: View {
             if altoLista <= disponible { contenido } else { ScrollView(.vertical) { contenido }.frame(height: disponible) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { altoVisible = $0 }
+    }
+
+    /// Una versión más nueva publicada (`BuscadorVersiones`): una línea sobre el pie y "Descargar", que abre su página.
+    private func versionNueva(_ v: VersionPublicada) -> some View {
+        HStack(spacing: 8) {
+            Text(textoVersionNueva(v)).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).foregroundStyle(Diseno.tinta)
+            Spacer(minLength: 8)
+            Button { NSWorkspace.shared.open(v.pagina) } label: {
+                Text(textoDescargarVersion).font(Diseno.letra(12.5, .semibold)).foregroundStyle(Diseno.tinta)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Diseno.campoBorde, lineWidth: 1))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(v.pagina.absoluteString)
+        }
+        .padding(EdgeInsets(top: 10, leading: Diseno.margen, bottom: 0, trailing: Diseno.margen))
     }
 
     // 9. Pie: Ajustes, Grabaciones (a 18 pt) y Salir

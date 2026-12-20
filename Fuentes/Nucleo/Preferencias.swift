@@ -70,6 +70,10 @@ struct Preferencias: Codable, Equatable {
     var estiloMusica: String? = nil               // el último estilo de música elegido (id del catálogo)
     var preguntarAlGuardar = true                 // al terminar de grabar, el panel pide nombre y carpeta del proyecto
     var carpetaUltimoProyecto: String? = nil      // la carpeta elegida en el último panel de guardar; ahí abre el siguiente
+    var buscarVersiones = true                    // una vez al día pregunta a GitHub por la última versión (Versiones.swift)
+    var ultimaBusquedaVersion: Date? = nil        // la última respuesta de GitHub
+    var versionPublicada: String? = nil           // lo que respondió: el número y la página de la última versión
+    var paginaVersionPublicada: String? = nil
 
     static let clave = "preferencias"
 
@@ -97,6 +101,17 @@ struct Preferencias: Codable, Equatable {
         estiloMusica = (try? c.decodeIfPresent(String.self, forKey: .estiloMusica)) ?? estiloMusica
         preguntarAlGuardar = (try? c.decodeIfPresent(Bool.self, forKey: .preguntarAlGuardar)) ?? preguntarAlGuardar
         carpetaUltimoProyecto = (try? c.decodeIfPresent(String.self, forKey: .carpetaUltimoProyecto)) ?? carpetaUltimoProyecto
+        buscarVersiones = (try? c.decodeIfPresent(Bool.self, forKey: .buscarVersiones)) ?? buscarVersiones
+        ultimaBusquedaVersion = (try? c.decodeIfPresent(Date.self, forKey: .ultimaBusquedaVersion)) ?? ultimaBusquedaVersion
+        versionPublicada = (try? c.decodeIfPresent(String.self, forKey: .versionPublicada)) ?? versionPublicada
+        paginaVersionPublicada = (try? c.decodeIfPresent(String.self, forKey: .paginaVersionPublicada)) ?? paginaVersionPublicada
+    }
+
+    /// La versión más nueva que la que corre, si la búsqueda está encendida y GitHub la informó.
+    func versionNueva(actual: String) -> VersionPublicada? {
+        guard buscarVersiones, let n = versionPublicada, let p = paginaVersionPublicada, let url = URL(string: p),
+              esMasNueva(n, que: actual) else { return nil }
+        return VersionPublicada(numero: n, pagina: url)
     }
 
     static func cargar(de d: UserDefaults) -> Preferencias {

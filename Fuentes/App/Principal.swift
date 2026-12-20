@@ -48,6 +48,7 @@ enum Principal {
     static var grabacionesVivas: VentanaGrabaciones?
     static var editoresVivos: Editores?
     static var papeleraDeFondosViva: PapeleraFondos?
+    static var buscadorVersionesVivo: BuscadorVersiones?
     /// La cola serial donde se buscan las copias de `Fondos` en los proyectos de las grabaciones; vive lo que la app.
     static let colaDePapeleraDeFondos = DispatchQueue(label: "local.grabadora-pantalla.papelera-fondos", qos: .utility)
 
@@ -150,6 +151,11 @@ enum Principal {
             enLaLista: { Set(BibliotecaFondos.compartida.recientes.map { URL(fileURLWithPath: $0.ruta).lastPathComponent }) },
             mandar: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
         papeleraDeFondosViva = papelera
+        if let modelo = modeloVivo {
+            let buscador = BuscadorVersiones(modelo: modelo)
+            buscador.empezar()
+            buscadorVersionesVivo = buscador
+        }
         BibliotecaFondos.compartida.alSalirDeLaLista = { salieron in
             // La biblioteca avisa en el hilo principal.
             let candidatas = papelera.candidatas(salieron)
