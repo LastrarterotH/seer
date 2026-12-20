@@ -819,7 +819,7 @@ func barrasDeLaVentana(_ m: ModeloEditor, miniaturas: OrigenMiniaturas? = nil, c
     let conMusica = lista.contains(.audio(.musica))
     return lista.compactMap { b -> BarraLinea? in
         switch b {
-        case .contenido: return BarraContenido(miniaturas: miniaturas ?? .cache(m.miniaturas))
+        case .contenido: return BarraContenido(miniaturas: miniaturas ?? .cache(m.miniaturas), modelo: m)
         case .zoom: return BarraZoom(modelo: m)
         case .tapar: return BarraTapar(modelo: m)
         case .camara: return BarraCamara()

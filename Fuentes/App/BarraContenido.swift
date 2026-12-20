@@ -39,6 +39,8 @@ final class BarraContenido: BarraLinea {
     let titulo = "Contenido", subtitulo = "Cortes y velocidad"
     let tono = PaletaEditor.Tono.contenido.cg
     let capa: CALayer = CapaDibujada()
+    /// Con el botón "Acortar silencios" (nil en las muestras, que no tienen modelo de verdad).
+    let cabecera: NSView?
 
     private let miniaturas: OrigenMiniaturas
     private var ultimoContexto: ContextoLinea?
@@ -49,8 +51,9 @@ final class BarraContenido: BarraLinea {
     /// Medidas de la maqueta: un pedazo deja 7 pt arriba y abajo.
     private let margenVertical: CGFloat = 7
 
-    init(miniaturas: OrigenMiniaturas) {
+    init(miniaturas: OrigenMiniaturas, modelo: ModeloEditor? = nil) {
         self.miniaturas = miniaturas
+        cabecera = modelo.map { CabeceraContenido(modelo: $0) }
     }
 
     // MARK: Dibujo

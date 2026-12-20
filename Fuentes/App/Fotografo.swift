@@ -102,6 +102,11 @@ enum Fotografo {
             ventana.orderOut(nil)
             return escritos
         }
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "silencios" {
+            escritos += silencios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+            ventana.orderOut(nil)
+            return escritos
+        }
         if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "varios" {
             escritos += varios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
             ventana.orderOut(nil)
@@ -128,6 +133,77 @@ enum Fotografo {
         escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += varios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
+        return escritos
+    }
+
+    /// Acortar silencios (1.5) con el mouse y el teclado simulados: el botón de la cabecera de Contenido abre la hoja, Return
+    /// acorta (acelerar ×4 y pausas de 1,5 s, lo de entrada), y un deshacer lo devuelve todo. Imprime cada paso y deja fotos
+    /// `editor-real-silencios-…` (la hoja, sola). Necesita una grabación con voz; el editor guarda: se le pasa una copia.
+    private static func silencios(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        func buscar<T: NSView>(_ v: NSView?, _ tipo: T.Type) -> T? {
+            guard let v else { return nil }
+            if let x = v as? T { return x }
+            for h in v.subviews { if let x = buscar(h, tipo) { return x } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func foto(_ w: NSWindow, _ nombre: String) {
+            girar(0.6)
+            guard let foto = fotografiar(w, escala: pantalla.backingScaleFactor) else { return }
+            let url = carpeta.appendingPathComponent("editor-real-silencios-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        func estado() -> String {
+            let c = modelo.proyecto.contenido
+            let rapidos = c.filter { $0.velocidad == velocidadSilencios }.count, cortados = c.filter(\.cortado).count
+            return "\(c.count) pedazos (\(rapidos) a ×4, \(cortados) cortados); el video dura \(formatoDuracion(modelo.mapa.duracionFinal)); "
+                + "aviso \(modelo.aviso ?? "ninguno")"
+        }
+        modelo.seleccion = nil
+        modelo.rango = nil
+        girar(1)
+        guard let cab = buscar(ventana.contentView, CabeceraContenido.self), let boton = buscar(cab, BotonCabecera.self) else {
+            print("Silencios: no encontré la cabecera de Contenido o su botón.")
+            return []
+        }
+        print("Antes: \(estado()); botón activo \(boton.activo), ayuda \(boton.toolTip ?? "-")")
+        foto(ventana, "1-cabecera")
+        let centro = boton.convert(NSPoint(x: boton.bounds.midX, y: boton.bounds.midY), to: nil)
+        for tipo in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: tipo, location: centro, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                          pressure: tipo == .leftMouseUp ? 0 : 1) { ventana.sendEvent(e) }
+            girar(0.1)
+        }
+        girar(1.5)
+        guard let hoja = ventana.attachedSheet else { print("Silencios: el botón no abrió la hoja."); return escritos }
+        let limite = Date().addingTimeInterval(30)
+        girar(4)
+        while Date() < limite, hoja.isVisible, !(hoja.contentView.map { _ in true } ?? false) { girar(0.5) }
+        print("Hoja abierta: \(Int(hoja.frame.width)) × \(Int(hoja.frame.height)) pt")
+        // La hoja sola, armada aparte con la misma medición (la foto de una hoja pegada a su ventana no sale).
+        let medicion = MedicionSilencios()
+        medicion.medir(modelo)
+        let tope = Date().addingTimeInterval(30)
+        while medicion.porLargo == nil && Date() < tope { girar(0.2) }
+        if let img = Muestras.fotografo?(AnyView(HojaSilencios(modelo: modelo, medicion: medicion, alCerrar: {})
+            .background(PaletaEditor.ventana.color))) {
+            let url = carpeta.appendingPathComponent("editor-real-silencios-2-hoja.png")
+            if let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
+                CGImageDestinationAddImage(d, img, nil)
+                if CGImageDestinationFinalize(d) { escritos.append(url) }
+            }
+        }
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: hoja.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                    isARepeat: false, keyCode: 36) { hoja.sendEvent(e) }
+        girar(1.5)
+        print("Return en la hoja: \(estado()); hoja abierta \(ventana.attachedSheet != nil)")
+        foto(ventana, "3-acortado")
+        modelo.deshacer(); girar(0.5)
+        print("Un deshacer: \(estado())")
         return escritos
     }
 
