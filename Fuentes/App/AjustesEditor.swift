@@ -343,6 +343,7 @@ struct FilaAjustesEditor: View {
         case .rangoAudio(let f, let carril): (tituloRangoAudio(carril), f.duracion)
         case .musica(let f): ("Música", f.estilo.isEmpty ? nil : f.estilo)
         case .tapar(let f): ("Tapar", f.duracion)
+        case .grupo(let f): (f.titulo, nil)
         }
         // Si la ayuda no cabe en la fila (ventana angosta), queda como ayuda emergente del título.
         let ayuda: String = switch c {
@@ -352,6 +353,7 @@ struct FilaAjustesEditor: View {
         case .tramo(let f): f.ayuda
         case .musica(let f): f.ayuda
         case .tapar(let f): f.ayuda
+        case .grupo(let f): f.ayuda
         case .rangoAudio(_, let carril): carril == .musica ? ayudaRangoMusica : ""
         case .atajos, .rango: ""
         }
@@ -433,6 +435,14 @@ struct FilaAjustesEditor: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
             }
+        case .grupo(let f):
+            ViewThatFits(in: .horizontal) {
+                FilaDeGrupo(modelo: modelo, f: f, ayuda: true)
+                FilaDeGrupo(modelo: modelo, f: f, ayuda: false)
+            }
+            .padding(.horizontal, 18)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
         case .camara(let f):
             if case .camara(let i) = modelo.seleccion, modelo.proyecto.camara.indices.contains(i) {
                 ViewThatFits(in: .horizontal) {

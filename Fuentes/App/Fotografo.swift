@@ -102,6 +102,11 @@ enum Fotografo {
             ventana.orderOut(nil)
             return escritos
         }
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "varios" {
+            escritos += varios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+            ventana.orderOut(nil)
+            return escritos
+        }
         if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "redes" {
             escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
             ventana.orderOut(nil)
@@ -121,7 +126,144 @@ enum Fotografo {
         escritos += teclaSobrePedazoCortado(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += tapar(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+        escritos += varios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
+        return escritos
+    }
+
+    /// Varios elegidos (1.5) con el mouse simulado: el recuadro arrastrado en la barra Zoom, ⇧ + clic, el menú de varios,
+    /// desactivar, ⌫ y deshacer; en Tapar, que arrastrar en vacío siga creando una tapa y que con ⇧ elija varias. Imprime cada
+    /// paso y deja fotos `editor-real-varios-…`. El editor guarda lo que cambia: se le pasa una copia.
+    private static func varios(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        func buscar<T: NSView>(_ v: NSView?, _ tipo: T.Type) -> T? {
+            guard let v else { return nil }
+            if let x = v as? T { return x }
+            for h in v.subviews { if let x = buscar(h, tipo) { return x } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func foto(_ nombre: String) {
+            girar(0.6)
+            guard let foto = fotografiar(ventana, escala: pantalla.backingScaleFactor) else { return }
+            let url = carpeta.appendingPathComponent("editor-real-varios-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, foto, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        modelo.pestanaEstilo = .fondo
+        modelo.seleccion = nil
+        modelo.rango = nil
+        modelo.cambiarEstilo { $0.proporcion = .dieciseisNovenos }
+        let largo = modelo.mapa.duracionFinal
+        func tg(_ f: Double) -> Double { modelo.mapa.aGrabacion(largo * f) }
+        modelo.cambiar {
+            $0.zooms = [(0.10, 0.16), (0.25, 0.31), (0.40, 0.46), (0.60, 0.66)].map {
+                BloqueZoom(inicio: tg($0.0), fin: tg($0.1), nivel: 2, modo: .sigueMouse)
+            }
+            $0.bloquesTapar = [(0.12, 0.18), (0.50, 0.56), (0.80, 0.86)].map {
+                BloqueTapar(inicio: tg($0.0), fin: tg($0.1), zonas: [zonaTaparNueva])
+            }
+        }
+        girar(1)
+        guard let linea = buscar(ventana.contentView, LineaTiempo.self),
+              let arribaZoom = linea.arribaDe({ $0 is BarraZoom }), let arribaTapar = linea.arribaDe({ $0 is BarraTapar }) else {
+            print("Varios: no encontré la línea de tiempo o sus barras.")
+            return []
+        }
+        func punto(_ f: Double, _ arriba: CGFloat, _ y: CGFloat = 22) -> NSPoint {
+            linea.convert(NSPoint(x: CGFloat(modelo.vista.xFinal(largo * f)) + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - (arriba + y)),
+                          to: nil)
+        }
+        func evento(_ tipo: NSEvent.EventType, _ p: NSPoint, _ mods: NSEvent.ModifierFlags = []) -> NSEvent? {
+            NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                               pressure: tipo == .leftMouseUp ? 0 : 1)
+        }
+        func clic(_ p: NSPoint, _ mods: NSEvent.ModifierFlags = []) {
+            if let e = evento(.leftMouseDown, p, mods) { ventana.sendEvent(e) }
+            girar(0.05)
+            if let e = evento(.leftMouseUp, p, mods) { ventana.sendEvent(e) }
+            girar(0.3)
+        }
+        func arrastrar(de a: NSPoint, a b: NSPoint, _ mods: NSEvent.ModifierFlags = [], antesDeSoltar: (() -> Void)? = nil) {
+            if let e = evento(.leftMouseDown, a, mods) { ventana.sendEvent(e) }
+            girar(0.05)
+            for k in 1...12 {
+                let f = CGFloat(k) / 12
+                if let e = evento(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f), mods) { ventana.sendEvent(e) }
+                girar(0.02)
+            }
+            antesDeSoltar?()
+            if let e = evento(.leftMouseUp, b, mods) { ventana.sendEvent(e) }
+            girar(0.4)
+        }
+        func tecla(_ c: String, _ codigo: UInt16, _ mods: NSEvent.ModifierFlags = []) {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: ventana.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
+                                           isARepeat: false, keyCode: codigo) else { return }
+            ventana.sendEvent(e)
+            girar(0.4)
+        }
+        func menu(_ p: NSPoint) -> NSMenu? {
+            guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return nil }
+            return linea.menu(for: e)
+        }
+        func estado() -> String {
+            let z = modelo.proyecto.zooms.enumerated().map { "\($0.offset)\($0.element.activo ? "" : " (desactivado)")" }.joined(separator: ", ")
+            let t = modelo.proyecto.bloquesTapar.enumerated().map { "\($0.offset)\($0.element.activo ? "" : " (desactivada)")" }.joined(separator: ", ")
+            return "zooms [\(z)]; tapas [\(t)]; elegido \(String(describing: modelo.seleccion)); "
+                + String(format: "cabezal %.2f s; ", modelo.cabezal) + "aviso \(modelo.aviso ?? "ninguno")"
+        }
+        foto("1-inicio")
+        // 1. Zoom: arrastrar en vacío de antes del primero hasta dentro del tercero.
+        arrastrar(de: punto(0.05, arribaZoom), a: punto(0.43, arribaZoom), antesDeSoltar: { foto("2-recuadro") })
+        print("Recuadro en Zoom del 5 al 43 %: \(estado())")
+        foto("3-tres-elegidos")
+        // 2. ⇧ + clic en el cuarto lo suma; en el segundo lo saca.
+        clic(punto(0.63, arribaZoom), .shift)
+        print("⇧ + clic en el cuarto: \(estado())")
+        clic(punto(0.28, arribaZoom), .shift)
+        print("⇧ + clic en el segundo: \(estado())")
+        // 3. El clic derecho sobre uno de los elegidos, y Desactivar desde ahí.
+        let m1 = menu(punto(0.13, arribaZoom))
+        print("Clic derecho sobre un elegido: \(m1?.items.map(\.title) ?? [])")
+        if let m1, !m1.items.isEmpty { m1.performActionForItem(at: 0); girar(0.4) }
+        print("Desactivar desde el menú: \(estado())")
+        foto("4-desactivados")
+        let m2 = menu(punto(0.13, arribaZoom))
+        print("Clic derecho otra vez: \(m2?.items.map(\.title) ?? [])")
+        // 4. ⌫ quita los elegidos; ⌘Z los devuelve.
+        tecla("\u{7F}", 51)
+        print("⌫ con varios: \(estado())")
+        modelo.deshacer(); girar(0.4)
+        print("Un deshacer: \(estado())")
+        // 5. Un clic normal sobre uno deja solo ese; su menú tiene Activar.
+        clic(punto(0.13, arribaZoom))
+        print("Clic sobre el primero: \(estado())")
+        let m3 = menu(punto(0.13, arribaZoom))
+        print("Su menú: \(m3?.items.map { $0.isSeparatorItem ? "—" : $0.title } ?? [])")
+        foto("5-uno-desactivado")
+        // 6. Un clic en vacío suelta todo.
+        clic(punto(0.52, arribaZoom))
+        print("Clic en vacío: \(estado())")
+        // 7. Tapar: arrastrar en vacío sigue creando una tapa (y se deshace).
+        arrastrar(de: punto(0.30, arribaTapar), a: punto(0.36, arribaTapar))
+        print("Arrastrar en vacío en Tapar: \(estado())")
+        modelo.deshacer(); girar(0.4)
+        print("Un deshacer: \(estado())")
+        // 8. ⇧ + arrastrar en vacío elige las tapas que toca.
+        modelo.seleccion = nil
+        arrastrar(de: punto(0.08, arribaTapar), a: punto(0.53, arribaTapar), .shift, antesDeSoltar: { foto("6-recuadro-tapar") })
+        print("⇧ + recuadro en Tapar del 8 al 53 %: \(estado())")
+        clic(punto(0.83, arribaTapar), .shift)
+        print("⇧ + clic en la tercera: \(estado())")
+        foto("7-tapas-elegidas")
+        let m4 = menu(punto(0.15, arribaTapar))
+        print("Clic derecho sobre una elegida: \(m4?.items.map(\.title) ?? [])")
+        // 9. Las flechas con varios elegidos.
+        tecla(String(UnicodeScalar(NSRightArrowFunctionKey)!), 124)
+        print("Flecha derecha con varias: \(estado())")
         return escritos
     }
 

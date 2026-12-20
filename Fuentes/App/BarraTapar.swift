@@ -9,9 +9,13 @@ import AppKit
 private struct PinturaTapar {
     var tapas: [BloqueTapar]
     var vista: VistaLinea
-    var elegido: Int?
+    var elegidos: Set<Int>
+    /// Varias elegidas: sus bloques van sin asas.
+    var grupo: Bool
     /// Mientras se arrastra en vacío para crear una: lo arrastrado, para verlo aunque todavía no quepa una tapa.
     var trazo: (inicio: Double, fin: Double)?
+    /// El recuadro que se está arrastrando con ⇧ para elegir varias (x en puntos de la barra).
+    var franja: (CGFloat, CGFloat)?
 }
 
 @MainActor
@@ -32,13 +36,15 @@ final class BarraTapar: BarraLinea {
     func redibujar(_ c: ContextoLinea) {
         guard let capa = capa as? CapaDibujada else { return }
         let m = c.modelo
-        var elegido: Int?
-        if case .tapar(let i) = m.seleccion { elegido = i }
+        let elegidos = elegidosEn(m.seleccion, barra: .tapar)
         var trazo: (inicio: Double, fin: Double)?
         if let g = gesto, g.creando, let t = g.t {
             trazo = (min(g.t0, t), max(g.t0, t))
         }
-        let pintura = PinturaTapar(tapas: m.proyecto.bloquesTapar, vista: c.vista, elegido: elegido, trazo: trazo)
+        var franja: (CGFloat, CGFloat)?
+        if let g = gesto, g.eligiendo, let x = g.x { franja = (g.x0, x) }
+        let pintura = PinturaTapar(tapas: m.proyecto.bloquesTapar, vista: c.vista, elegidos: Set(elegidos), grupo: elegidos.count > 1,
+                                   trazo: trazo, franja: franja)
         capa.dibujar = { [alto, margenVertical] ctx, size in pintarTapar(ctx, size: size, alto: alto, margen: margenVertical, pintura) }
         capa.setNeedsDisplay()
     }
@@ -55,6 +61,13 @@ final class BarraTapar: BarraLinea {
         var creando = false
         var t: Double?
         var creada: Int?
+        /// ⇧ + clic sobre una tapa: ya se sumó o se sacó de lo elegido; no se arrastra ni mueve el cabezal.
+        var alternado = false
+        /// ⇧ + arrastrar en vacío: el recuadro de selección (en vez de crear una tapa), lo elegido antes y dónde va el puntero.
+        var conMayusculas = false
+        var antes: Seleccion?
+        var eligiendo = false
+        var x: CGFloat?
     }
 
     func golpe(x: CGFloat, y: CGFloat, _ c: ContextoLinea) -> GolpeBarra {
@@ -65,13 +78,20 @@ final class BarraTapar: BarraLinea {
         let m = c.modelo
         let g = golpe(x: p.x, y: p.y, c)
         m.reproductor?.pausar()
+        let mayusculas = e.modifierFlags.contains(.shift)
+        let t0 = tiempoCabezalEn(x: Double(p.x), vista: c.vista, duracion: c.duracion, fps: c.fps)
         switch g {
         case .bloque(let i), .borde(let i, _):
-            m.seleccion = .tapar(i)
             m.rango = nil
+            if mayusculas {
+                m.seleccion = alternarEnSeleccion(m.seleccion, barra: .tapar, i)
+                gesto = Gesto(golpe: g, x0: p.x, t0: t0, alternado: true)
+                return
+            }
+            m.seleccion = .tapar(i)
         default: break
         }
-        gesto = Gesto(golpe: g, x0: p.x, t0: tiempoCabezalEn(x: Double(p.x), vista: c.vista, duracion: c.duracion, fps: c.fps))
+        gesto = Gesto(golpe: g, x0: p.x, t0: t0, conMayusculas: mayusculas, antes: m.seleccion)
     }
 
     /// Un deshacer, un rehacer, una tecla o el menú cierran el gesto por fuera en mitad de un arrastre: lo que queda no hace nada.
@@ -86,8 +106,21 @@ final class BarraTapar: BarraLinea {
 
     func ratonArrastrado(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
         if gestoCerradoPorFuera(c) { return }
-        guard var g = gesto else { return }
+        guard var g = gesto, !g.alternado else { return }
         let m = c.modelo
+        // ⇧ + arrastrar en vacío: el recuadro de selección elige las tapas que toca, además de las que ya estaban.
+        if g.golpe == .nada, g.conMayusculas {
+            guard g.eligiendo || abs(p.x - g.x0) >= 3 else { return }
+            g.eligiendo = true
+            g.x = p.x
+            gesto = g
+            m.rango = nil
+            let bloques = bloquesEnFinal(m.proyecto.bloquesTapar.map { ($0.inicio, $0.fin) }, vista: c.vista)
+            m.seleccion = seleccionPorFranja(g.antes, barra: .tapar, bloques: bloques, desde: c.vista.tFinal(Double(g.x0)),
+                                             hasta: c.vista.tFinal(Double(p.x)), sumar: true)
+            redibujar(c)
+            return
+        }
         if g.golpe == .nada {
             guard g.creando || abs(p.x - g.x0) >= 3 else { return }
             if !g.creando {
@@ -145,6 +178,11 @@ final class BarraTapar: BarraLinea {
             arrastre.terminar(c)                                    // un solo paso de deshacer; la vista previa se rearma
             return
         }
+        if g.alternado { return }
+        if g.eligiendo {
+            redibujar(c)
+            return
+        }
         if g.creando {
             c.linea?.ocultarPunta()
             m.terminarGesto()
@@ -193,8 +231,20 @@ final class BarraTapar: BarraLinea {
             return menu
         }
         guard m.proyecto.bloquesTapar.indices.contains(i) else { return nil }
-        m.seleccion = .tapar(i)                                     // el menú es de una tapa: que se vea cuál
         m.rango = nil
+        // Sobre una de varias elegidas, el menú es de todas ellas.
+        let elegidas = elegidosEn(m.seleccion, barra: .tapar)
+        if elegidas.count > 1, elegidas.contains(i) {
+            let todas = m.proyecto.todosDesactivados(.tapar, elegidas)
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(ItemAccion(itemActivar(.tapar, elegidas.count, todosDesactivados: todas)) {
+                m.ejecutar(.activarVarios(.tapar, elegidas, todas))
+            })
+            menu.addItem(ItemAccion(itemQuitarVarios(.tapar, elegidas.count)) { m.ejecutar(.quitarVarios(.tapar, elegidas)) })
+            return menu
+        }
+        m.seleccion = .tapar(i)                                     // el menú es de una tapa: que se vea cuál
         let b = m.proyecto.bloquesTapar[i]
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -203,6 +253,7 @@ final class BarraTapar: BarraLinea {
         }
         menu.addItem(.separator())
         menu.addItem(ItemAccion("Agregar zona") { m.agregarZonaTapar(i) })
+        menu.addItem(ItemAccion(itemActivar(.tapar, 1, todosDesactivados: !b.activo)) { m.ejecutar(.activarVarios(.tapar, [i], !b.activo)) })
         menu.addItem(ItemAccion("Quitar tapa") { m.ejecutar(.quitarTapar(i)) })
         return menu
     }
@@ -255,7 +306,7 @@ private func pintarTapar(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: 
     rellenar(ctx, PaletaEditor.linea, CGRect(x: 0, y: 0, width: size.width, height: 1))
     let y0 = margen, h = alto - 2 * margen
     // Lo que se está arrastrando para crear una tapa, detrás: un filete punteado.
-    if let tr = p.trazo, p.elegido == nil {
+    if let tr = p.trazo, p.elegidos.isEmpty {
         let xa = CGFloat(p.vista.x(tr.inicio)), xb = CGFloat(p.vista.x(tr.fin))
         if xb - xa >= 1 {
             ctx.saveGState()
@@ -273,27 +324,33 @@ private func pintarTapar(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: 
         guard xb > 0, xa < size.width, xb - xa >= 1 else { continue }
         let w = xb - xa
         let marco = CGRect(x: xa, y: y0, width: w, height: h)
-        ctx.addPath(redondo(CGRect(x: xa + 0.5, y: y0 + 0.5, width: w - 1, height: h - 1), 7))
-        ctx.setFillColor(PaletaEditor.Tapar.f.cg)
-        ctx.setStrokeColor(PaletaEditor.Tapar.l.cg)
-        ctx.setLineWidth(1)
-        ctx.drawPath(using: .fillStroke)
+        if b.activo {
+            ctx.addPath(redondo(CGRect(x: xa + 0.5, y: y0 + 0.5, width: w - 1, height: h - 1), 7))
+            ctx.setFillColor(PaletaEditor.Tapar.f.cg)
+            ctx.setStrokeColor(PaletaEditor.Tapar.l.cg)
+            ctx.setLineWidth(1)
+            ctx.drawPath(using: .fillStroke)
+        } else {
+            bloqueDesactivado(ctx, marco, radio: 7)
+        }
+        let tinta = b.activo ? PaletaEditor.Tapar.t.ns : PaletaEditor.gris.ns
         // El rótulo, recortado al bloque y a lo que se ve; si no cabe entero, nada (un rótulo cortado no se lee).
-        let elegido = p.elegido == i
+        let elegido = p.elegidos.contains(i)
         let vx = max(xa, 0), vw = min(xb, size.width) - vx
         let ix = vx + (elegido ? 6 : 2) + 10
         let texto = rotuloTapar(b)
         if anchoDeTexto(texto, fuente) <= vw - (ix - vx) - 8 {
             ctx.saveGState()
             ctx.clip(to: marco)
-            escribir(texto, x: ix, centroY: y0 + h / 2 + 0.5, fuente, PaletaEditor.Tapar.t.ns)
+            escribir(texto, x: ix, centroY: y0 + h / 2 + 0.5, fuente, tinta)
             ctx.restoreGState()
         } else if anchoDeTexto(nombreEstiloTapar(b.estilo), fuente) <= vw - (ix - vx) - 8 {
             ctx.saveGState()
             ctx.clip(to: marco)
-            escribir(nombreEstiloTapar(b.estilo), x: ix, centroY: y0 + h / 2 + 0.5, fuente, PaletaEditor.Tapar.t.ns)
+            escribir(nombreEstiloTapar(b.estilo), x: ix, centroY: y0 + h / 2 + 0.5, fuente, tinta)
             ctx.restoreGState()
         }
-        if elegido { marcoDeBloque(ctx, marco, radio: 7) }
+        if elegido { marcoDeBloque(ctx, marco, radio: 7, asas: !p.grupo) }
     }
+    if let f = p.franja { franjaDeSeleccion(ctx, xa: f.0, xb: f.1, alto: alto) }
 }

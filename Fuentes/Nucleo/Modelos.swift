@@ -215,6 +215,8 @@ struct BloqueZoom: Codable, Equatable {
     var modo: ModoZoom
     var origen = OrigenZoom.tocado
     var transicion = BloqueZoom.transicionPorDefecto        // s del video final
+    /// Desactivado (1.5): sigue en la barra, en gris, pero no se aplica ni en la vista previa ni al exportar.
+    var activo = true
     static let transicionPorDefecto = 0.8
 }
 
@@ -228,6 +230,21 @@ extension BloqueZoom {
         modo = try c.decode(ModoZoom.self, forKey: .modo)
         origen = try c.decodeIfPresent(OrigenZoom.self, forKey: .origen) ?? .tocado
         transicion = try c.decodeIfPresent(Double.self, forKey: .transicion) ?? BloqueZoom.transicionPorDefecto
+        activo = try c.decodeIfPresent(Bool.self, forKey: .activo) ?? true
+    }
+
+    enum CodingKeys: String, CodingKey { case inicio, fin, nivel, modo, origen, transicion, activo }
+
+    /// `activo` se escribe solo cuando es falso: un proyecto sin zooms desactivados queda igual que antes.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(inicio, forKey: .inicio)
+        try c.encode(fin, forKey: .fin)
+        try c.encode(nivel, forKey: .nivel)
+        try c.encode(modo, forKey: .modo)
+        try c.encode(origen, forKey: .origen)
+        try c.encode(transicion, forKey: .transicion)
+        if !activo { try c.encode(false, forKey: .activo) }
     }
 }
 

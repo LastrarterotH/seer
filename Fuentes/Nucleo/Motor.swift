@@ -145,8 +145,9 @@ final class Motor {
         puntosPantalla = puntos
         opacidadCursor = PistaOpacidad(muestras: mousePropio, clics: eventos.clics, tamanoPuntos: puntos,
                                        ocultarQuieto: estilo.cursor.ocultarQuieto, empalmes: eventos.empalmes ?? [])
-        encuadre = Encuadre(zooms: proyecto.zooms, pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
-        tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty }.sorted { $0.inicio < $1.inicio }
+        // Los zooms y las tapas desactivados no se aplican.
+        encuadre = Encuadre(zooms: proyecto.zooms.filter(\.activo), pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
+        tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty && $0.activo }.sorted { $0.inicio < $1.inicio }
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados
         let mapaFinal = mapa

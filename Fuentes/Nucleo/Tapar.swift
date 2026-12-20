@@ -15,6 +15,8 @@ struct BloqueTapar: Codable, Equatable {
     var inicio, fin: Double
     var zonas: [CGRect]
     var estilo = EstiloTapar.desenfocar
+    /// Desactivada: sigue en la barra, en gris, pero no tapa nada.
+    var activo = true
 }
 
 extension BloqueTapar {
@@ -25,6 +27,19 @@ extension BloqueTapar {
         fin = try c.decode(Double.self, forKey: .fin)
         zonas = (try c.decodeIfPresent([CGRect].self, forKey: .zonas) ?? []).compactMap(zonaValida)
         estilo = (try? c.decodeIfPresent(EstiloTapar.self, forKey: .estilo)) ?? .desenfocar
+        activo = (try? c.decodeIfPresent(Bool.self, forKey: .activo)) ?? true
+    }
+
+    enum CodingKeys: String, CodingKey { case inicio, fin, zonas, estilo, activo }
+
+    /// `activo` se escribe solo cuando es falso.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(inicio, forKey: .inicio)
+        try c.encode(fin, forKey: .fin)
+        try c.encode(zonas, forKey: .zonas)
+        try c.encode(estilo, forKey: .estilo)
+        if !activo { try c.encode(false, forKey: .activo) }
     }
 }
 
@@ -80,7 +95,7 @@ func taparContiene(_ b: BloqueTapar, t: Double, fps: Int) -> Bool {
 
 /// Las tapas que se dibujan en `t`: [inicio, fin), sin tolerancia, para que dos tapas seguidas no se pisen en el cuadro de la unión.
 func tapasActivas(_ bloques: [BloqueTapar], en t: Double) -> [BloqueTapar] {
-    bloques.filter { t >= $0.inicio && t < $0.fin && !$0.zonas.isEmpty }
+    bloques.filter { t >= $0.inicio && t < $0.fin && !$0.zonas.isEmpty && $0.activo }
 }
 
 private let tolerancia = 1e-9

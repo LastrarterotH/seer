@@ -6,12 +6,13 @@ import AppKit
 
 /// El marco de un bloque elegido (`marcoSel` de la maqueta): filete de 1,5 pt en tinta y dos asas de 3 × 16 pt si el
 /// bloque pasa de 22 pt.
-func marcoDeBloque(_ ctx: CGContext, _ r: CGRect, radio: CGFloat) {
+func marcoDeBloque(_ ctx: CGContext, _ r: CGRect, radio: CGFloat, asas: Bool = true) {
     ctx.addPath(redondo(r.insetBy(dx: 0.75, dy: 0.75), radio))
     ctx.setStrokeColor(PaletaEditor.texto.cg)
     ctx.setLineWidth(1.5)
     ctx.strokePath()
-    guard r.width > 22 else { return }
+    // Con varios elegidos, sin asas: se mueven y se estiran de a uno.
+    guard asas, r.width > 22 else { return }
     ctx.setFillColor(PaletaEditor.texto.cg)
     for x in [r.minX + 4, r.maxX - 7] {
         ctx.addPath(redondo(CGRect(x: x, y: r.midY - 8, width: 3, height: 16), 1.5))
@@ -28,6 +29,7 @@ func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)?
         let tramos = p.tramos(carril)
         return tramos.indices.contains(i) ? (tramos[i].inicio, tramos[i].fin) : nil
     case .musica: return nil                     // la música entera no tiene bordes que arrastrar
+    case .grupo: return nil                      // varios: se mueven de a uno
     case .tapar(let i):
         let b = p.bloquesTapar
         return b.indices.contains(i) ? (b[i].inicio, b[i].fin) : nil
@@ -134,4 +136,45 @@ final class ArrastreBloque {
         c.linea?.mostrarGuia(en: nil)
         c.linea?.ocultarPunta()
     }
+}
+
+// MARK: Varios elegidos y desactivados (1.5)
+
+/// Un bloque desactivado: blanco con filete gris y rayado diagonal, para que se lea "está pero no se aplica".
+func bloqueDesactivado(_ ctx: CGContext, _ marco: CGRect, radio: CGFloat) {
+    let r = CGRect(x: marco.minX + 0.5, y: marco.minY + 0.5, width: marco.width - 1, height: marco.height - 1)
+    ctx.addPath(redondo(r, radio))
+    ctx.setFillColor(PaletaEditor.ventana.cg)
+    ctx.setStrokeColor(PaletaEditor.gris2.cg)
+    ctx.setLineWidth(1)
+    ctx.drawPath(using: .fillStroke)
+    ctx.saveGState()
+    ctx.addPath(redondo(r, radio))
+    ctx.clip()
+    ctx.setStrokeColor(PaletaEditor.rayado.cg)
+    ctx.setLineWidth(1)
+    var x = marco.minX - marco.height
+    while x < marco.maxX {
+        ctx.move(to: CGPoint(x: x, y: marco.maxY)); ctx.addLine(to: CGPoint(x: x + marco.height, y: marco.minY))
+        x += 7
+    }
+    ctx.strokePath()
+    ctx.restoreGState()
+}
+
+/// El recuadro que se arrastra para elegir varios: de `xa` a `xb`, todo el alto de la barra, en el azul de la selección.
+func franjaDeSeleccion(_ ctx: CGContext, xa: CGFloat, xb: CGFloat, alto: CGFloat) {
+    let r = CGRect(x: min(xa, xb), y: 2, width: abs(xb - xa), height: alto - 4)
+    guard r.width >= 1 else { return }
+    ctx.addPath(redondo(r.insetBy(dx: 0.5, dy: 0.5), 5))
+    ctx.setFillColor(PaletaEditor.acentoSuave.cg)
+    ctx.setStrokeColor(PaletaEditor.acento.cg)
+    ctx.setLineWidth(1)
+    ctx.drawPath(using: .fillStroke)
+}
+
+/// Los bloques en segundos del video final, para compararlos con un recuadro arrastrado: uno que no se ve (cae entero en un
+/// corte) no lo toca ningún recuadro.
+func bloquesEnFinal(_ bloques: [(inicio: Double, fin: Double)], vista: VistaLinea) -> [(inicio: Double, fin: Double)] {
+    bloques.map { vista.seVe(inicio: $0.inicio, fin: $0.fin) ? (vista.aFinal($0.inicio), vista.aFinal($0.fin)) : (.infinity, -.infinity) }
 }

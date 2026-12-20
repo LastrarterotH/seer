@@ -7,7 +7,9 @@ enum Carril: String, Codable, Equatable { case voz, apps, musica }
 
 /// Lo elegido. Decisión 13: un bloque por su índice en su lista.
 /// `.musica` es la música entera (su entrada y su salida), que se elige en su cabecera o en los aros de sus puntas.
-enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int), musica, tapar(Int) }
+/// `grupo`: dos o más zooms, o dos o más tapas (Varios.swift); los índices van ordenados y sin repetir. Uno solo es `.zoom` o
+/// `.tapar`, como siempre.
+enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int), musica, tapar(Int), grupo(BarraEditor, [Int]) }
 
 /// Las barras de la línea de tiempo.
 enum BarraEditor: Equatable { case contenido, audio(Carril), zoom, tapar, camara }
@@ -44,6 +46,10 @@ func seleccionValida(_ s: Seleccion?, proyecto: Proyecto) -> Seleccion? {
     case .musica:
         existe = proyecto.audio.musica?.encendida == true
     case .tapar(let i): existe = proyecto.bloquesTapar.indices.contains(i)
+    case .grupo(let b, let idx):
+        // Los que siguen existiendo; si queda uno, pasa a ser la selección de ese bloque.
+        let n = cuantosBloques(b, proyecto)
+        return seleccionDeGrupo(b, idx.filter { $0 >= 0 && $0 < n })
     }
     return existe ? s : nil
 }
@@ -129,6 +135,7 @@ enum OrdenEditor: Equatable {
     case dividirContenido, dividirCamara, dividirMusica, alternarCorte(Int), cortarRango(RangoMarcado), agregarZoom
     case tramoEnRango(RangoMarcado)                                             // C sobre un rango de Música: su tramo al 100 %
     case quitarZoom(Int), quitarCamara(Int), velocidad(Int, Double), agregarTapar, quitarTapar(Int), moverTapar(Int, Int)
+    case quitarVarios(BarraEditor, [Int]), activarVarios(BarraEditor, [Int], Bool)  // zooms o tapas elegidos juntos
     case moverPedazo(Int, Int), moverZoom(Int, Int), moverCamara(Int, Int)      // cuadros (±1)
     case silenciarRango(RangoMarcado), alternarSilencio(Carril, Int), quitarTramo(Carril, Int)
     case moverTramo(Carril, Int, Int)                                           // cuadros (±1)
@@ -163,6 +170,7 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .camara(let i): return .quitarCamara(i)
         case .tramo(let c, let i): return .quitarTramo(c, i)
         case .tapar(let i): return .quitarTapar(i)
+        case .grupo(let b, let idx): return .quitarVarios(b, idx)
         case .musica: return .aviso(.eligeAlgo)
         case nil:
             guard let r = rango else { return .aviso(.eligeAlgo) }
@@ -190,6 +198,7 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .camara(let i): return .moverCamara(i, n)
         case .tramo(let c, let i): return .moverTramo(c, i, n)
         case .tapar(let i): return .moverTapar(i, n)
+        case .grupo: return .aviso(.unoALaVez)
         case .musica, nil: return .aviso(.eligeAlgo)
         }
     default:

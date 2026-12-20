@@ -11,7 +11,11 @@ private struct PinturaZoom {
     var zooms: [BloqueZoom]
     var clics: [Double]
     var vista: VistaLinea
-    var elegido: Int?
+    var elegidos: Set<Int>
+    /// Varios elegidos: sus bloques van sin asas.
+    var grupo: Bool
+    /// El recuadro que se está arrastrando para elegir varios (x en puntos de la barra).
+    var franja: (CGFloat, CGFloat)?
 }
 
 @MainActor
@@ -23,6 +27,8 @@ final class BarraZoom: BarraLinea {
     let cabecera: NSView?
 
     private var gesto: Gesto?
+    /// El recuadro de selección mientras se arrastra en vacío.
+    private var franja: (CGFloat, CGFloat)?
 
     /// Medidas de la maqueta: un zoom deja 8 pt arriba y abajo.
     private let margenVertical: CGFloat = 8
@@ -36,9 +42,9 @@ final class BarraZoom: BarraLinea {
     func redibujar(_ c: ContextoLinea) {
         guard let capa = capa as? CapaDibujada else { return }
         let m = c.modelo
-        var elegido: Int?
-        if case .zoom(let i) = m.seleccion { elegido = i }
-        let pintura = PinturaZoom(zooms: m.proyecto.zooms, clics: m.eventos.clics.filter(\.baja).map(\.t), vista: c.vista, elegido: elegido)
+        let elegidos = elegidosEn(m.seleccion, barra: .zoom)
+        let pintura = PinturaZoom(zooms: m.proyecto.zooms, clics: m.eventos.clics.filter(\.baja).map(\.t), vista: c.vista,
+                                  elegidos: Set(elegidos), grupo: elegidos.count > 1, franja: franja)
         capa.dibujar = { [alto, margenVertical] ctx, size in pintarZoom(ctx, size: size, alto: alto, margen: margenVertical, pintura) }
         capa.setNeedsDisplay()
     }
@@ -50,7 +56,15 @@ final class BarraZoom: BarraLinea {
         var golpe: GolpeBarra
         var x0: CGFloat
         var arrastre: ArrastreBloque?
+        /// ⇧ + clic sobre un zoom: ya se sumó o se sacó de lo elegido; no se arrastra ni mueve el cabezal.
+        var alternado = false
+        /// En vacío: lo elegido antes (para sumarle, con ⇧) y si ya se está arrastrando el recuadro de selección.
+        var antes: Seleccion?
+        var sumar = false
+        var eligiendo = false
     }
+
+    private func bloques(_ m: ModeloEditor) -> [(inicio: Double, fin: Double)] { m.proyecto.zooms.map { ($0.inicio, $0.fin) } }
 
     func golpe(x: CGFloat, y: CGFloat, _ c: ContextoLinea) -> GolpeBarra {
         golpeBloques(x: Double(x), bloques: c.modelo.proyecto.zooms.map { ($0.inicio, $0.fin) }, vista: c.vista, umbral: 6, anchoMinimo: 8)
@@ -60,13 +74,19 @@ final class BarraZoom: BarraLinea {
         let m = c.modelo
         let g = golpe(x: p.x, y: p.y, c)
         m.reproductor?.pausar()
+        let mayusculas = e.modifierFlags.contains(.shift)
         switch g {
         case .bloque(let i), .borde(let i, _):
-            m.seleccion = .zoom(i)
             m.rango = nil
+            if mayusculas {
+                m.seleccion = alternarEnSeleccion(m.seleccion, barra: .zoom, i)
+                gesto = Gesto(golpe: g, x0: p.x, alternado: true)
+                return
+            }
+            m.seleccion = .zoom(i)
         default: break
         }
-        gesto = Gesto(golpe: g, x0: p.x)
+        gesto = Gesto(golpe: g, x0: p.x, antes: m.seleccion, sumar: mayusculas)
     }
 
     /// Un deshacer, un rehacer, una tecla o el menú cierran el gesto por fuera en mitad de un arrastre: lo que queda del
@@ -80,8 +100,20 @@ final class BarraZoom: BarraLinea {
 
     func ratonArrastrado(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
         if gestoCerradoPorFuera(c) { return }
-        guard var g = gesto else { return }
+        guard var g = gesto, !g.alternado else { return }
         let m = c.modelo
+        // En vacío: el recuadro de selección elige los zooms que toca (con ⇧, además de los que ya estaban).
+        if g.golpe == .nada {
+            guard g.eligiendo || abs(p.x - g.x0) >= 3 else { return }
+            g.eligiendo = true
+            gesto = g
+            franja = (g.x0, p.x)
+            m.rango = nil
+            m.seleccion = seleccionPorFranja(g.antes, barra: .zoom, bloques: bloquesEnFinal(bloques(m), vista: c.vista),
+                                             desde: c.vista.tFinal(Double(g.x0)), hasta: c.vista.tFinal(Double(p.x)), sumar: g.sumar)
+            redibujar(c)
+            return
+        }
         if g.arrastre == nil {
             guard abs(p.x - g.x0) >= 3 else { return }
             let i: Int
@@ -116,6 +148,12 @@ final class BarraZoom: BarraLinea {
             arrastre.terminar(c)                                    // un solo paso de deshacer; la vista previa se rearma
             return
         }
+        if g.alternado { return }
+        if g.eligiendo {
+            franja = nil
+            redibujar(c)
+            return
+        }
         // Un clic: sobre un zoom ya lo eligió `ratonAbajo`; en vacío suelta lo elegido. En los dos mueve el cabezal.
         if g.golpe == .nada {
             m.seleccion = nil
@@ -145,8 +183,11 @@ final class BarraZoom: BarraLinea {
             return menuDelVacio(en: t, m)
         }
         guard m.proyecto.zooms.indices.contains(i) else { return nil }
-        m.seleccion = .zoom(i)                                      // el menú es de un zoom: que se vea cuál
         m.rango = nil
+        // Sobre uno de varios elegidos, el menú es de todos ellos.
+        let elegidos = elegidosEn(m.seleccion, barra: .zoom)
+        if elegidos.count > 1, elegidos.contains(i) { return menuDeVarios(elegidos, m) }
+        m.seleccion = .zoom(i)                                      // el menú es de un zoom: que se vea cuál
         return menuDelZoom(i, m)
     }
 
@@ -174,7 +215,18 @@ final class BarraZoom: BarraLinea {
         menu.addItem(ItemAccion("Sigue al mouse", marcado: !fijo) { m.cambiarModoZoom(i, .sigueMouse) })
         menu.addItem(ItemAccion("Fijo", marcado: fijo) { m.fijarZoom(i) })
         menu.addItem(.separator())
+        menu.addItem(ItemAccion(itemActivar(.zoom, 1, todosDesactivados: !z.activo)) { m.ejecutar(.activarVarios(.zoom, [i], !z.activo)) })
         menu.addItem(ItemAccion("Quitar zoom") { m.ejecutar(.quitarZoom(i)) })
+        return menu
+    }
+
+    /// Varios elegidos: "Desactivar 3 zooms" (o Activar, si todos están desactivados) y "Quitar 3 zooms".
+    private func menuDeVarios(_ idx: [Int], _ m: ModeloEditor) -> NSMenu {
+        let todos = m.proyecto.todosDesactivados(.zoom, idx)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(ItemAccion(itemActivar(.zoom, idx.count, todosDesactivados: todos)) { m.ejecutar(.activarVarios(.zoom, idx, todos)) })
+        menu.addItem(ItemAccion(itemQuitarVarios(.zoom, idx.count)) { m.ejecutar(.quitarVarios(.zoom, idx)) })
         return menu
     }
 }
@@ -297,16 +349,20 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
         guard xb > 0, xa < size.width, xb - xa >= 1 else { continue }
         let w = xb - xa
         let marco = CGRect(x: xa, y: y0, width: w, height: h)
-        ctx.addPath(redondo(CGRect(x: xa + 0.5, y: y0 + 0.5, width: w - 1, height: h - 1), 7))
-        ctx.setFillColor(PaletaEditor.Zoom.f.cg)
-        ctx.setStrokeColor(PaletaEditor.Zoom.l.cg)
-        ctx.setLineWidth(1)
-        ctx.drawPath(using: .fillStroke)
+        if z.activo {
+            ctx.addPath(redondo(CGRect(x: xa + 0.5, y: y0 + 0.5, width: w - 1, height: h - 1), 7))
+            ctx.setFillColor(PaletaEditor.Zoom.f.cg)
+            ctx.setStrokeColor(PaletaEditor.Zoom.l.cg)
+            ctx.setLineWidth(1)
+            ctx.drawPath(using: .fillStroke)
+        } else {
+            bloqueDesactivado(ctx, marco, radio: 7)
+        }
         // La rampa de entrada y de salida: dos diagonales al 55 % si miden más de 5 pt. La transición dura lo mismo en el
         // video final a cualquier velocidad (`Encuadre`), y el eje de la línea es ese: mide `transicion · pps` puntos, sin
         // pasar de la mitad del bloque tal como se ve.
         let rampa = min(CGFloat(z.transicion * p.vista.pps), w / 2)
-        if rampa > 5 {
+        if rampa > 5, z.activo {
             ctx.saveGState()
             ctx.addPath(redondo(marco, 7))
             ctx.clip()
@@ -318,7 +374,8 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
             ctx.restoreGState()
         }
         // El rótulo, recortado al bloque y a lo que se ve.
-        let elegido = p.elegido == i
+        let elegido = p.elegidos.contains(i)
+        let tinta = z.activo ? PaletaEditor.Zoom.t.ns : PaletaEditor.gris.ns
         let vx = max(xa, 0), vw = min(xb, size.width) - vx
         let ix = vx + (elegido ? 6 : 2)
         let yc = y0 + h / 2 + 0.5
@@ -327,17 +384,18 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
         let ancho: (String) -> Double = { Double(anchoDeTexto($0, fuente)) }
         switch rotuloZoom(z, ancho: Double(vw - (ix - vx)), anchoDe: ancho) {
         case .completo(let s):
-            escribir(s, x: ix + 10, centroY: yc, fuente, PaletaEditor.Zoom.t.ns)
+            escribir(s, x: ix + 10, centroY: yc, fuente, tinta)
         case .nivelConIcono(let s):
-            let tw = escribir(s, x: ix + 10, centroY: yc, fuente, PaletaEditor.Zoom.t.ns)
-            iconoModo(ctx, x: ix + 14 + tw, y: yc, z.modo)
+            let tw = escribir(s, x: ix + 10, centroY: yc, fuente, tinta)
+            iconoModo(ctx, x: ix + 14 + tw, y: yc, z.modo, color: z.activo ? PaletaEditor.Zoom.t.cg : PaletaEditor.gris.cg)
         case .nivel(let s):
-            escribir(s, x: ix + 10, centroY: yc, fuente, PaletaEditor.Zoom.t.ns)
+            escribir(s, x: ix + 10, centroY: yc, fuente, tinta)
         case .ninguno: break
         }
         ctx.restoreGState()
-        if elegido { marcoDeBloque(ctx, marco, radio: 7) }
+        if elegido { marcoDeBloque(ctx, marco, radio: 7, asas: !p.grupo) }
     }
+    if let f = p.franja { franjaDeSeleccion(ctx, xa: f.0, xb: f.1, alto: alto) }
     // Los triángulos de los clics, encima.
     ctx.setFillColor(PaletaEditor.gris.cg)
     for t in clics {
@@ -349,10 +407,10 @@ private func pintarZoom(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: C
 }
 
 /// `iconoModo`: el puntero del mouse (sigue) o una mira de círculo con punto (fijo), con el color del texto del zoom.
-private func iconoModo(_ ctx: CGContext, x: CGFloat, y: CGFloat, _ modo: ModoZoom) {
+private func iconoModo(_ ctx: CGContext, x: CGFloat, y: CGFloat, _ modo: ModoZoom, color: CGColor = PaletaEditor.Zoom.t.cg) {
     ctx.saveGState()
-    ctx.setStrokeColor(PaletaEditor.Zoom.t.cg)
-    ctx.setFillColor(PaletaEditor.Zoom.t.cg)
+    ctx.setStrokeColor(color)
+    ctx.setFillColor(color)
     ctx.setLineWidth(1.3)
     switch modo {
     case .fijo:

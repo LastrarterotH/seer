@@ -78,6 +78,20 @@ extension ModeloEditor {
             } else {
                 avisar(encima ? .yaHayTapar : .noCabeTapar)
             }
+        case .quitarVarios(let barra, let idx):
+            // Un solo paso de deshacer para todos; si ninguno existe, nada (ni un paso vacío).
+            var prueba = proyecto
+            let n = prueba.quitarVarios(barra, idx)
+            guard n > 0 else { return }
+            cambiar { $0.quitarVarios(barra, idx) }
+            seleccion = nil
+            avisar(.variosQuitados(barra, n))
+        case .activarVarios(let barra, let idx, let activo):
+            var prueba = proyecto
+            let n = prueba.fijarActivos(barra, idx, activo)
+            guard n > 0 else { return }
+            cambiar { $0.fijarActivos(barra, idx, activo) }
+            avisar(.activados(barra, n, activo))
         case .quitarTapar(let i):
             guard proyecto.bloquesTapar.indices.contains(i) else { return }
             cambiar { $0.quitarTapar(i) }

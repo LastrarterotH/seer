@@ -150,6 +150,8 @@ enum AvisoEditor: Equatable {
     case zoomAgregado, yaHayZoom, noCabeZoom, zoomQuitado, camaraDividida(Double), camaraQuitada, camaraUnBloque, camaraMuyCerca
     case zoomAutomatico(Bool), aplicadoATodos(Int), camaraEn(PosicionCamara)
     case taparAgregado, yaHayTapar, noCabeTapar, taparQuitado, unaZonaAlMenos, zonaAgregada
+    /// Varios elegidos (1.5): cuántos se quitaron, cuántos se activaron o desactivaron, y que se mueven de a uno.
+    case variosQuitados(BarraEditor, Int), activados(BarraEditor, Int, Bool), unoALaVez
     case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
     case tramoAl(Int), musicaNoSeCorta, musicaDividida(Double), musicaMuyCerca, tramoSeparado
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
@@ -271,6 +273,9 @@ func texto(_ a: AvisoEditor) -> String {
     case .yaHayTapar: return "Ya hay una tapa en el cabezal"
     case .noCabeTapar: return "No cabe una tapa aquí"
     case .taparQuitado: return "Tapa quitada"
+    case .variosQuitados(let b, let n): return textoVariosQuitados(b, n)
+    case .activados(let b, let n, let activo): return textoActivados(b, n, activo)
+    case .unoALaVez: return "Con varios elegidos, ⌫ los quita; para moverlos, elige uno"
     case .unaZonaAlMenos: return "Una tapa necesita al menos una zona: para quitarla entera, usa ⌫"
     case .zonaAgregada: return "Zona agregada: muévela sobre lo que no debe verse"
     case .camaraDividida(let t): return "Cámara dividida en \(formatoTiempo(t))"

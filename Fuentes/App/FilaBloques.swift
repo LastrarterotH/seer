@@ -83,6 +83,8 @@ struct FilaDeZoom: View {
             }
             BotonFila(titulo: "Aplicar a todos") { modelo.aplicarZoomATodos(desde: i) }
                 .help("Copia el nivel y la transición a todos los zooms")
+            BotonFila(titulo: botonActivar(todosDesactivados: !f.activo)) { modelo.ejecutar(.activarVarios(.zoom, [i], !f.activo)) }
+                .help("Desactivado, el zoom queda en la barra pero no se aplica al video")
             BotonFila(titulo: "Quitar zoom", tecla: "⌫") { modelo.ejecutar(.quitarZoom(i)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
@@ -123,7 +125,30 @@ struct FilaDeTapar: View {
             }
             BotonFila(titulo: "Agregar zona") { modelo.agregarZonaTapar(i) }
                 .help("Tapa otra parte de la pantalla durante esta misma tapa")
+            BotonFila(titulo: botonActivar(todosDesactivados: !f.activo)) { modelo.ejecutar(.activarVarios(.tapar, [i], !f.activo)) }
+                .help("Desactivada, la tapa queda en la barra pero no tapa nada")
             BotonFila(titulo: "Quitar tapa", tecla: "⌫") { modelo.ejecutar(.quitarTapar(i)) }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: Varios
+
+/// Varios zooms o varias tapas elegidos juntos: Activar o Desactivar, Quitar (⌫) y la ayuda de cómo se eligen.
+struct FilaDeGrupo: View {
+    let modelo: ModeloEditor
+    let f: FilaGrupo
+    var ayuda = true
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BotonFila(titulo: botonActivar(todosDesactivados: f.todosDesactivados)) {
+                modelo.ejecutar(.activarVarios(f.barra, f.indices, f.todosDesactivados))
+            }
+            BotonFila(titulo: "Quitar", tecla: "⌫") { modelo.ejecutar(.quitarVarios(f.barra, f.indices)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
