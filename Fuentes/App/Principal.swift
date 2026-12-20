@@ -58,6 +58,7 @@ enum Principal {
         Notificaciones.instalarDelegado()
         prepararCarpeta()
         MainActor.assumeIsolated {
+            RegistroActividad.empezar()
             let modelo = ModeloApp(preferencias: Preferencias.cargar(de: .standard), guardarEn: .standard)
             let panel = VentanaPanel(modelo: modelo)
             let sesion = Sesion(modelo: modelo)

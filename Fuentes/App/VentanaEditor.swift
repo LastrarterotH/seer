@@ -23,7 +23,7 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         // Un paquete que se está moviendo a otro disco se borra al terminar la copia: su editor se abre después.
         guard !estaGuardandose(carpeta, entre: modelo.guardandose) else { NSSound.beep(); return }
-        NSApp.setActivationPolicy(.regular)
+        PoliticaApp.fijar(.regular, motivo: "abrir el editor")
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         if let v = ventana(de: carpeta) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
@@ -112,8 +112,19 @@ enum PoliticaApp {
             MainActor.assumeIsolated {
                 let alguna = Principal.ajustesVivos?.estaVisible == true || Principal.grabacionesVivas?.estaVisible == true
                     || Principal.editoresVivos?.hayAlaVista == true
-                NSApp.setActivationPolicy(alguna ? .regular : .accessory)
+                PoliticaApp.fijar(alguna ? .regular : .accessory, motivo: "se cerró una ventana")
             }
+        }
+    }
+
+    /// Cambia la política y lo anota en `RegistroActividad`: antes, y 0,3 s después (cuando macOS ya repartió la barra de
+    /// menús). Si no cambia nada, no anota.
+    @MainActor static func fijar(_ p: NSApplication.ActivationPolicy, motivo: String) {
+        guard NSApp.activationPolicy() != p else { return }
+        RegistroActividad.anotar("Pasa a app \(p == .regular ? "normal" : "de fondo") (\(motivo)). Antes: \(RegistroActividad.estado())")
+        NSApp.setActivationPolicy(p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            MainActor.assumeIsolated { RegistroActividad.anotar("0,3 s después: \(RegistroActividad.estado())") }
         }
     }
 }
