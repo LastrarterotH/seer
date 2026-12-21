@@ -169,6 +169,29 @@ func pruebasReproduccion() {
                   rectEscena(zona: grande, aspecto: 16.0 / 9))
     }
 
+    prueba("vista previa: la forma sale de la salida del proyecto y el motor se arma ya con ella") {
+        let salida = Salida(ancho: 1920, alto: 1080)
+        let todas: [ProporcionCuadro] = [.dieciseisNovenos, .nueveDieciseis, .cuatroQuintos, .grabacion]
+        // Una pantalla y una ventana casi cuadrada: con ella, "Como la grabación" también dejaba pegado el 16:9.
+        for grabacion in [CGSize(width: 1920, height: 1080), CGSize(width: 900, height: 860)] {
+            for zona in [CGSize(width: 1268, height: 323), CGSize(width: 700, height: 900)] {
+                for escala in [1.0, 2.0] {
+                    for despues in todas {
+                        let t = tamanoDeEscena(zona: zona, escala: escala, salida: salida, proporcion: despues, grabacion: grabacion)!
+                        let lienzo = lienzoSalida(Salida(ancho: Int(t.width), alto: Int(t.height)), proporcion: despues, grabacion: grabacion)
+                        let real = lienzoSalida(salida, proporcion: despues, grabacion: grabacion)
+                        try cerca(Double(lienzo.width / lienzo.height), Double(real.width / real.height), 0.02)
+                        // Lo que la vista pide al acomodarse es lo que ya se armó: no hay un segundo armado.
+                        let r = escenaCalzada(zona: zona, aspecto: aspectoEscena(salida: salida, proporcion: despues, grabacion: grabacion),
+                                              escala: escala, proporcion: despues, grabacion: grabacion)
+                        try igual(tamanoPrevia(puntos: r.size, escala: escala), t)
+                    }
+                }
+            }
+        }
+        try igual(tamanoDeEscena(zona: .zero, escala: 2, salida: salida, proporcion: .dieciseisNovenos, grabacion: .zero), nil)
+    }
+
     prueba("composición: el origen ya calculado se usa sin volver a leer el video") {
         let cuadros = stride(from: 0.0, to: 3, by: 1.0 / 30).map { (t: $0, color: azul) }
         let c = try prepararCarpeta("comp-origen-dado", pantalla: cuadros, duracion: 3, camara: true)

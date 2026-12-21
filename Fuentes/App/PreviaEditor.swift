@@ -251,10 +251,18 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
     /// voz limpia no cambiaron (Limpiar voz cambia en vivo, `mismaComposicionPrevia`), la composición (y el ítem) se conservan: cambian el `Motor` de la composición de
     /// video y, si cambió el resto del audio, la mezcla (decisión 13).
     func rearmar() {
-        guard let modelo, let origenes, let tamano else { return }
+        guard let modelo, let origenes, var tamano else { return }
         turno += 1
         let mio = turno
         let proyecto = proyectoDeVista(modelo), mapa = modelo.mapa
+        // Con otra proporción, el tamaño medido es el de la forma anterior: se arma de una vez con el que tendrá la escena,
+        // para que la imagen nueva llegue ya con su forma y no haga falta otro armado al acomodarse la vista.
+        if let vista, let justo = tamanoDeEscena(zona: vista.bounds.size, escala: Double(vista.window?.backingScaleFactor ?? 2),
+                                                 salida: modelo.proyecto.salida, proporcion: proyecto.estilo.proporcion,
+                                                 grabacion: modelo.eventos.tamanoPuntos) {
+            tamano = justo
+            self.tamano = justo
+        }
         let elegido = elegidoDeVista(modelo)
         let version = modelo.versionVozLimpia
         // Decisión 22: con otro contenido, la música en uso sirve solo hasta antes de la cadencia que empiece primero.
@@ -663,12 +671,12 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
                               reproduciendo: reproduciendo, mapa: modelo.mapa)
         if pedido != nil, elegidoDeVista(modelo) != pedidoElegido { rearmar() }   // cambió qué zoom o qué tapa está elegida, o se pasó a otra cosa
         guard let vista else { return }
-        // La forma de la vista es la del motor armado, el que hizo la imagen que está en pantalla. Al cambiar de proporción
-        // (elegir un zoom o una tapa en 9:16, o cambiarla en el panel) el armado nuevo tarda un momento: hasta que llega, la
-        // vista conserva la forma anterior en vez de estirar los cuadros viejos a la nueva. `rearmar` vuelve a llamar aquí.
+        // La proporción de la vista es la del motor armado, el que hizo la imagen que está en pantalla. Al cambiarla (elegir un
+        // zoom o una tapa en 9:16, o cambiarla en el panel) el armado nuevo tarda un momento: hasta que llega, la vista
+        // conserva la forma anterior en vez de estirar los cuadros viejos a la nueva. `rearmar` vuelve a llamar aquí. Las
+        // medidas salen de la salida del proyecto, no del lienzo armado (`aspectoEscena`).
         let proporcion = armado?.motor.proporcion ?? proporcionParaVistaPrevia(modelo.proyecto, seleccion: modelo.seleccion)
-        let lienzo = armado?.motor.lienzo ?? lienzoSalida(salida, proporcion: proporcion, grabacion: modelo.eventos.tamanoPuntos)
-        vista.aspecto = Double(lienzo.width) / Double(max(lienzo.height, 1))
+        vista.aspecto = aspectoEscena(salida: salida, proporcion: proporcion, grabacion: modelo.eventos.tamanoPuntos)
         vista.proporcion = proporcion
         vista.grabacion = modelo.eventos.tamanoPuntos
         switch modo {

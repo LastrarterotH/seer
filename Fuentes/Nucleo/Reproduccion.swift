@@ -94,6 +94,22 @@ func escenaCalzada(zona: CGSize, aspecto: Double, escala: Double, proporcion: Pr
     return CGRect(x: ((Double(zona.width) - w) / 2).rounded(), y: ((Double(zona.height) - h) / 2).rounded(), width: w, height: h)
 }
 
+/// Ancho / alto de la escena de la vista previa. Sale de la salida del proyecto y nunca del tamaño con que se armó el motor:
+/// ese tamaño se mide en la vista, así que tomar la forma de ahí la dejaba pegada (de 9:16 a 16:9 seguía vertical).
+func aspectoEscena(salida: Salida, proporcion: ProporcionCuadro, grabacion: CGSize) -> Double {
+    let l = lienzoSalida(salida, proporcion: proporcion, grabacion: grabacion)
+    return Double(l.width) / Double(max(l.height, 1))
+}
+
+/// El tamaño en píxeles con que se arma el motor para una vista de `zona` puntos: el mismo que la vista pedirá al acomodarse
+/// con esa proporción. nil si la vista todavía no tiene tamaño.
+func tamanoDeEscena(zona: CGSize, escala: Double, salida: Salida, proporcion: ProporcionCuadro, grabacion: CGSize) -> CGSize? {
+    let aspecto = aspectoEscena(salida: salida, proporcion: proporcion, grabacion: grabacion)
+    let r = escenaCalzada(zona: zona, aspecto: aspecto, escala: escala, proporcion: proporcion, grabacion: grabacion)
+    guard r.width > 0, r.height > 0 else { return nil }
+    return tamanoPrevia(puntos: r.size, escala: escala)
+}
+
 /// Al armar una composición nueva (por ejemplo, al cambiar Limpiar voz), la vista previa sigue sonando solo si el contenido es
 /// el mismo (así el tiempo del video final es el mismo), se estaba reproduciendo (no el bucle de escucha) y nada lo impide.
 func sigueReproduciendoAlRearmar(contenidoAntes: [Pedazo]?, contenidoDespues: [Pedazo], reproduciendo: Bool, enBucle: Bool,

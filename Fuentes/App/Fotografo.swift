@@ -593,6 +593,29 @@ enum Fotografo {
         girar(0.5)
         guardar(Muestras.fotografo?(AnyView(HojaExportar(modelo: modelo, alCancelar: {}, alExportar: { _ in })
             .frame(width: 430).background(PaletaEditor.ventana.color))), "8-hoja-exportar")
+        // 8. Ida y vuelta entre todas las proporciones: la vista toma la forma elegida, también al volver a 16:9 (en la 1.5 se
+        // quedaba con la anterior), y la imagen se arma con esa misma forma.
+        let todas: [ProporcionCuadro] = [.dieciseisNovenos, .nueveDieciseis, .cuatroQuintos, .grabacion]
+        var malas = 0
+        // Con la cámara abajo no hay cámara que arrastrar y la capa no recibe el lienzo: se mide con ella en su esquina.
+        modelo.cambiarEstilo { $0.camaraAbajo = false }
+        for antes in todas {
+            for despues in todas where despues != antes {
+                for p in [antes, despues] { modelo.cambiarEstilo { $0.proporcion = p }; girar(1.2) }
+                let real = lienzoSalida(modelo.proyecto.salida, proporcion: despues, grabacion: modelo.eventos.tamanoPuntos)
+                let debe = Double(real.width / real.height)
+                let g = capa.geometria.map { Double($0.lienzo.width / $0.lienzo.height) } ?? 0
+                let bien = abs(previa.aspecto - debe) < 0.02 && abs(g - debe) < 0.02
+                if !bien { malas += 1 }
+                print("  \(antes.rawValue) → \(despues.rawValue): vista \(String(format: "%.3f", previa.aspecto)), imagen "
+                      + "\(String(format: "%.3f", g)), debe \(String(format: "%.3f", debe)) \(bien ? "OK" : "MAL")")
+            }
+        }
+        print("Ida y vuelta de proporciones: \(malas == 0 ? "OK" : "\(malas) MAL")")
+        modelo.cambiarEstilo { $0.proporcion = .cuatroQuintos }
+        girar(1)
+        modelo.cambiarEstilo { $0.proporcion = .dieciseisNovenos }
+        foto("9-vuelta-a-16-9")
         return escritos
     }
 
