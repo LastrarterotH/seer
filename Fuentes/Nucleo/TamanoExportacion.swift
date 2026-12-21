@@ -181,13 +181,18 @@ func agrandamiento(salida: Salida, estilo: Estilo, eventos: Eventos) -> Double {
     return Double(areaGrabacion(lienzo: lienzo, estilo: e, puntos: puntos).height) / Double(eventos.altoPixeles)
 }
 
-/// "1.630 × 850": las medidas de la grabación en píxeles, con los miles como la línea "Medidas del video" de la hoja.
-func medidasGrabacion(_ eventos: Eventos, locale: Locale = .current) -> String {
+/// "1.630 × 850": un ancho y un alto en píxeles, con los miles del idioma de la app (`Idioma.formatoNumeros`).
+func medidasEnPixeles(_ ancho: Int, _ alto: Int, locale: Locale = Idioma.formatoNumeros) -> String {
     let f = NumberFormatter()
     f.locale = locale
     f.numberStyle = .decimal
     func n(_ v: Int) -> String { f.string(from: NSNumber(value: v)) ?? String(v) }
-    return "\(n(eventos.anchoPixeles)) × \(n(eventos.altoPixeles))"
+    return "\(n(ancho)) × \(n(alto))"
+}
+
+/// Las medidas de la grabación, escritas igual que la línea "Medidas del video" de la hoja.
+func medidasGrabacion(_ eventos: Eventos, locale: Locale = Idioma.formatoNumeros) -> String {
+    medidasEnPixeles(eventos.anchoPixeles, eventos.altoPixeles, locale: locale)
 }
 
 /// La frase de la hoja de Exportar con "Original" elegido: por qué el video sale al doble, o que sale al tamaño de la
@@ -196,7 +201,7 @@ func medidasGrabacion(_ eventos: Eventos, locale: Locale = .current) -> String {
 ///
 /// Con 1080p o 1440p ya no hay aviso: el filtro que agranda (`Reescalador`) deja el texto al 98 % o más del contraste de
 /// los bordes hasta el doble, que es hasta donde se midió.
-func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) -> String? {
+func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = Idioma.formatoNumeros) -> String? {
     let medidas = L("Tu grabación mide \(medidasGrabacion(eventos, locale: locale)).")
     if originalAlDoble(estilo: estilo, eventos: eventos) {
         return medidas + L(" Se exporta al doble para que el texto se vea nítido aunque lo agranden.")

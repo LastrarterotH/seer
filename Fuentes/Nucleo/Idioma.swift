@@ -30,6 +30,9 @@ enum Idioma: Equatable {
     static var ingles: Bool { actual == .en }
     /// La coma decimal en español, el punto en inglés: "1,5 s" y "1.5 s".
     static var coma: String { ingles ? "." : "," }
+    /// Con qué se escriben los miles ("1.630" o "1,630"): en español, como la región del Mac (lo mismo que hacía la 1.4);
+    /// en inglés, a la inglesa, para que no se lea "1.630" como un decimal.
+    static var formatoNumeros: Locale { ingles ? Locale(identifier: "en") : .current }
 }
 
 /// Un texto en español con sus valores: la plantilla lleva "{}" donde iba cada valor.

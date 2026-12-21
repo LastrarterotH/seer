@@ -115,7 +115,7 @@ struct HojaExportar: View {
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
             if proporcion == .grabacion || proporcion.recortaLaGrabacion {
-                Text(L("Medidas del video: \(real.ancho) × \(real.alto)"))
+                Text(L("Medidas del video: \(medidasEnPixeles(real.ancho, real.alto))"))
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(PaletaEditor.gris.color)
                     .padding(.top, 8)

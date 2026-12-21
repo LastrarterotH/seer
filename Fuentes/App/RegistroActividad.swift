@@ -12,7 +12,7 @@ enum RegistroActividad {
         .appendingPathComponent("Library/Logs/\(Marca.nombre)/actividad.log")
     private static let formato: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "es_CL")
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         return f
     }()

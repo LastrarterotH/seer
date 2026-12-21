@@ -17,7 +17,7 @@ enum TranscriptorVoz {
             elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: primero))
         }
         if elegido == nil { elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) }
-        if elegido == nil { elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "es_CL")) }
+        if elegido == nil { elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "es")) }
         guard let idioma = elegido else { throw Falla.sinIdioma }
         let archivos = archivosDeCarril(.voz, eventos: eventos).filter {
             FileManager.default.fileExists(atPath: carpeta.appendingPathComponent($0.archivo).path)

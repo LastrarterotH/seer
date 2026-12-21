@@ -116,6 +116,8 @@ func pruebasTamanoExportacion() {
     prueba("medidas de la grabación con los miles del idioma") {
         try igual(medidasGrabacion(retina, locale: chile), "3.288 × 2.060")
         try igual(medidasGrabacion(monitor, locale: chile), "1.630 × 850")
+        try igual(medidasGrabacion(monitor, locale: Locale(identifier: "en")), "1,630 × 850")   // en inglés, la coma de los miles
+        try igual(medidasEnPixeles(3260, 1700, locale: chile), "3.260 × 1.700")
     }
 
     prueba("la frase de Original: al doble sin Retina; si no, que no se agranda") {

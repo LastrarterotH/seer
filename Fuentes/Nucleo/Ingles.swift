@@ -404,7 +404,7 @@ let traduccionesIngles: [String: String] = [
     "Marcador borrado.": "Marker deleted.",
     "Marcador {}, {}": "Marker {}, {}",
     "Marea": "Tide",
-    "Medidas del video: {} × {}": "Video size: {} × {}",
+    "Medidas del video: {}": "Video size: {}",
     "Menta": "Mint",
     "Mi estilo": "My style",
     "Micrófono": "Microphone",
