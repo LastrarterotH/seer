@@ -163,15 +163,15 @@ extension Proyecto {
 
 // MARK: Textos
 
-let tituloBarraSubtitulos = "Subtítulos"
-let subtituloBarraSubtitulos = "Desde tu voz"
-let textoGenerarSubtitulos = "Generar subtítulos"
-let textoRegenerarSubtitulos = "Generar de nuevo"
-let ayudaFilaSubtitulos = "Corrige el texto aquí; en la barra, mueve o estira el bloque"
-let ayudaGenerarSubtitulos = "Transcribe tu voz en este Mac, sin internet. Después corriges lo que haga falta."
-let ayudaSubtitulosSinMacOS26 = "Los subtítulos necesitan macOS 26 o más nuevo"
+let tituloBarraSubtitulos = L("Subtítulos")
+let subtituloBarraSubtitulos = L("Desde tu voz")
+let textoGenerarSubtitulos = L("Generar subtítulos")
+let textoRegenerarSubtitulos = L("Generar de nuevo")
+let ayudaFilaSubtitulos = L("Corrige el texto aquí; en la barra, mueve o estira el bloque")
+let ayudaGenerarSubtitulos = L("Transcribe tu voz en este Mac, sin internet. Después corriges lo que haga falta.")
+let ayudaSubtitulosSinMacOS26 = L("Los subtítulos necesitan macOS 26 o más nuevo")
 /// "Transcribiendo… 40 %".
-func textoTranscribiendo(_ p: Double) -> String { "Transcribiendo… \(Int((min(max(p, 0), 1) * 100).rounded())) %" }
+func textoTranscribiendo(_ p: Double) -> String { L("Transcribiendo… \(Int((min(max(p, 0), 1) * 100).rounded())) %") }
 
 // MARK: El dibujo
 

@@ -1,5 +1,8 @@
 import Foundation
 
+// Las pruebas van en español (los textos esperados están en español), sea cual sea el idioma del Mac.
+Idioma.actual = .es
+
 // Las pruebas de cada área se agregan aquí, una línea por área (por ejemplo `pruebasModelos()`).
 
 pruebasMarca()
@@ -76,6 +79,7 @@ pruebasVarios()
 pruebasSilencios()
 pruebasVersiones()
 pruebasSubtitulos()
+pruebasIdioma()
 
 print("\n\(total - fallos) de \(total) pruebas pasaron")
 exit(fallos == 0 ? 0 : 1)

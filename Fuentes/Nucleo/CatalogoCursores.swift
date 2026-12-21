@@ -50,9 +50,9 @@ struct DatosCatalogo {
     /// Si los datos no se pudieran leer, el motor igual tiene un cursor: la flecha de siempre.
     static let respaldo: DatosCatalogo = {
         let flecha = DibujoCursor(
-            familia: "clasico", id: "flecha", nombre: "Flecha", punta: CGPoint(x: 8.5, y: 5),
+            familia: "clasico", id: "flecha", nombre: L("Flecha"), punta: CGPoint(x: 8.5, y: 5),
             svg: ##"<g transform="translate(8.5 5) scale(1.15)"><path d="M0,0L0,17L4,13.5L7,20L9.5,19L6.5,12.5L12,12.5Z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M0,0L0,17L4,13.5L7,20L9.5,19L6.5,12.5L12,12.5Z" fill="#000"/></g>"##)
-        return DatosCatalogo(familias: [FamiliaCursor(id: "clasico", nombre: "Clásico", descripcion: "", sistema: true, dibujos: [flecha])])
+        return DatosCatalogo(familias: [FamiliaCursor(id: "clasico", nombre: L("Clásico"), descripcion: "", sistema: true, dibujos: [flecha])])
     }()
 
     /// La familia con ese id; la que falta (también "mac") da el Clásico, por id y no por posición.

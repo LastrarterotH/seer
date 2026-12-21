@@ -22,7 +22,7 @@ final class VentanaGrabaciones: NSObject, NSWindowDelegate {
 
     /// Abre la ventana (o la trae al frente) y relee la carpeta. Quien llama cierra el panel antes.
     func mostrar() {
-        PoliticaApp.fijar(.regular, motivo: "abrir Grabaciones")
+        PoliticaApp.fijar(.regular, motivo: L("abrir Grabaciones"))
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         modelo.refrescarGrabaciones()
         let w = ventana ?? crear()
@@ -38,7 +38,7 @@ final class VentanaGrabaciones: NSObject, NSWindowDelegate {
         let h = NSHostingView(rootView: VistaGrabaciones(modelo: modelo))
         h.sizingOptions = []
         w.contentView = h
-        w.title = "Grabaciones"
+        w.title = L("Grabaciones")
         w.contentMinSize = Self.tamanoMinimo
         w.setContentSize(Self.tamano)
         w.isReleasedWhenClosed = false
@@ -59,11 +59,11 @@ struct VistaGrabaciones: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rotulo(texto: "Todas tus grabaciones")
+            Rotulo(texto: L("Todas tus grabaciones"))
                 .padding(EdgeInsets(top: 14, leading: Diseno.margen, bottom: 4, trailing: Diseno.margen))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if modelo.grabaciones.isEmpty {
-                Text("Todavía no hay grabaciones.")
+                Text(L("Todavía no hay grabaciones."))
                     .font(Diseno.letra(13)).foregroundStyle(Diseno.gris)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -99,7 +99,7 @@ struct VistaGrabaciones: View {
     private var barra: some View {
         HStack {
             Spacer(minLength: 8)
-            Enlace(texto: "Mostrar la carpeta en el Finder") { NSWorkspace.shared.open(Grabaciones.raiz) }
+            Enlace(texto: L("Mostrar la carpeta en el Finder")) { NSWorkspace.shared.open(Grabaciones.raiz) }
         }
         .padding(EdgeInsets(top: 6, leading: Diseno.margen, bottom: 7, trailing: Diseno.margen))
         .filete(.top, Diseno.linea)

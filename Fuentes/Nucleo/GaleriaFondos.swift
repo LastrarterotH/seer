@@ -9,19 +9,19 @@ enum CategoriaGaleria: String, CaseIterable {
 
     var nombre: String {
         switch self {
-        case .favoritos: "Favoritos"
-        case .aurora: "Aurora"
-        case .ondas: "Ondas"
-        case .noche: "Noche"
+        case .favoritos: L("Favoritos")
+        case .aurora: L("Aurora")
+        case .ondas: L("Ondas")
+        case .noche: L("Noche")
         }
     }
 
     var ayuda: String {
         switch self {
-        case .favoritos: "Pasa el mouse por un fondo y toca la estrella para guardarlo aquí."
-        case .aurora: "Degradados de malla luminosos. \(Marca.nombre) los dibuja al tamaño del video, sin fotos."
-        case .ondas: "Capas de ondas con profundidad. \(Marca.nombre) las dibuja al tamaño del video, sin fotos."
-        case .noche: "Fondos oscuros con cintas de luz, para que la pantalla resalte."
+        case .favoritos: L("Pasa el mouse por un fondo y toca la estrella para guardarlo aquí.")
+        case .aurora: L("Degradados de malla luminosos. \(Marca.nombre) los dibuja al tamaño del video, sin fotos.")
+        case .ondas: L("Capas de ondas con profundidad. \(Marca.nombre) las dibuja al tamaño del video, sin fotos.")
+        case .noche: L("Fondos oscuros con cintas de luz, para que la pantalla resalte.")
         }
     }
 

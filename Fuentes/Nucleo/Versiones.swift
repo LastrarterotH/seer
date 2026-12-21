@@ -58,7 +58,7 @@ func tocaBuscarVersion(encendido: Bool, grabando: Bool, ultima: Date?, ahora: Da
 
 // MARK: Textos
 
-func textoVersionNueva(_ v: VersionPublicada) -> String { "Hay una versión nueva: \(Marca.nombre) \(v.numero)" }
-let textoDescargarVersion = "Descargar"
-let textoAjusteVersiones = "Buscar versiones nuevas"
-let notaAjusteVersiones = "Una vez al día pregunta a GitHub cuál es la última versión. No envía ningún dato tuyo."
+func textoVersionNueva(_ v: VersionPublicada) -> String { L("Hay una versión nueva: \(Marca.nombre) \(v.numero)") }
+let textoDescargarVersion = L("Descargar")
+let textoAjusteVersiones = L("Buscar versiones nuevas")
+let notaAjusteVersiones = L("Una vez al día pregunta a GitHub cuál es la última versión. No envía ningún dato tuyo.")

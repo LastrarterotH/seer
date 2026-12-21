@@ -107,13 +107,13 @@ struct GrabadorAtajo: View {
     var alUnaSola: () -> Void = {}
     @Binding var enfocar: Bool
     var capaNativa = true
-    var etiqueta = "Atajo para grabar y parar"
+    var etiqueta = L("Atajo para grabar y parar")
     var alElegir: (Atajo) -> Void
 
     var body: some View {
         HStack(spacing: 3) {
             if grabando {
-                Text("Presiona las teclas").font(Diseno.letra(12)).foregroundStyle(Diseno.gris).lineaCSS(12)
+                Text(L("Presiona las teclas")).font(Diseno.letra(12)).foregroundStyle(Diseno.gris).lineaCSS(12)
                     .padding(.horizontal, 4)
             } else {
                 ForEach(Array(atajo.texto.enumerated()), id: \.offset) { _, c in TeclaVista(texto: String(c)) }
@@ -125,7 +125,7 @@ struct GrabadorAtajo: View {
         .overlay { if capaNativa { CapaGrabador(grabando: $grabando, enfocar: $enfocar, alElegir: alElegir, alUnaSola: alUnaSola) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(etiqueta)
-        .accessibilityValue(aviso ?? (grabando ? "Esperando las teclas nuevas" : atajo.texto))
+        .accessibilityValue(aviso ?? (grabando ? L("Esperando las teclas nuevas") : atajo.texto))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { enfocar = true }          // pulsar con VoiceOver = el clic
     }

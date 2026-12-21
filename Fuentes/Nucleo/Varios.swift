@@ -107,41 +107,40 @@ extension Proyecto {
 /// "zoom", "zooms", "tapa", "tapas".
 func nombreBloques(_ barra: BarraEditor, _ n: Int) -> String {
     switch barra {
-    case .tapar: return n == 1 ? "tapa" : "tapas"
-    default: return n == 1 ? "zoom" : "zooms"
+    case .tapar: return n == 1 ? L("tapa") : L("tapas")
+    default: return n == 1 ? L("zoom") : L("zooms")
     }
 }
 
 /// "3 zooms elegidos", "2 tapas elegidas".
 func tituloGrupo(_ barra: BarraEditor, _ n: Int) -> String {
-    "\(n) \(nombreBloques(barra, n)) " + (barra == .tapar ? "elegidas" : "elegidos")
+    barra == .tapar ? L("\(n) tapas elegidas") : L("\(n) zooms elegidos")
 }
 
 /// El botón y el menú: "Activar" si todos están desactivados; si no, "Desactivar".
-func botonActivar(todosDesactivados: Bool) -> String { todosDesactivados ? "Activar" : "Desactivar" }
+func botonActivar(todosDesactivados: Bool) -> String { todosDesactivados ? L("Activar") : L("Desactivar") }
 
 /// La ayuda de la fila con varios elegidos.
 func ayudaGrupo(_ barra: BarraEditor) -> String {
-    barra == .tapar ? "⇧ + clic suma o quita una tapa; ⇧ + arrastrar en el espacio vacío elige varias"
-                    : "⇧ + clic suma o quita un zoom; arrastrar en el espacio vacío elige varios"
+    barra == .tapar ? L("⇧ + clic suma o quita una tapa; ⇧ + arrastrar en el espacio vacío elige varias")
+                    : L("⇧ + clic suma o quita un zoom; arrastrar en el espacio vacío elige varios")
 }
 
 /// "Zoom quitado"... para uno usa el de siempre; para varios, "3 zooms quitados", "2 tapas quitadas".
 func textoVariosQuitados(_ barra: BarraEditor, _ n: Int) -> String {
-    if n == 1 { return barra == .tapar ? "Tapa quitada" : "Zoom quitado" }
-    return "\(n) \(nombreBloques(barra, n)) " + (barra == .tapar ? "quitadas" : "quitados")
+    if n == 1 { return barra == .tapar ? L("Tapa quitada") : L("Zoom quitado") }
+    return barra == .tapar ? L("\(n) tapas quitadas") : L("\(n) zooms quitados")
 }
 
 /// "Zoom desactivado: no se aplica al video", "Tapa activada", "3 zooms desactivados", "2 tapas activadas".
 func textoActivados(_ barra: BarraEditor, _ n: Int, _ activo: Bool) -> String {
     let fem = barra == .tapar
-    let estado = activo ? (fem ? "activada" : "activado") : (fem ? "desactivada" : "desactivado")
     if n == 1 {
-        let nombre = fem ? "Tapa" : "Zoom"
-        if activo { return "\(nombre) \(estado)" }
-        return "\(nombre) \(estado): " + (fem ? "no tapa nada" : "no se aplica al video")
+        if activo { return fem ? L("Tapa activada") : L("Zoom activado") }
+        return fem ? L("Tapa desactivada: no tapa nada") : L("Zoom desactivado: no se aplica al video")
     }
-    return "\(n) \(nombreBloques(barra, n)) \(estado)s"
+    if fem { return activo ? L("\(n) tapas activadas") : L("\(n) tapas desactivadas") }
+    return activo ? L("\(n) zooms activados") : L("\(n) zooms desactivados")
 }
 
 /// El ítem del menú de un bloque: "Desactivar zoom", "Activar tapa", "Desactivar 3 zooms".
@@ -151,4 +150,4 @@ func itemActivar(_ barra: BarraEditor, _ n: Int, todosDesactivados: Bool) -> Str
 }
 
 /// "Quitar 3 zooms", "Quitar 2 tapas".
-func itemQuitarVarios(_ barra: BarraEditor, _ n: Int) -> String { "Quitar \(n) \(nombreBloques(barra, n))" }
+func itemQuitarVarios(_ barra: BarraEditor, _ n: Int) -> String { L("Quitar \(n) \(nombreBloques(barra, n))") }

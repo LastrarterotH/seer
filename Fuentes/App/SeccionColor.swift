@@ -25,11 +25,11 @@ struct SeccionColor: View {
             }
             .padding(.top, 12)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Muestras")
+            .accessibilityLabel(L("Muestras"))
             // `.p-et.pers`: el título y, a la derecha, la muestra con el hexadecimal (que se salía del panel en la maqueta
             // a 1280 × 800: aquí mide 132 pt).
             HStack(spacing: 8) {
-                Text("Personalizado").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(L("Personalizado")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 PieColor(color: actual, compacto: true, dibujada: dibujada) { c in

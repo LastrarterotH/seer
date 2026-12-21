@@ -87,29 +87,29 @@ func previsionSilencios(_ p: Proyecto, _ v: PausasVoz, _ accion: AccionSilencios
 
 // MARK: Textos
 
-let tituloSilencios = "Acortar silencios"
-let subtituloSilencios = "Las pausas de tu voz se aceleran o se cortan"
-let ayudaBotonSilencios = "Acelera o corta las pausas de tu voz"
-let ayudaSinVozSilencios = "Sin voz grabada no hay pausas que acortar"
-let notaSilencios = "Cada pausa queda como un pedazo en Contenido: la puedes recuperar o cambiarle la velocidad. ⌘Z lo deshace todo."
+let tituloSilencios = L("Acortar silencios")
+let subtituloSilencios = L("Las pausas de tu voz se aceleran o se cortan")
+let ayudaBotonSilencios = L("Acelera o corta las pausas de tu voz")
+let ayudaSinVozSilencios = L("Sin voz grabada no hay pausas que acortar")
+let notaSilencios = L("Cada pausa queda como un pedazo en Contenido: la puedes recuperar o cambiarle la velocidad. ⌘Z lo deshace todo.")
 
-func nombreAccionSilencios(_ a: AccionSilencios) -> String { a == .acelerar ? "Acelerar \(formatoVelocidad(velocidadSilencios))" : "Cortar" }
+func nombreAccionSilencios(_ a: AccionSilencios) -> String { a == .acelerar ? L("Acelerar \(formatoVelocidad(velocidadSilencios))") : L("Cortar") }
 
 /// "1 s", "1,5 s", "3 s".
 func nombreLargoSilencios(_ s: Double) -> String { "\(formatoNumero(s)) s" }
 
 /// La línea de la hoja con lo que va a pasar.
 func lineaPrevisionSilencios(_ v: PausasVoz?, _ p: PrevisionSilencios?, minimo: Double) -> String {
-    guard let v, let p else { return "Midiendo tu voz…" }
-    if v.sinVoz { return "Tu voz casi no se oye en esta grabación: no hay pausas que acortar." }
-    if p.pausas == 0 { return "No hay pausas de más de \(nombreLargoSilencios(minimo)) en lo que sale en el video." }
-    let pausas = p.pausas == 1 ? "1 pausa" : "\(p.pausas) pausas"
-    return "\(pausas), \(formatoDuracion(p.enPausas)) en total. El video pasa de \(formatoDuracion(p.antes)) a \(formatoDuracion(p.despues))."
+    guard let v, let p else { return L("Midiendo tu voz…") }
+    if v.sinVoz { return L("Tu voz casi no se oye en esta grabación: no hay pausas que acortar.") }
+    if p.pausas == 0 { return L("No hay pausas de más de \(nombreLargoSilencios(minimo)) en lo que sale en el video.") }
+    let pausas = p.pausas == 1 ? L("1 pausa") : L("\(p.pausas) pausas")
+    return L("\(pausas), \(formatoDuracion(p.enPausas)) en total. El video pasa de \(formatoDuracion(p.antes)) a \(formatoDuracion(p.despues)).")
 }
 
 /// El aviso al acortar: "17 pausas aceleradas: el video pasa de 6:03 a 4:32".
 func avisoSilencios(_ p: PrevisionSilencios, _ a: AccionSilencios) -> String {
-    let hecho = a == .acelerar ? (p.pausas == 1 ? "acelerada" : "aceleradas") : (p.pausas == 1 ? "cortada" : "cortadas")
-    let pausas = p.pausas == 1 ? "1 pausa" : "\(p.pausas) pausas"
-    return "\(pausas) \(hecho): el video pasa de \(formatoDuracion(p.antes)) a \(formatoDuracion(p.despues))"
+    let hecho = a == .acelerar ? (p.pausas == 1 ? L("acelerada") : L("aceleradas")) : (p.pausas == 1 ? L("cortada") : L("cortadas"))
+    let pausas = p.pausas == 1 ? L("1 pausa") : L("\(p.pausas) pausas")
+    return L("\(pausas) \(hecho): el video pasa de \(formatoDuracion(p.antes)) a \(formatoDuracion(p.despues))")
 }

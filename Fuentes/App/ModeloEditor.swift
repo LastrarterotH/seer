@@ -448,7 +448,7 @@ final class ModeloEditor {
             // Con un gesto abierto, al cerrarlo; con Limpiar voz apagado la versión no cuenta y no rearma.
             if !estado.hayGesto { reproductor?.rearmarSiCambio() }
         } else {
-            NSLog("\(Marca.nombre): no pude limpiar la voz de \(carpeta.path): \(l.detalleDelFallo ?? "sin detalle")")
+            NSLog("\(Marca.nombre): no pude limpiar la voz de \(carpeta.path): \(l.detalleDelFallo ?? L("sin detalle"))")
             avisar(.vozNoLimpia)
         }
     }

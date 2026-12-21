@@ -49,12 +49,12 @@ private func bajarPrimeraLetra(_ s: String) -> String { s.prefix(1).lowercased()
 func resumenEstilo(_ e: Estilo) -> String {
     let fondo: String
     switch e.fondo {
-    case .degradado: fondo = "Degradado"
-    case .color(let c): fondo = "Color \(hexDesdeRGBA(c))"
-    case .imagen: fondo = "Imagen"
+    case .degradado: fondo = L("Degradado")
+    case .color(let c): fondo = L("Color \(hexDesdeRGBA(c))")
+    case .imagen: fondo = L("Imagen")
     case .galeria(let id):
         let nombre = nombreGaleria(id)
-        fondo = nombre.isEmpty ? "Galería" : nombre
+        fondo = nombre.isEmpty ? L("Galería") : nombre
     }
     let familia = CatalogoCursores.familia(e.cursor.nombre)
     var cursor = familia.nombre
@@ -63,5 +63,5 @@ func resumenEstilo(_ e: Estilo) -> String {
         cursor += " " + bajarPrimeraLetra(dibujo.nombre)
     }
     let forma = e.camara.forma.nombre.lowercased()
-    return "\(fondo) · \(cursor) · cámara \(forma)"
+    return L("\(fondo) · \(cursor) · cámara \(forma)")
 }

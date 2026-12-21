@@ -51,16 +51,20 @@ func sinLasQueSeGuardan(_ lista: [Grabacion], guardandose: [URL]) -> [Grabacion]
 }
 
 /// Meses abreviados sin punto, compartidos por `describir` y `fechaCorta`.
-let mesesCortos = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+/// Los meses abreviados en el idioma de Seer.
+var mesesCortos: [String] {
+    Idioma.ingles ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+                  : ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+}
 
 enum ErrorGrabaciones: LocalizedError {
     case sinVideo(URL)
     case yaSeGraba, grabandoAhora
     var errorDescription: String? {
         switch self {
-        case .sinVideo(let c): return "No hay video que recuperar en \(c.path)."
-        case .yaSeGraba: return "Esa carpeta ya se está grabando."
-        case .grabandoAhora: return "Esa grabación todavía se está grabando."
+        case .sinVideo(let c): return L("No hay video que recuperar en \(c.path).")
+        case .yaSeGraba: return L("Esa carpeta ya se está grabando.")
+        case .grabandoAhora: return L("Esa grabación todavía se está grabando.")
         }
     }
 }
@@ -277,12 +281,12 @@ enum Grabaciones {
         if final.standardizedFileURL.path == paquete.standardizedFileURL.path || mismoArchivo(final, paquete) {
             return .success(paquete)
         }
-        guard fm.fileExists(atPath: paquete.path) else { return .failure(.fallo("No existe \(paquete.path).")) }
+        guard fm.fileExists(atPath: paquete.path) else { return .failure(.fallo(L("No existe \(paquete.path)."))) }
         switch renombrar(paquete, final) {
         case 0: return .success(final)
         case EEXIST, ENOTEMPTY: return .failure(.yaExiste)
         case EXDEV: break                                   // otro disco: se copia
-        case let e: return .failure(.fallo("No pude mover \(paquete.path) a \(final.path): \(String(cString: strerror(e)))."))
+        case let e: return .failure(.fallo(L("No pude mover \(paquete.path) a \(final.path): \(String(cString: strerror(e))).")))
         }
         if fm.fileExists(atPath: final.path) { return .failure(.yaExiste) }
         // El temporal va en la carpeta de destino (el mismo disco: después se renombra sin copiar) y oculto: si la app se
@@ -291,14 +295,14 @@ enum Grabaciones {
             .appendingPathComponent(".\(final.lastPathComponent).copiando-\(UUID().uuidString)")
         do { try copiar(paquete, temporal) } catch {
             try? fm.removeItem(at: temporal)
-            return .failure(.fallo("No pude copiar \(paquete.path) a \(final.path): \(error.localizedDescription)"))
+            return .failure(.fallo(L("No pude copiar \(paquete.path) a \(final.path): \(error.localizedDescription)")))
         }
         switch renombrar(temporal, final) {
         case 0: break
         case let e:
             try? fm.removeItem(at: temporal)
             if e == EEXIST || e == ENOTEMPTY { return .failure(.yaExiste) }
-            return .failure(.fallo("No pude dejar la copia en \(final.path): \(String(cString: strerror(e)))."))
+            return .failure(.fallo(L("No pude dejar la copia en \(final.path): \(String(cString: strerror(e))).")))
         }
         // La copia está completa en su lugar: recién ahora se borra el original. Si no se puede, quedan los dos; vale la copia.
         do { try fm.removeItem(at: paquete) }
@@ -431,9 +435,9 @@ private func esperarMiniatura<T>(_ trabajo: @escaping () async throws -> T) thro
 }
 
 func formatoBytes(_ b: Int64) -> String {
-    if b < 1_000_000 { return "menos de 1 MB" }
-    if b < 1_000_000_000 { return "\(Int((Double(b) / 1_000_000).rounded())) MB" }
-    return String(format: "%.1f", locale: Locale(identifier: "es"), Double(b) / 1_000_000_000) + " GB"
+    if b < 1_000_000 { return L("menos de 1 MB") }
+    if b < 1_000_000_000 { return L("\(Int((Double(b) / 1_000_000).rounded())) MB") }
+    return String(format: "%.1f", locale: Locale(identifier: Idioma.ingles ? "en" : "es"), Double(b) / 1_000_000_000) + " GB"
 }
 
 func formatoDuracion(_ s: Double) -> String {

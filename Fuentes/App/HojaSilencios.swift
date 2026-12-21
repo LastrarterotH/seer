@@ -67,10 +67,10 @@ struct HojaSilencios: View {
             Text(tituloSilencios).font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
             Text(subtituloSilencios).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).padding(.top, 2)
             VStack(spacing: 0) {
-                fila("Qué hacer", AccionSilencios.allCases.map { a in
+                fila(L("Qué hacer"), AccionSilencios.allCases.map { a in
                     Segmentos.Opcion(titulo: nombreAccionSilencios(a), encendida: accion == a) { accion = a }
                 })
-                fila("Pausas de más de", largosSilencios.map { l in
+                fila(L("Pausas de más de"), largosSilencios.map { l in
                     Segmentos.Opcion(titulo: nombreLargoSilencios(l), encendida: minimo == l) { minimo = l }
                 })
             }
@@ -87,7 +87,7 @@ struct HojaSilencios: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 Button(action: alCerrar) {
-                    Text("Cancelar")
+                    Text(L("Cancelar"))
                         .font(.system(size: 12.5, weight: .medium))
                         .padding(.horizontal, 12).frame(height: 28)
                         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
@@ -96,7 +96,7 @@ struct HojaSilencios: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 Button { acortar() } label: {
-                    Text("Acortar")
+                    Text(L("Acortar"))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(PaletaEditor.ventana.color)
                         .frame(minWidth: 96).frame(height: 28)
@@ -195,8 +195,8 @@ final class CabeceraContenido: NSView {
     }
 
     override func draw(_ r: NSRect) {
-        escribir("Contenido", x: 24, centroY: 15, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
-        escribir("Cortes y velocidad", x: 24, centroY: 31, NSFont.systemFont(ofSize: 11.5), PaletaEditor.gris.ns)
+        escribir(L("Contenido"), x: 24, centroY: 15, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
+        escribir(L("Cortes y velocidad"), x: 24, centroY: 31, NSFont.systemFont(ofSize: 11.5), PaletaEditor.gris.ns)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

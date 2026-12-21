@@ -23,7 +23,7 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         // Un paquete que se está moviendo a otro disco se borra al terminar la copia: su editor se abre después.
         guard !estaGuardandose(carpeta, entre: modelo.guardandose) else { NSSound.beep(); return }
-        PoliticaApp.fijar(.regular, motivo: "abrir el editor")
+        PoliticaApp.fijar(.regular, motivo: L("abrir el editor"))
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         if let v = ventana(de: carpeta) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
@@ -112,7 +112,7 @@ enum PoliticaApp {
             MainActor.assumeIsolated {
                 let alguna = Principal.ajustesVivos?.estaVisible == true || Principal.grabacionesVivas?.estaVisible == true
                     || Principal.editoresVivos?.hayAlaVista == true
-                PoliticaApp.fijar(alguna ? .regular : .accessory, motivo: "se cerró una ventana")
+                PoliticaApp.fijar(alguna ? .regular : .accessory, motivo: L("se cerró una ventana"))
             }
         }
     }
@@ -224,7 +224,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
                          backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        w.title = carga.titulo.nombre.isEmpty ? "Editor" : "\(carga.titulo.nombre) \(carga.titulo.detalle)"
+        w.title = carga.titulo.nombre.isEmpty ? L("Editor") : "\(carga.titulo.nombre) \(carga.titulo.detalle)"
         w.isMovableByWindowBackground = false
         w.contentMinSize = MedidasEditor.minimo
         w.isReleasedWhenClosed = false
@@ -404,8 +404,8 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
 
 /// Los títulos de Deshacer y Rehacer del menú Edición: los arma `MenuPrincipal` y los repone `VistaRaizEditor.validateMenuItem`.
 enum TitulosEdicion {
-    static let deshacer = "Deshacer"
-    static let rehacer = "Rehacer"
+    static let deshacer = L("Deshacer")
+    static let rehacer = L("Rehacer")
 }
 
 /// La vista raíz: aloja el SwiftUI del editor y es la que responde a `undo:` y `redo:` del menú Edición (decisión 22) y
@@ -642,7 +642,7 @@ private struct AperturaFallida: View {
         VStack(spacing: 10) {
             Text(texto).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
             if let detalle {
-                Button(abierto ? "Ocultar detalles" : "Detalles") { abierto.toggle() }
+                Button(abierto ? L("Ocultar detalles") : L("Detalles")) { abierto.toggle() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(PaletaEditor.gris.color)

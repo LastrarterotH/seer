@@ -224,7 +224,7 @@ final class BarraTapar: BarraLinea {
             m.rango = nil
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(ItemAccion("Tapar aquí", activo: m.proyecto.cabeTapar(en: t, duracion: m.eventos.duracion, fps: m.fps)) {
+            menu.addItem(ItemAccion(L("Tapar aquí"), activo: m.proyecto.cabeTapar(en: t, duracion: m.eventos.duracion, fps: m.fps)) {
                 m.cabezal = t
                 m.ejecutar(.agregarTapar)
             })
@@ -252,9 +252,9 @@ final class BarraTapar: BarraLinea {
             menu.addItem(ItemAccion(nombreEstiloTapar(estilo), marcado: b.estilo == estilo) { m.cambiarEstiloTapar(i, estilo) })
         }
         menu.addItem(.separator())
-        menu.addItem(ItemAccion("Agregar zona") { m.agregarZonaTapar(i) })
+        menu.addItem(ItemAccion(L("Agregar zona")) { m.agregarZonaTapar(i) })
         menu.addItem(ItemAccion(itemActivar(.tapar, 1, todosDesactivados: !b.activo)) { m.ejecutar(.activarVarios(.tapar, [i], !b.activo)) })
-        menu.addItem(ItemAccion("Quitar tapa") { m.ejecutar(.quitarTapar(i)) })
+        menu.addItem(ItemAccion(L("Quitar tapa")) { m.ejecutar(.quitarTapar(i)) })
         return menu
     }
 }

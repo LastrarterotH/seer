@@ -138,22 +138,22 @@ func salidaDeParar(_ pedido: PedidoParar, solto: Bool, estado: EstadoParada?, ej
     func salida(_ codigo: Int32, _ mensaje: String) -> SalidaParar {
         SalidaParar(codigo: codigo, mensaje: mensaje, aError: codigo != 0)
     }
-    let ninguna = "No hay ninguna grabación en curso."
+    let ninguna = L("No hay ninguna grabación en curso.")
     switch pedido {
     case .nadie: return salida(3, ninguna)
-    case .sinRespuesta: return salida(1, "Seer no respondió al pedido de parar.")
+    case .sinRespuesta: return salida(1, L("Seer no respondió al pedido de parar."))
     case .respuesta(let r):
         switch r.estado {
         case .nadaQueParar: return salida(3, ninguna)
-        case .cuentaCancelada: return salida(4, "Cancelé la cuenta regresiva: no se grabó nada.")
+        case .cuentaCancelada: return salida(4, L("Cancelé la cuenta regresiva: no se grabó nada."))
         case .parando, .yaParando:
             let carpeta = r.carpeta ?? ""
-            guard solto else { return salida(1, "La grabación sigue guardándose en \(carpeta); revisa en un momento.") }
+            guard solto else { return salida(1, L("La grabación sigue guardándose en \(carpeta); revisa en un momento.")) }
             switch estado {
-            case .guardada?: return salida(0, "Listo: \(carpeta)")
+            case .guardada?: return salida(0, L("Listo: \(carpeta)"))
             case .sinTerminar?:
-                return salida(1, "La grabación paró, pero no terminó de guardarse. Se puede recuperar con: \(ejecutable) --recuperar \(entreComillasSimples(carpeta))")
-            case .sinGrabacion?, nil: return salida(1, "La grabación no llegó a empezar: no se grabó nada.")
+                return salida(1, L("La grabación paró, pero no terminó de guardarse. Se puede recuperar con: \(ejecutable) --recuperar \(entreComillasSimples(carpeta))"))
+            case .sinGrabacion?, nil: return salida(1, L("La grabación no llegó a empezar: no se grabó nada."))
             }
         }
     }

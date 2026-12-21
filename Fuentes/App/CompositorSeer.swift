@@ -74,14 +74,14 @@ final class CompositorSeer: NSObject, AVVideoCompositing {
 
     private func componer(_ pedido: AVAsynchronousVideoCompositionRequest) {
         guard let instruccion = pedido.videoCompositionInstruction as? InstruccionSeer else {
-            pedido.finish(with: NSError(domain: "Seer", code: 1, userInfo: [NSLocalizedDescriptionKey: "instrucción desconocida"]))
+            pedido.finish(with: NSError(domain: "Seer", code: 1, userInfo: [NSLocalizedDescriptionKey: L("instrucción desconocida")]))
             return
         }
         if let b = pedido.sourceFrame(byTrackID: instruccion.pantalla) { ultimaPantalla = CIImage(cvPixelBuffer: b) }
         let camara = instruccion.camara.flatMap { pedido.sourceFrame(byTrackID: $0) }.map { CIImage(cvPixelBuffer: $0) }
         guard let pantalla = ultimaPantalla,
               let salida = (contexto ?? pedido.renderContext).newPixelBuffer() else {
-            pedido.finish(with: NSError(domain: "Seer", code: 2, userInfo: [NSLocalizedDescriptionKey: "sin cuadro de la pantalla"]))
+            pedido.finish(with: NSError(domain: "Seer", code: 2, userInfo: [NSLocalizedDescriptionKey: L("sin cuadro de la pantalla")]))
             return
         }
         let motor = instruccion.motor

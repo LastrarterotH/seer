@@ -92,8 +92,8 @@ private struct CuadroSaturacionBrillo: View {
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PaletaEditor.fileteSelector.color, lineWidth: 0.5))
         .accessibilityElement()
-        .accessibilityLabel("Saturación y brillo")
-        .accessibilityValue("Saturación \(Int((visto.s * 100).rounded())) %, brillo \(Int((visto.v * 100).rounded())) %")
+        .accessibilityLabel(L("Saturación y brillo"))
+        .accessibilityValue(L("Saturación \(Int((visto.s * 100).rounded())) %, brillo \(Int((visto.v * 100).rounded())) %"))
     }
 
     private func avisar(_ p: CGPoint, en t: CGSize, _ terminado: Bool) {
@@ -151,8 +151,8 @@ private struct BarraTono: View {
         }
         .frame(height: 18)
         .accessibilityElement()
-        .accessibilityLabel("Tono")
-        .accessibilityValue("\(Int(tono.rounded())) grados")
+        .accessibilityLabel(L("Tono"))
+        .accessibilityValue(L("\(Int(tono.rounded())) grados"))
         .accessibilityAdjustableAction { d in
             switch d {
             case .increment: mover(min(tono + 5, 360), true)
@@ -205,7 +205,7 @@ private struct CampoHex: View {
                 Text(texto).font(.system(size: 12, weight: .semibold)).monospacedDigit().tracking(0.02 * 12)
                     .frame(width: anchoTexto, height: 16, alignment: .leading)
             } else {
-                CampoTexto(texto: texto, ancho: anchoTexto, etiqueta: "Color en hexadecimal", activo: true, enfocado: $enfocado,
+                CampoTexto(texto: texto, ancho: anchoTexto, etiqueta: L("Color en hexadecimal"), activo: true, enfocado: $enfocado,
                            confirmar: { s in
                                if let c = rgbaDesdeHex(s), hexDesdeRGBA(c) != hexDesdeRGBA(color) { alConfirmar(c) }
                            },
@@ -243,7 +243,7 @@ struct MuestraColor: View {
         }
         .overlay { if elegida { AnilloElegido(radio: compacta ? 8 : 9, afuera: compacta ? 3.5 : 4) } }
         .help(hex)
-        .accessibilityLabel("Color \(hex)")
+        .accessibilityLabel(L("Color \(hex)"))
         .accessibilityAddTraits(elegida ? .isSelected : [])
     }
 }
@@ -261,7 +261,7 @@ struct GloboColor: View {
             HStack(spacing: 8) {
                 Text(titulo).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
-                BotonIcono(lado: 22, ayuda: "Cerrar", accion: cerrar) {
+                BotonIcono(lado: 22, ayuda: L("Cerrar"), accion: cerrar) {
                     IconoCerrar().stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 12, height: 12)
                 }
             }

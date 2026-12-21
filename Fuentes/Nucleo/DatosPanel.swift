@@ -11,8 +11,8 @@ func fechaCorta(_ f: Date, ahora: Date, zona: TimeZone = .current) -> String {
     let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: f)
     let hora = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     let dias = cal.dateComponents([.day], from: cal.startOfDay(for: f), to: cal.startOfDay(for: ahora)).day ?? Int.max
-    if dias == 0 { return "Hoy, \(hora)" }
-    if dias == 1 { return "Ayer, \(hora)" }
+    if dias == 0 { return L("Hoy, \(hora)") }
+    if dias == 1 { return L("Ayer, \(hora)") }
     let dia = "\(c.day ?? 1) \(mesesCortos[(c.month ?? 1) - 1])"
     let anio = cal.component(.year, from: ahora)
     return c.year == anio ? "\(dia), \(hora)" : "\(dia) \(c.year ?? anio), \(hora)"
@@ -20,9 +20,9 @@ func fechaCorta(_ f: Date, ahora: Date, zona: TimeZone = .current) -> String {
 
 func nombreTipo(_ t: TipoFuente) -> String {
     switch t {
-    case .pantalla: return "Pantalla"
-    case .ventana: return "Ventana"
-    case .zona: return "Zona"
+    case .pantalla: return L("Pantalla")
+    case .ventana: return L("Ventana")
+    case .zona: return L("Zona")
     }
 }
 
@@ -39,7 +39,7 @@ func filaReciente(_ g: Grabacion, ahora: Date, zona: TimeZone = .current, progre
 /// (el porcentaje se trunca, nunca llega a 100 antes de terminar) o "Zona, exportación en pausa". Sin tipo (versión 1), sin prefijo.
 func subtituloGrabacion(tipo: String, peso: String, progreso: Double?, pausada: Bool) -> String {
     guard let progreso else { return tipo.isEmpty ? peso : "\(tipo), \(peso)" }
-    let estado = pausada ? "exportación en pausa" : "exportando \(Int(max(0, min(1, progreso)) * 100)) %"
+    let estado = pausada ? L("exportación en pausa") : L("exportando \(Int(max(0, min(1, progreso)) * 100)) %")
     return tipo.isEmpty ? estado.prefix(1).uppercased() + estado.dropFirst() : "\(tipo), \(estado)"
 }
 
@@ -58,32 +58,32 @@ func pesoPorMinuto(camara: Bool, microfono: Bool, apps: Bool) -> Int64 {
 private func textoGB(_ bytes: Int64) -> String {
     if bytes >= 10_000_000_000 { return "\(bytes / 1_000_000_000) GB" }
     let decimas = max(0, bytes) / 100_000_000
-    return "\(decimas / 10),\(decimas % 10) GB"
+    return "\(decimas / 10)\(Idioma.coma)\(decimas % 10) GB"
 }
 
 /// Espacio libre en palabras. Los minutos que alcanzan son (libres − 2 GB) / `pesoPorMinuto`.
 func textoDisco(bytesLibres: Int64, pesoPorMinuto: Int64) -> (texto: String, nivel: NivelDisco) {
     let reserva: Int64 = 2_000_000_000
-    if bytesLibres < reserva { return ("Quedan \(textoGB(bytesLibres)): libera espacio para grabar.", .sinEspacio) }
-    let inicio = "Quedan \(textoGB(bytesLibres)), alcanza para "
+    if bytesLibres < reserva { return (L("Quedan \(textoGB(bytesLibres)): libera espacio para grabar."), .sinEspacio) }
+    let inicio = L("Quedan \(textoGB(bytesLibres)), alcanza para ")
     let minutos = Double(bytesLibres - reserva) / Double(max(1, pesoPorMinuto))
-    if minutos >= 120 { return (inicio + "varias horas", .normal) }
+    if minutos >= 120 { return (inicio + L("varias horas"), .normal) }
     if minutos >= 10 {
         let n = Int((minutos / 5).rounded()) * 5
-        return (inicio + "unos \(n) minutos", .normal)
+        return (inicio + L("unos \(n) minutos"), .normal)
     }
     if minutos >= 1 {
         let n = Int(minutos)
-        return (inicio + (n == 1 ? "un minuto" : "unos \(n) minutos"), .bajo)
+        return (inicio + (n == 1 ? L("un minuto") : L("unos \(n) minutos")), .bajo)
     }
-    return (inicio + "menos de un minuto", .bajo)
+    return (inicio + L("menos de un minuto"), .bajo)
 }
 
 /// Bajo 55 s sube a la decena (mínimo 10); de 55 a 90 s, "1 min"; desde 90 s, minutos redondeados.
 func textoRestante(segundos: Double) -> String {
-    if segundos < 55 { return "unos \(max(10, Int((segundos / 10).rounded(.up)) * 10)) s" }
-    if segundos < 90 { return "1 min" }
-    return "unos \(Int((segundos / 60).rounded())) min"
+    if segundos < 55 { return L("unos \(max(10, Int((segundos / 10).rounded(.up)) * 10)) s") }
+    if segundos < 90 { return L("1 min") }
+    return L("unos \(Int((segundos / 60).rounded())) min")
 }
 
 /// Tiempo que falta de una exportación, con la velocidad media desde su base (inicio o última reanudación).
@@ -99,7 +99,7 @@ struct EstimadorRestante {
     func texto(progreso p: Double, en t: Double) -> String? {
         let dt = t - t0, dp = p - p0
         guard dt >= 3, dp > 0 else { return nil }
-        return "Faltan " + textoRestante(segundos: max(0, 1 - p) * dt / dp)
+        return L("Faltan \(textoRestante(segundos: max(0, 1 - p) * dt / dp))")
     }
 }
 
@@ -166,7 +166,7 @@ struct NotaEntrada: Equatable { var nota: NotaFila?; var boton: BotonNota }
 /// que no está conectado no tiene nota. nil: no hay nada que decir.
 func notaEntrada(_ d: Dispositivo, conectado: Bool, permiso: EstadoPermiso, esCamara: Bool, nombre: String? = nil) -> NotaEntrada? {
     if d == .ninguno { return NotaEntrada(nota: nil, boton: .elegir) }
-    if esCamara, !conectado, case .id = d { return NotaEntrada(nota: .camaraAusente(nombre ?? "La cámara"), boton: .elegir) }
+    if esCamara, !conectado, case .id = d { return NotaEntrada(nota: .camaraAusente(nombre ?? L("La cámara")), boton: .elegir) }
     if permiso == .negado { return NotaEntrada(nota: .sinPermiso, boton: .abrirAjustes) }
     return nil
 }
@@ -178,14 +178,14 @@ enum EstadoPermiso: Equatable { case permitido, negado, sinPedir }
 
 func textoPermiso(_ e: EstadoPermiso) -> String {
     switch e {
-    case .permitido: return "Permitido"
-    case .negado: return "Negado"
-    case .sinPedir: return "Sin pedir"
+    case .permitido: return L("Permitido")
+    case .negado: return L("Negado")
+    case .sinPedir: return L("Sin pedir")
     }
 }
 
 /// "Seer, dentro de Películas": la carpeta de grabaciones y la que la contiene, con sus nombres de pantalla.
-func textoCarpeta(nombre: String, madre: String) -> String { "\(nombre), dentro de \(madre)" }
+func textoCarpeta(nombre: String, madre: String) -> String { L("\(nombre), dentro de \(madre)") }
 
 /// Lo que muestra un control de opciones: el valor guardado si es una de ellas; si no, la predeterminada.
 /// No reescribe la preferencia: eso solo pasa cuando la persona elige.
@@ -236,19 +236,19 @@ func atajosChocan(_ a: Atajo, _ b: Atajo) -> Bool { a.tecla == b.tecla && a.modi
 
 /// Textos de la pausa de la grabación.
 enum TextoPausa {
-    static let pausar = "Pausar"
-    static let reanudar = "Reanudar"
-    static let enPausa = "En pausa"
-    static let filaAjustes = "Atajo para pausar y reanudar"
-    static let atajoRepetido = "Ese atajo ya lo usa otra acción de Seer."
+    static let pausar = L("Pausar")
+    static let reanudar = L("Reanudar")
+    static let enPausa = L("En pausa")
+    static let filaAjustes = L("Atajo para pausar y reanudar")
+    static let atajoRepetido = L("Ese atajo ya lo usa otra acción de Seer.")
 }
 
 /// Textos de los marcadores de la grabación.
 enum TextoMarcador {
-    static let filaAjustes = "Atajo para marcar un momento"
-    static let borrar = "Borrar marcador"
+    static let filaAjustes = L("Atajo para marcar un momento")
+    static let borrar = L("Borrar marcador")
     /// Lo que lee VoiceOver en una banderita de la regla: "Marcador 2, 1:05".
-    static func etiqueta(_ m: Marcador) -> String { "Marcador \(m.id), \(partesTiempo(m.t).minutosSegundos)" }
+    static func etiqueta(_ m: Marcador) -> String { L("Marcador \(m.id), \(partesTiempo(m.t).minutosSegundos)") }
 }
 
 enum AccionPausa: Equatable { case pausar, reanudar, ignorar }
@@ -295,13 +295,13 @@ struct PedidosMiniatura {
 /// Alto de la lista desplegable abierta cuando el panel no cabe bajo el ícono: lo que sobra, y nunca menos de 60 pt.
 func altoListaDisponible(altoMaximo: Double, resto: Double) -> Double { max(60, altoMaximo - resto) }
 
-func cabecera(exportando: Bool) -> String { exportando ? "Exportando" : "Lista para grabar" }
+func cabecera(exportando: Bool) -> String { exportando ? L("Exportando") : L("Lista para grabar") }
 
 func textoGrabando(_ t: TipoFuente) -> String {
     switch t {
-    case .zona: return "Grabando una zona"
-    case .pantalla: return "Grabando la pantalla"
-    case .ventana: return "Grabando una ventana"
+    case .zona: return L("Grabando una zona")
+    case .pantalla: return L("Grabando la pantalla")
+    case .ventana: return L("Grabando una ventana")
     }
 }
 
@@ -314,10 +314,10 @@ func textoMedidas(_ anchoPx: Int, _ altoPx: Int) -> String { "\(anchoPx) × \(al
 /// Ventana: (app, título), o ("Ventana", "Elige una ventana") sin elegir.
 func filaFuente(_ t: TipoFuente, pantalla: String, anchoPx: Int, altoPx: Int, ventana: VentanaElegida?) -> (titulo: String, detalle: String) {
     switch t {
-    case .zona: return ("Zona \(textoMedidas(anchoPx, altoPx))", pantalla)
-    case .pantalla: return (pantalla, "Toda la pantalla, \(textoMedidas(anchoPx, altoPx))")
+    case .zona: return (L("Zona \(textoMedidas(anchoPx, altoPx))"), pantalla)
+    case .pantalla: return (pantalla, L("Toda la pantalla, \(textoMedidas(anchoPx, altoPx))"))
     case .ventana:
-        guard let v = ventana else { return ("Ventana", "Elige una ventana") }
+        guard let v = ventana else { return (L("Ventana"), L("Elige una ventana")) }
         return (v.app, v.titulo)
     }
 }

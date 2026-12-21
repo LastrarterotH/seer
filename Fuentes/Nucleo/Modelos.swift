@@ -28,7 +28,7 @@ enum ErrorModelos: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .versionNueva(let n):
-            return "Esta grabación es de una versión más nueva de \(Marca.nombre) (versión \(n)). Actualiza la app para abrirla."
+            return L("Esta grabación es de una versión más nueva de \(Marca.nombre) (versión \(n)). Actualiza la app para abrirla.")
         }
     }
 }

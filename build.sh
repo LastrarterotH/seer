@@ -59,6 +59,21 @@ iconutil -c icns .build/ProyectoSeer.iconset -o "$app/Contents/Resources/Proyect
 
 ditto Recursos/Musica "$app/Contents/Resources/Musica"
 
+# Los idiomas (1.5): español, y en inglés para un Mac en otro idioma. Los textos de la app van en el código (`L(...)`); aquí
+# solo los que muestra macOS: los permisos y el nombre del tipo de proyecto. Con las dos carpetas, los paneles del sistema
+# (guardar, abrir) también salen en el idioma del Mac.
+mkdir -p "$app/Contents/Resources/es.lproj" "$app/Contents/Resources/en.lproj"
+cat > "$app/Contents/Resources/es.lproj/InfoPlist.strings" <<'ES'
+"NSCameraUsageDescription" = "Seer usa la cámara para grabarte junto a la pantalla.";
+"NSMicrophoneUsageDescription" = "Seer usa el micrófono para grabar tu voz.";
+"Proyecto de Seer" = "Proyecto de Seer";
+ES
+cat > "$app/Contents/Resources/en.lproj/InfoPlist.strings" <<'EN'
+"NSCameraUsageDescription" = "Seer uses the camera to record you alongside the screen.";
+"NSMicrophoneUsageDescription" = "Seer uses the microphone to record your voice.";
+"Proyecto de Seer" = "Seer Project";
+EN
+
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -73,6 +88,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key><string>1.5</string>
     <key>CFBundleVersion</key><string>14</string>
     <key>CFBundleDevelopmentRegion</key><string>es</string>
+    <key>CFBundleLocalizations</key><array><string>es</string><string>en</string></array>
     <key>LSMinimumSystemVersion</key><string>15.2</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

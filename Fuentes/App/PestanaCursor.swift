@@ -16,40 +16,40 @@ struct PestanaCursor: View {
             // los 6 pt de este, como en CSS.
             AjusteEnFila(modelo: modelo, ajuste: .cursorTamano, dibujada: dibujada)
                 .padding(.top, 5)
-            TituloSeccionEstilo(texto: "Estilo")
+            TituloSeccionEstilo(texto: L("Estilo"))
             FilaFamilias(modelo: modelo, dibujada: dibujada)
             GrillaVariantes(modelo: modelo)
             SeparadorEstilo()
-            InterruptorConNota(titulo: "Usar siempre el puntero", nota: "No cambia a la mano ni al cursor de texto",
+            InterruptorConNota(titulo: L("Usar siempre el puntero"), nota: L("No cambia a la mano ni al cursor de texto"),
                                encendido: cursor.siemprePuntero) {
                 modelo.cambiarEstilo { $0.cursor.siemprePuntero.toggle() }
             }
-            InterruptorConNota(titulo: "Ocultar si no se mueve", nota: "Se desvanece tras dos segundos quieto",
+            InterruptorConNota(titulo: L("Ocultar si no se mueve"), nota: L("Se desvanece tras dos segundos quieto"),
                                encendido: cursor.ocultarQuieto) {
                 modelo.cambiarEstilo { $0.cursor.ocultarQuieto.toggle() }
             }
-            InterruptorConNota(titulo: "Volver al punto de partida al final",
-                               nota: "Cerca del final del video, el cursor vuelve a donde empezó",
+            InterruptorConNota(titulo: L("Volver al punto de partida al final"),
+                               nota: L("Cerca del final del video, el cursor vuelve a donde empezó"),
                                encendido: cursor.volverAlInicio) {
                 modelo.cambiarEstilo { $0.cursor.volverAlInicio.toggle() }
             }
-            InterruptorConNota(titulo: "Ocultar el cursor", icono: AnyView(OjoTachado()), encendido: cursor.oculto) {
+            InterruptorConNota(titulo: L("Ocultar el cursor"), icono: AnyView(OjoTachado()), encendido: cursor.oculto) {
                 let oculto = !cursor.oculto
                 modelo.cambiarEstilo { $0.cursor.oculto = oculto }
                 modelo.avisar(.cursorOculto(oculto))
             }
             SeparadorEstilo()
             AjusteEnFila(modelo: modelo, ajuste: .cursorSuavizado, dibujada: dibujada)
-            AyudaEstilo(texto: "Más suavizado: el recorrido se ve más fluido y llega un poco después.")
+            AyudaEstilo(texto: L("Más suavizado: el recorrido se ve más fluido y llega un poco después."))
                 .padding(.top, 2)
-            TituloSeccionEstilo(texto: "Efecto de clic")
+            TituloSeccionEstilo(texto: L("Efecto de clic"))
             Segmentos(opciones: EfectoClic.allCases.map { e in
                 Segmentos.Opcion(titulo: e.nombre, encendida: e == efecto) {
                     modelo.cambiarEstilo { e.aplicar(a: &$0.cursor) }
                 }
             }, lleno: true)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Efecto de clic")
+            .accessibilityLabel(L("Efecto de clic"))
         }
     }
 }

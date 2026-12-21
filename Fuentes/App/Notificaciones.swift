@@ -35,7 +35,7 @@ enum Notificaciones {
     static func instalarDelegado() {
         let centro = UNUserNotificationCenter.current()
         centro.delegate = delegado
-        let mostrar = UNNotificationAction(identifier: accionMostrar, title: "Mostrar", options: [])
+        let mostrar = UNNotificationAction(identifier: accionMostrar, title: L("Mostrar"), options: [])
         centro.setNotificationCategories([
             UNNotificationCategory(identifier: categoria, actions: [mostrar], intentIdentifiers: [], options: [])
         ])

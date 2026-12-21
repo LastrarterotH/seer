@@ -36,7 +36,7 @@ private struct PinturaContenido {
 @MainActor
 final class BarraContenido: BarraLinea {
     let alto: CGFloat = 68
-    let titulo = "Contenido", subtitulo = "Cortes y velocidad"
+    let titulo = L("Contenido"), subtitulo = L("Cortes y velocidad")
     let tono = PaletaEditor.Tono.contenido.cg
     let capa: CALayer = CapaDibujada()
     /// Con el botón "Acortar silencios" (nil en las muestras, que no tienen modelo de verdad).
@@ -209,7 +209,7 @@ final class BarraContenido: BarraLinea {
             if let e = g.elegido { m.seleccion = seleccionTrasCambio(inicio ? e + pedazos.count - g.cantidad : e, contenido: pedazos).map(Seleccion.pedazo) }
             let borde = inicio ? (pedazos.first.flatMap { $0.cortado ? $0.fin : nil } ?? 0)
                                : (pedazos.last.flatMap { $0.cortado ? $0.inicio : nil } ?? c.duracion)
-            mostrar(en: borde, pedido: s, c, prefijo: inicio ? "Empieza" : "Termina")
+            mostrar(en: borde, pedido: s, c, prefijo: inicio ? L("Empieza") : L("Termina"))
         case .rango:
             let a = pegado(min(g.t0, t)), b = pegado(max(g.t0, t))
             let ra = min(max(a.t, 0), c.duracion), rb = min(max(b.t, 0), c.duracion)
@@ -287,7 +287,7 @@ final class BarraContenido: BarraLinea {
             m.rango = nil
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(ItemAccion("Recuperar corte") { m.recuperarCorte(costura) })
+            menu.addItem(ItemAccion(L("Recuperar corte")) { m.recuperarCorte(costura) })
             return menu
         }
         guard let i = indice(en: p.x, c) else { return nil }
@@ -300,19 +300,19 @@ final class BarraContenido: BarraLinea {
         let p = m.proyecto.contenido[i]
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Dividir aquí", activo: tiempo != nil) { if let tiempo { m.dividirAqui(tiempo) } })
-        menu.addItem(ItemAccion(p.cortado ? "Recuperar" : "Cortar") { m.cortarORecuperar(i) })
+        menu.addItem(ItemAccion(L("Dividir aquí"), activo: tiempo != nil) { if let tiempo { m.dividirAqui(tiempo) } })
+        menu.addItem(ItemAccion(p.cortado ? L("Recuperar") : L("Cortar")) { m.cortarORecuperar(i) })
         menu.addItem(.separator())
         // Un pedazo cortado no sale en el video final: su velocidad se apaga, como en la fila de ajustes.
-        let velocidad = submenu("Velocidad", velocidadesRapidas.map { v in
+        let velocidad = submenu(L("Velocidad"), velocidadesRapidas.map { v in
             ItemAccion(formatoVelocidad(v), marcado: abs(p.velocidad - v) < 1e-9) { m.cambiarVelocidad(pedazo: i, v) }
         })
         velocidad.isEnabled = !p.cortado
         menu.addItem(velocidad)
         // El sonido solo importa si el pedazo va más rápido o más lento que lo normal y sale en el video final.
-        let sonido = submenu("Sonido", [
-            ItemAccion("Acelerado", marcado: p.suena) { m.cambiarSonido(pedazo: i, .acelerado) },
-            ItemAccion("En silencio", marcado: !p.suena) { m.cambiarSonido(pedazo: i, .silencio) },
+        let sonido = submenu(L("Sonido"), [
+            ItemAccion(L("Acelerado"), marcado: p.suena) { m.cambiarSonido(pedazo: i, .acelerado) },
+            ItemAccion(L("En silencio"), marcado: !p.suena) { m.cambiarSonido(pedazo: i, .silencio) },
         ])
         sonido.isEnabled = p.velocidad != 1 && !p.cortado
         menu.addItem(sonido)
@@ -322,8 +322,8 @@ final class BarraContenido: BarraLinea {
     private func menuDelRango(_ r: RangoMarcado, _ m: ModeloEditor) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Cortar el rango") { m.cortarRangoMarcado() })
-        menu.addItem(submenu("Velocidad", velocidadesRapidas.map { v in
+        menu.addItem(ItemAccion(L("Cortar el rango")) { m.cortarRangoMarcado() })
+        menu.addItem(submenu(L("Velocidad"), velocidadesRapidas.map { v in
             ItemAccion(formatoVelocidad(v)) { m.cambiarVelocidadDelRango(v) }
         }))
         return menu
@@ -340,7 +340,7 @@ final class BarraContenido: BarraLinea {
             return MarcaConAyuda(
                 x: CGFloat(c.vista.xFinal(costura.tFinal)), ancho: 12, texto: textoCostura(costura),
                 elegir: { m.seleccion = .pedazo(primero); m.rango = nil },
-                acciones: [("Recuperar corte", { m.recuperarCorte(costura) })])
+                acciones: [(L("Recuperar corte"), { m.recuperarCorte(costura) })])
         }
     }
 
@@ -537,13 +537,13 @@ private func etiquetas(_ ctx: CGContext, _ pz: Pedazo, marco: CGRect, anchoVisib
     ctx.saveGState()
     ctx.clip(to: marco)
     if pz.cortado, vw > 58 {
-        escribir("Cortado", x: vx + 10, centroY: y0 + 17, tipografia(12, .semibold), PaletaEditor.texto.ns)
-        let sub = formatoSegundos(pz.fin - pz.inicio) + (vw > 200 ? " · doble clic para recuperar" : "")
+        escribir(L("Cortado"), x: vx + 10, centroY: y0 + 17, tipografia(12, .semibold), PaletaEditor.texto.ns)
+        let sub = formatoSegundos(pz.fin - pz.inicio) + (vw > 200 ? L(" · doble clic para recuperar") : "")
         escribir(sub, x: vx + 10, centroY: y0 + 35, tipografia(11.5, .regular), PaletaEditor.gris.ns)
     }
     if pz.velocidad != 1, vw > 34 {
         let dura = pz.fin - pz.inicio
-        let texto = vw > 230 ? "\(formatoVelocidad(pz.velocidad)) · \(formatoSegundos(dura)) quedan en \(formatoSegundos(dura / pz.velocidad))"
+        let texto = vw > 230 ? L("\(formatoVelocidad(pz.velocidad)) · \(formatoSegundos(dura)) quedan en \(formatoSegundos(dura / pz.velocidad))")
                              : formatoVelocidad(pz.velocidad)
         let f = tipografia(11.5, .semibold)
         let pastilla = CGRect(x: vx + 6, y: y0 + 6, width: min(anchoDeTexto(texto, f) + 14, vw - 12), height: 20)

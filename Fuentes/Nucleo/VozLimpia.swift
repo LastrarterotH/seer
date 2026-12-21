@@ -73,8 +73,8 @@ enum ErrorVozLimpia: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cancelada: return "Se canceló la limpieza de la voz."
-        case .falla(let motivo): return "No se pudo limpiar la voz: \(motivo)."
+        case .cancelada: return L("Se canceló la limpieza de la voz.")
+        case .falla(let motivo): return L("No se pudo limpiar la voz: \(motivo).")
         }
     }
 }
@@ -136,7 +136,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
     // La pista y sus canales.
     let asset = AVURLAsset(url: original)
     guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-        throw ErrorVozLimpia.falla("el archivo no tiene audio")
+        throw ErrorVozLimpia.falla(L("el archivo no tiene audio"))
     }
     let rango = try esperarAsync { try await pista.load(.timeRange) }
     let formatos = try esperarAsync { try await pista.load(.formatDescriptions) }
@@ -148,15 +148,15 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
         AVLinearPCMIsBigEndianKey: false])
     salida.alwaysCopiesSampleData = false
-    guard lector.canAdd(salida) else { throw ErrorVozLimpia.falla("no se puede leer el audio") }
+    guard lector.canAdd(salida) else { throw ErrorVozLimpia.falla(L("no se puede leer el audio")) }
     lector.add(salida)
 
     if cancelado() { throw ErrorVozLimpia.cancelada }
     // La unidad, en render manual offline: fuente → aislamiento → mezclador principal.
     var buscada = descripcionAislamiento
-    guard AudioComponentFindNext(nil, &buscada) != nil else { throw ErrorVozLimpia.falla("este Mac no tiene AUSoundIsolation") }
+    guard AudioComponentFindNext(nil, &buscada) != nil else { throw ErrorVozLimpia.falla(L("este Mac no tiene AUSoundIsolation")) }
     guard let formato = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: tasa, channels: 1, interleaved: false) else {
-        throw ErrorVozLimpia.falla("formato de audio")
+        throw ErrorVozLimpia.falla(L("formato de audio"))
     }
     let cola = ColaMuestras()
     let fuente = AVAudioSourceNode(format: formato) { _, _, cuadros, lista -> OSStatus in
@@ -174,7 +174,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
     guard let arbol = unidad.auAudioUnit.parameterTree,
           let tipo = arbol.parameter(withAddress: AUParameterAddress(kAUSoundIsolationParam_SoundToIsolate)),
           let mezcla = arbol.parameter(withAddress: AUParameterAddress(kAUSoundIsolationParam_WetDryMixPercent)) else {
-        throw ErrorVozLimpia.falla("AUSoundIsolation no tiene sus parámetros")
+        throw ErrorVozLimpia.falla(L("AUSoundIsolation no tiene sus parámetros"))
     }
     tipo.value = AUValue(kAUSoundIsolationSoundType_HighQualityVoice)
     mezcla.value = 100
@@ -183,7 +183,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
     // La latencia se conoce recién con la unidad lista (antes de `start` vale 0).
     let latencia = max(0, Int((unidad.auAudioUnit.latency * tasa).rounded()))
     guard let renderizado = AVAudioPCMBuffer(pcmFormat: motor.manualRenderingFormat, frameCapacity: AVAudioFrameCount(bloque)),
-          let canal = renderizado.floatChannelData?[0] else { throw ErrorVozLimpia.falla("sin memoria para el audio") }
+          let canal = renderizado.floatChannelData?[0] else { throw ErrorVozLimpia.falla(L("sin memoria para el audio")) }
 
     let escrito = try AVAudioFile(forWriting: parcial, settings: [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: tasa, AVNumberOfChannelsKey: 1,
@@ -196,8 +196,8 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
         while faltan > 0 {
             let k = min(faltan, bloque)
             let estado = try motor.renderOffline(AVAudioFrameCount(k), to: renderizado)
-            guard estado == .success else { throw ErrorVozLimpia.falla("la unidad no entregó audio (\(estado.rawValue))") }
-            guard !cola.faltaron else { throw ErrorVozLimpia.falla("la unidad pidió más audio del que había") }
+            guard estado == .success else { throw ErrorVozLimpia.falla(L("la unidad no entregó audio (\(estado.rawValue))")) }
+            guard !cola.faltaron else { throw ErrorVozLimpia.falla(L("la unidad pidió más audio del que había")) }
             faltan -= k
             let hechas = Int(renderizado.frameLength)
             let quitar = min(porDescartar, hechas)
@@ -212,7 +212,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
     }
 
     guard lector.startReading() else {
-        throw ErrorVozLimpia.falla("no se pudo leer el audio (\(lector.error?.localizedDescription ?? "sin detalle"))")
+        throw ErrorVozLimpia.falla(L("no se pudo leer el audio (\(lector.error?.localizedDescription ?? L("sin detalle")))"))
     }
     defer { if lector.status == .reading { lector.cancelReading() } }
     let esperadas = max(rango.duration.seconds * tasa, 1)
@@ -230,7 +230,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
             let estado = leido.withUnsafeMutableBytes {
                 CMBlockBufferCopyDataBytes(datos, atOffset: 0, dataLength: n * 4 * canales, destination: $0.baseAddress!)
             }
-            guard estado == noErr else { throw ErrorVozLimpia.falla("no se pudo copiar el audio (\(estado))") }
+            guard estado == noErr else { throw ErrorVozLimpia.falla(L("no se pudo copiar el audio (\(estado))")) }
             if canales == 2 { for i in 0..<n { leido[i] = 0.5 * (leido[2 * i] + leido[2 * i + 1]) } }
             leido.withUnsafeBufferPointer { cola.agregar($0.baseAddress!, n) }
             leidas += n
@@ -244,7 +244,7 @@ func limpiarVoz(_ original: URL, a destino: URL, progreso: (Double) -> Void, can
         if paso > avisado { avisado = paso; progreso(Double(paso) / 200) }
     }
     if lector.status == .failed {
-        throw ErrorVozLimpia.falla("no se pudo leer el audio (\(lector.error?.localizedDescription ?? "sin detalle"))")
+        throw ErrorVozLimpia.falla(L("no se pudo leer el audio (\(lector.error?.localizedDescription ?? L("sin detalle")))"))
     }
     if cancelado() { throw ErrorVozLimpia.cancelada }
     // Lo que queda en la cola y, con la cola vacía, el silencio que saca lo que la unidad retenía por la latencia.
@@ -294,15 +294,15 @@ final class LimpiadorVoz: @unchecked Sendable {
 
     private func correr(_ progreso: (Double) -> Void) -> Bool {
         guard !cancelado else { return false }
-        guard FileManager.default.fileExists(atPath: carpeta.path) else { return fallar("la carpeta de la grabación ya no existe") }
+        guard FileManager.default.fileExists(atPath: carpeta.path) else { return fallar(L("la carpeta de la grabación ya no existe")) }
         let pendientes = VozLimpia.pendientes(eventos: eventos, carpeta: carpeta)
         guard !pendientes.isEmpty else { return true }
         guard !cancelado else { return false }
         do {
             guard try crearDirectorioSiExiste(carpeta.appendingPathComponent(VozLimpia.carpeta), dentroDe: carpeta) else {
-                return fallar("la carpeta de la grabación ya no existe")
+                return fallar(L("la carpeta de la grabación ya no existe"))
             }
-        } catch { return fallar("no pude crear la carpeta de la voz limpia (\(error.localizedDescription))") }
+        } catch { return fallar(L("no pude crear la carpeta de la voz limpia (\(error.localizedDescription))")) }
         // El avance total pesa cada segmento por su duración.
         let pesos = pendientes.map { max(duracionDeAudio(carpeta.appendingPathComponent($0)) ?? 1, 0.001) }
         let suma = pesos.reduce(0, +)

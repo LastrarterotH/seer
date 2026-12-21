@@ -19,7 +19,7 @@ enum Proporcion: CaseIterable, Equatable {
 
     var texto: String {
         switch self {
-        case .libre: return "Libre"
+        case .libre: return L("Libre")
         case .r16x9: return "16:9"
         case .r1x1: return "1:1"
         case .r9x16: return "9:16"

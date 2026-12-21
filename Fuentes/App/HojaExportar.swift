@@ -86,7 +86,7 @@ struct HojaExportar: View {
     private func opcionesResolucion(redes: Bool) -> [(String, Bool, () -> Void)] {
         var r: [(String, Bool, () -> Void)] = [("1080p", !original && alto == 1080, { alto = 1080; original = false }),
                                                ("1440p", !original && alto == 1440, { alto = 1440; original = false })]
-        if !redes { r.append(("Original", original, { original = true })) }
+        if !redes { r.append((L("Original"), original, { original = true })) }
         return r
     }
 
@@ -97,25 +97,25 @@ struct HojaExportar: View {
         let peso = pesoEstimado(duracionFinal: duracion, salida: real, conAudio: true)
         let motivo = modelo.motivoSinExportar
         VStack(alignment: .leading, spacing: 0) {
-            Text("Exportar video").font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
+            Text(L("Exportar video")).font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
             Text(subtituloHoja(duracionFinal: duracion, bytes: peso))
                 .font(.system(size: 12.5).monospacedDigit())
                 .foregroundStyle(PaletaEditor.gris.color)
                 .padding(.top, 2)
             VStack(spacing: 0) {
-                fila("Resolución", opciones: opcionesResolucion(redes: proporcion.recortaLaGrabacion))
-                fila("Cuadros por segundo", opciones: [("60", fps == 60, { fps = 60 }), ("30", fps == 30, { fps = 30 })])
-                fila("Formato", opciones: [("H.264", codec == .h264, { codec = .h264 }), ("HEVC", codec == .hevc, { codec = .hevc })])
+                fila(L("Resolución"), opciones: opcionesResolucion(redes: proporcion.recortaLaGrabacion))
+                fila(L("Cuadros por segundo"), opciones: [("60", fps == 60, { fps = 60 }), ("30", fps == 30, { fps = 30 })])
+                fila(L("Formato"), opciones: [("H.264", codec == .h264, { codec = .h264 }), ("HEVC", codec == .hevc, { codec = .hevc })])
                 // Cada opción se prende y se apaga sola: se pueden las dos, una o ninguna.
                 if !modelo.proyecto.bloquesSubtitulos.isEmpty {
-                    fila("Subtítulos", opciones: [("En el video", subtitulosEnVideo, { subtitulosEnVideo.toggle() }),
+                    fila(L("Subtítulos"), opciones: [(L("En el video"), subtitulosEnVideo, { subtitulosEnVideo.toggle() }),
                                                   ("Archivo .srt", subtitulosEnArchivo, { subtitulosEnArchivo.toggle() })])
                 }
             }
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
             if proporcion == .grabacion || proporcion.recortaLaGrabacion {
-                Text("Medidas del video: \(real.ancho) × \(real.alto)")
+                Text(L("Medidas del video: \(real.ancho) × \(real.alto)"))
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(PaletaEditor.gris.color)
                     .padding(.top, 8)
@@ -141,7 +141,7 @@ struct HojaExportar: View {
                 }
                 Spacer(minLength: 0)
                 Button(action: alCancelar) {
-                    Text("Cancelar")
+                    Text(L("Cancelar"))
                         .font(.system(size: 12.5, weight: .medium))
                         .padding(.horizontal, 12).frame(height: 28)
                         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
@@ -155,7 +155,7 @@ struct HojaExportar: View {
                     }
                     alExportar(salida)
                 } label: {
-                    Text("Exportar")
+                    Text(L("Exportar"))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(PaletaEditor.ventana.color)
                         .frame(minWidth: 96).frame(height: 28)
@@ -175,7 +175,7 @@ struct HojaExportar: View {
         .foregroundStyle(PaletaEditor.texto.color)
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Exportar video")
+        .accessibilityLabel(L("Exportar video"))
     }
 
     private func fila(_ rotulo: String, opciones: [(String, Bool, () -> Void)]) -> some View {
@@ -234,12 +234,12 @@ struct ControlesExportar: View {
         HStack(spacing: 8) {
             switch estado {
             case .exportando(let p):
-                BotonBarra(titulo: "Cancelar", principal: false) { modelo?.cancelarExportacion() }
+                BotonBarra(titulo: L("Cancelar"), principal: false) { modelo?.cancelarExportacion() }
                 BotonBarra(titulo: textoExportandoBarra(p), principal: true, avance: p, ancho: 128) {}
                     .allowsHitTesting(false)
                     .accessibilityValue(textoExportandoBarra(p))
             case .listo(let url):
-                BotonBarra(titulo: "Mostrar en el Finder", principal: false) {
+                BotonBarra(titulo: L("Mostrar en el Finder"), principal: false) {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
                 botonExportar
@@ -252,7 +252,7 @@ struct ControlesExportar: View {
     @ViewBuilder private var botonExportar: some View {
         let motivo = modelo?.motivoSinExportar
         let activo = modelo != nil && motivo == nil
-        BotonBarra(titulo: "Exportar", principal: true, action: abrirHoja)
+        BotonBarra(titulo: L("Exportar"), principal: true, action: abrirHoja)
             .disabled(!activo)
             .opacity(activo ? 1 : 0.4)
             .help(motivo.map { texto($0) } ?? "")

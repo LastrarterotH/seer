@@ -248,7 +248,7 @@ final class LineaTiempo: NSView {
         layer?.backgroundColor = PaletaEditor.ventana.cg
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Línea de tiempo")
+        setAccessibilityLabel(L("Línea de tiempo"))
 
         filete.backgroundColor = PaletaEditor.linea.cg
         layer?.addSublayer(filete)

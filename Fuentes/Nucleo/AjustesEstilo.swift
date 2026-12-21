@@ -30,7 +30,7 @@ struct RangoAjuste: Equatable {
         let x = v.isFinite ? v : minimo
         if self.paso < 1 {
             let d = Int((x * 10).rounded())
-            return "\(d / 10),\(abs(d % 10))"
+            return "\(d / 10)\(Idioma.coma)\(abs(d % 10))"
         }
         return "\(Int(x.rounded()))"
     }
@@ -78,19 +78,19 @@ enum AjusteEstilo: CaseIterable {
 
     var etiqueta: String {
         switch self {
-        case .desenfoque: "Desenfoque"
-        case .margen: "Tamaño"
-        case .esquinas: "Esquinas"
-        case .angulo: "Ángulo"
-        case .sombra, .camaraSombra: "Sombra"
-        case .camaraTamano, .cursorTamano: "Tamaño"
-        case .camaraBorde: "Borde"
-        case .cursorSuavizado: "Suavizado"
+        case .desenfoque: L("Desenfoque")
+        case .margen: L("Tamaño")
+        case .esquinas: L("Esquinas")
+        case .angulo: L("Ángulo")
+        case .sombra, .camaraSombra: L("Sombra")
+        case .camaraTamano, .cursorTamano: L("Tamaño")
+        case .camaraBorde: L("Borde")
+        case .cursorSuavizado: L("Suavizado")
         }
     }
 
     /// Lo que lee VoiceOver como nombre del control (el "Tamaño" de la grabación no se confunde con el de la cámara).
-    var etiquetaAccesible: String { self == .margen ? "Tamaño de la grabación" : etiqueta }
+    var etiquetaAccesible: String { self == .margen ? L("Tamaño de la grabación") : etiqueta }
 
     /// El valor en la unidad del panel: margen 0,08 da 84 (el tamaño de la grabación, (1 − 2·margen)·100). El ángulo de un fondo que no es degradado vale 0.
     func valor(en e: Estilo) -> Double {
@@ -176,10 +176,10 @@ enum TipoFondo: String, CaseIterable {
 
     var nombre: String {
         switch self {
-        case .galeria: "Galería"
-        case .degradado: "Degradado"
-        case .color: "Color"
-        case .imagen: "Imagen"
+        case .galeria: L("Galería")
+        case .degradado: L("Degradado")
+        case .color: L("Color")
+        case .imagen: L("Imagen")
         }
     }
 }
@@ -256,11 +256,11 @@ enum PestanaEstilo: String, CaseIterable {
 
     var nombre: String {
         switch self {
-        case .fondo: "Fondo"
-        case .cursor: "Cursor"
-        case .camara: "Cámara"
-        case .estilos: "Estilos"
-        case .musica: "Música"
+        case .fondo: L("Fondo")
+        case .cursor: L("Cursor")
+        case .camara: L("Cámara")
+        case .estilos: L("Estilos")
+        case .musica: L("Música")
         }
     }
 }
@@ -279,9 +279,9 @@ enum EfectoClic: CaseIterable {
 
     var nombre: String {
         switch self {
-        case .ninguno: "Ninguno"
-        case .anillo: "Anillo"
-        case .onda: "Onda"
+        case .ninguno: L("Ninguno")
+        case .anillo: L("Anillo")
+        case .onda: L("Onda")
         }
     }
 }
@@ -290,9 +290,9 @@ extension FormaCamara {
     /// El nombre en el panel. Sin `default`: sumar una forma sin nombre no compila.
     var nombre: String {
         switch self {
-        case .circulo: "Círculo"
-        case .cuadrado: "Cuadrado"
-        case .redondeado: "Rectángulo"
+        case .circulo: L("Círculo")
+        case .cuadrado: L("Cuadrado")
+        case .redondeado: L("Rectángulo")
         }
     }
 }
@@ -302,9 +302,9 @@ let formasCamaraPanel: [(forma: FormaCamara, nombre: String)] = [.circulo, .cuad
 
 /// Blanco (EstiloCamara.colorBordeDeHoy), Negro #111113 y Rojo Seer #E5281F, opacos los dos últimos.
 let bordesCamara: [(color: RGBA, nombre: String)] = [
-    (EstiloCamara.colorBordeDeHoy, "Blanco"),
-    (RGBA(r: 0x11/255.0, g: 0x11/255.0, b: 0x13/255.0, a: 1), "Negro"),
-    (RGBA(r: 0xE5/255.0, g: 0x28/255.0, b: 0x1F/255.0, a: 1), "Rojo Seer"),
+    (EstiloCamara.colorBordeDeHoy, L("Blanco")),
+    (RGBA(r: 0x11/255.0, g: 0x11/255.0, b: 0x13/255.0, a: 1), L("Negro")),
+    (RGBA(r: 0xE5/255.0, g: 0x28/255.0, b: 0x1F/255.0, a: 1), L("Rojo Seer")),
 ]
 
 /// El índice en `bordesCamara`, o nil si es un color propio. Cuenta lo que se ve: los canales a 8 bits, como el

@@ -71,8 +71,8 @@ final class BarraAudio: BarraLinea {
         self.carril = carril
         self.ondas = ondas
         alto = carril == .voz ? 80 : 42
-        titulo = carril == .voz || primera ? "Audio" : "Apps"
-        subtitulo = carril == .voz ? "Voz" : (primera ? "Apps" : "")
+        titulo = carril == .voz || primera ? L("Audio") : L("Apps")
+        subtitulo = carril == .voz ? L("Voz") : (primera ? L("Apps") : "")
         rayaUnida = (arriba: carril == .apps && !primera, abajo: unidaConLaSiguiente)
         cabecera = CabeceraAudio(titulo: titulo, subtitulo: subtitulo, etiqueta: etiquetaCabeceraAudio(carril, primera: primera),
                                  alto: carril == .voz ? 80 : 42, modelo: carril == .voz ? modelo : nil)
@@ -329,8 +329,8 @@ final class BarraAudio: BarraLinea {
         let enSilencio = m.proyecto.tramos(carril)[i].volumen == 0
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion(enSilencio ? "Devolver al 100 %" : "Silenciar") { m.ejecutar(.alternarSilencio(carril, i)) })
-        menu.addItem(ItemAccion("Quitar tramo") { m.ejecutar(.quitarTramo(carril, i)) })
+        menu.addItem(ItemAccion(enSilencio ? L("Devolver al 100 %") : L("Silenciar")) { m.ejecutar(.alternarSilencio(carril, i)) })
+        menu.addItem(ItemAccion(L("Quitar tramo")) { m.ejecutar(.quitarTramo(carril, i)) })
         return menu
     }
 
@@ -338,8 +338,8 @@ final class BarraAudio: BarraLinea {
     private func menuDelRango(_ r: RangoMarcado, _ m: ModeloEditor) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Silenciar") { m.ejecutar(.silenciarRango(r)) })
-        menu.addItem(ItemAccion("Cortar el rango (imagen y sonido)") { m.cortarElRango(r) })
+        menu.addItem(ItemAccion(L("Silenciar")) { m.ejecutar(.silenciarRango(r)) })
+        menu.addItem(ItemAccion(L("Cortar el rango (imagen y sonido)")) { m.cortarElRango(r) })
         return menu
     }
 }

@@ -20,15 +20,15 @@ enum ErrorCaptura: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .permisoPantalla:
-            return "Falta el permiso de grabación de pantalla. Permite \"\(Marca.nombre)\" en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema, y vuelve a intentar."
-        case .sinPantalla: return "No encontré la pantalla principal."
-        case .sinCuadros: return "No llegó ningún cuadro de la pantalla."
-        case .escritura(let m): return "Falló la escritura del video: \(m)"
-        case .diario(let m): return "No pude crear el diario de eventos de la grabación, así que no grabo: \(m)"
-        case .zonaInvalida: return "La zona elegida es muy chica o quedó fuera de la pantalla: dibuja otra."
-        case .ventanaInvalida: return "No pude grabar esa ventana: elígela de nuevo."
-        case .sinMicrofono: return "No hay un micrófono en la grabación para cambiar."
-        case .sinEspacio(let gb): return "Queda muy poco espacio en el disco (\(gb) GB): libera espacio antes de grabar."
+            return L("Falta el permiso de grabación de pantalla. Permite \"\(Marca.nombre)\" en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema, y vuelve a intentar.")
+        case .sinPantalla: return L("No encontré la pantalla principal.")
+        case .sinCuadros: return L("No llegó ningún cuadro de la pantalla.")
+        case .escritura(let m): return L("Falló la escritura del video: \(m)")
+        case .diario(let m): return L("No pude crear el diario de eventos de la grabación, así que no grabo: \(m)")
+        case .zonaInvalida: return L("La zona elegida es muy chica o quedó fuera de la pantalla: dibuja otra.")
+        case .ventanaInvalida: return L("No pude grabar esa ventana: elígela de nuevo.")
+        case .sinMicrofono: return L("No hay un micrófono en la grabación para cambiar.")
+        case .sinEspacio(let gb): return L("Queda muy poco espacio en el disco (\(gb) GB): libera espacio antes de grabar.")
         }
     }
 }
@@ -126,7 +126,7 @@ final class EscritorDeVideo {
                     AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitrate]])
                 i.expectsMediaDataInRealTime = true
                 e.add(i)
-                guard e.startWriting() else { fallo = e.error?.localizedDescription ?? "no pude empezar"; return }
+                guard e.startWriting() else { fallo = e.error?.localizedDescription ?? L("no pude empezar"); return }
                 e.startSession(atSourceTime: pts)
                 escritor = e; entrada = i; ancho = w; alto = h
                 primerPTS = pts.seconds
@@ -134,10 +134,10 @@ final class EscritorDeVideo {
             } catch { fallo = error.localizedDescription; return }
         }
         guard let e = escritor, let i = entrada else { return }
-        if e.status == .failed { fallo = e.error?.localizedDescription ?? "falló"; return }
+        if e.status == .failed { fallo = e.error?.localizedDescription ?? L("falló"); return }
         guard i.isReadyForMoreMediaData else { descartados += 1; return }
         if i.append(buffer) { cuadros += 1; ultimoPTS = pts.seconds }
-        else { fallo = e.error?.localizedDescription ?? "no pude agregar un cuadro" }
+        else { fallo = e.error?.localizedDescription ?? L("no pude agregar un cuadro") }
     }
 
     /// Cierra el archivo. La sesión termina en `fin` (segundos del reloj del sistema) si se da; si no,
@@ -156,7 +156,7 @@ final class EscritorDeVideo {
             await withCheckedContinuation { c in escritor.finishWriting { c.resume() } }
         }
         guard escritor.status == .completed else {
-            throw ErrorCaptura.escritura(escritor.error?.localizedDescription ?? fallo ?? "estado \(escritor.status.rawValue)")
+            throw ErrorCaptura.escritura(escritor.error?.localizedDescription ?? fallo ?? L("estado \(escritor.status.rawValue)"))
         }
     }
 }
@@ -289,7 +289,7 @@ private final class SalidaAudio: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Nunca detiene la grabación de pantalla: solo anota (una vez) que el audio se cortó.
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         candado.lock(); defer { candado.unlock() }
-        if _caida == nil { _caida = "El audio dejó de grabarse: \(error.localizedDescription)." }
+        if _caida == nil { _caida = L("El audio dejó de grabarse: \(error.localizedDescription).") }
     }
 }
 
@@ -391,7 +391,7 @@ func evaluarEspacio(bytesLibres: Int64) -> (error: ErrorCaptura?, aviso: Aviso?)
     let gb = Double(bytesLibres) / 1_000_000_000
     let texto = String(format: "%.1f", locale: Locale(identifier: "es"), gb)
     if gb < 2 { return (ErrorCaptura.sinEspacio(texto), nil) }
-    if gb < 5 { return (nil, .tecnico("Queda poco espacio en el disco (\(texto) GB): la grabación podría cortarse.")) }
+    if gb < 5 { return (nil, .tecnico(L("Queda poco espacio en el disco (\(texto) GB): la grabación podría cortarse."))) }
     return (nil, nil)
 }
 
@@ -591,14 +591,14 @@ final class Captura {
             do { try await flujo.stopCapture() }
             catch {
                 let caido = estaCaido()
-                if !caido { avisos.append(.tecnico("Al parar la pantalla: \(error.localizedDescription)")) }
+                if !caido { avisos.append(.tecnico(L("Al parar la pantalla: \(error.localizedDescription)"))) }
             }
         }
         // El audio se detiene después de la pantalla (así cubre hasta el final del video).
-        if let e = await detenerAudio() { avisos.append(.tecnico("Al parar el audio: \(e)")) }
+        if let e = await detenerAudio() { avisos.append(.tecnico(L("Al parar el audio: \(e)"))) }
         if let e = salidaPantalla?.reescalado {
             let texto = String(format: "%.4f", locale: Locale(identifier: "es"), e)
-            avisos.append(.tecnico("El sistema entregó la imagen de la pantalla reescalada (\(texto)): el video puede verse menos nítido."))
+            avisos.append(.tecnico(L("El sistema entregó la imagen de la pantalla reescalada (\(texto)): el video puede verse menos nítido.")))
         }
         // El mouse se detiene DESPUÉS de la pantalla para que sus muestras cubran hasta `horaDeParada`.
         await MainActor.run { registro?.parar() }
@@ -614,11 +614,11 @@ final class Captura {
             do { try await escritorPantalla.terminar(fin: primero + duracion) }
             catch {
                 videoCerrado = false
-                avisos.append(.tecnico("La pantalla no quedó bien guardada: \(error.localizedDescription)"))
+                avisos.append(.tecnico(L("La pantalla no quedó bien guardada: \(error.localizedDescription)")))
                 // El video puede quedar más corto que la regla: se usa lo que de verdad tiene el archivo.
                 let enDisco = await Self.duracionDeVideo(carpeta.appendingPathComponent("pantalla.mov"))
                 if let d = Self.duracionTrasFalloDePantalla(regla: duracion, archivo: enDisco) { duracion = d; videoCerrado = true }
-                else { avisos.append(.tecnico("No se pudo cerrar el video de la pantalla: \(error.localizedDescription).")) }
+                else { avisos.append(.tecnico(L("No se pudo cerrar el video de la pantalla: \(error.localizedDescription)."))) }
             }
             var camaraOk = true
             if let c = escritorCamara {
@@ -626,14 +626,14 @@ final class Captura {
                 catch {
                     camaraOk = false
                     if !camaraPerdidaEnCurso() { avisos.append(.falta(Falta(pieza: .camara, motivo: .noSeGuardo))) }
-                    avisos.append(.tecnico("La cámara no quedó grabada: \(error.localizedDescription)"))
+                    avisos.append(.tecnico(L("La cámara no quedó grabada: \(error.localizedDescription)")))
                     try? FileManager.default.removeItem(at: carpeta.appendingPathComponent("camara.mov"))
                 }
             }
             let audioOk = await cerrarAudio(borrar: false)
             diario?.cerrar()
             if let f = diario?.falloEscritura {
-                avisos.append(.tecnico("No pude guardar parte de los datos del mouse: \(f)"))
+                avisos.append(.tecnico(L("No pude guardar parte de los datos del mouse: \(f)")))
             }
             if videoCerrado { do {
                 let texto = try String(contentsOf: carpeta.appendingPathComponent(Self.nombreDiario), encoding: .utf8)
@@ -643,7 +643,7 @@ final class Captura {
                 if !audioOk.microfono { e.microfonoInicio = nil }
                 eventos = e
             } catch {
-                avisos.append(.tecnico("No pude armar los eventos (el diario se conserva): \(error.localizedDescription)"))
+                avisos.append(.tecnico(L("No pude armar los eventos (el diario se conserva): \(error.localizedDescription)")))
             } }
         } else {
             // Sin cuadros no hay video; igual se cierra todo lo demás.
@@ -653,7 +653,7 @@ final class Captura {
             }
             await cerrarAudio(borrar: true)
             diario?.cerrar()
-            avisos.append(.tecnico(ErrorCaptura.sinCuadros.errorDescription ?? "No llegó ningún cuadro de la pantalla."))
+            avisos.append(.tecnico(ErrorCaptura.sinCuadros.errorDescription ?? L("No llegó ningún cuadro de la pantalla.")))
         }
         let e = escritorPantalla?.estado
         return ResultadoCaptura(eventos: eventos, avisos: avisos, cuadros: e?.cuadros ?? 0, descartados: e?.descartados ?? 0)
@@ -864,7 +864,7 @@ final class Captura {
         let sesion = AVCaptureSession()
         sesion.beginConfiguration()
         if sesion.canSetSessionPreset(.hd1280x720) { sesion.sessionPreset = .hd1280x720 }
-        else { avisos.append(.tecnico("La cámara no admite 1280x720; se usa el preset \"\(sesion.sessionPreset.rawValue)\".")) }
+        else { avisos.append(.tecnico(L("La cámara no admite 1280x720; se usa el preset \"\(sesion.sessionPreset.rawValue)\"."))) }
         let datos = AVCaptureVideoDataOutput()
         datos.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
         datos.alwaysDiscardsLateVideoFrames = false
@@ -927,7 +927,7 @@ final class Captura {
             }
             guard let pantalla = contenido.displays.first(where: { $0.displayID == idPantalla }) ?? contenido.displays.first else {
                 avisos += piezas.map { .falta(Falta(pieza: $0, motivo: .noSeAbrio)) }
-                avisos.append(.tecnico("No pude grabar el audio: no encontré la pantalla. La pantalla se graba igual."))
+                avisos.append(.tecnico(L("No pude grabar el audio: no encontré la pantalla. La pantalla se graba igual.")))
                 return
             }
 
@@ -1004,7 +1004,7 @@ final class Captura {
             }
         } catch {
             avisos += piezas.map { .falta(Falta(pieza: $0, motivo: .noSeAbrio)) }
-            avisos.append(.tecnico("No pude grabar el audio: \(error.localizedDescription). La pantalla se graba igual."))
+            avisos.append(.tecnico(L("No pude grabar el audio: \(error.localizedDescription). La pantalla se graba igual.")))
         }
     }
 
@@ -1034,14 +1034,14 @@ final class Captura {
         defer { salida.reanudarMicrofono(en: nuevo, corte: Self.horaDeLaMaquina()) }
         if let actual {
             do { try await actual.terminar() }
-            catch { avisos.append(.tecnico("No pude cerrar el tramo anterior del micrófono: \(error.localizedDescription)")) }
+            catch { avisos.append(.tecnico(L("No pude cerrar el tramo anterior del micrófono: \(error.localizedDescription)"))) }
         }
         let anterior = datosMicrofono.actual
         config.microphoneCaptureDeviceID = id
         do { try await flujo.updateConfiguration(config) }
         catch {
             config.microphoneCaptureDeviceID = anterior.id
-            avisos.append(.tecnico("No pude cambiar el micrófono a \(id) (sigue el anterior, en \(archivo)): \(error.localizedDescription)"))
+            avisos.append(.tecnico(L("No pude cambiar el micrófono a \(id) (sigue el anterior, en \(archivo)): \(error.localizedDescription)")))
             throw error
         }
         datosMicrofono.poner(id: id, nombre: AVCaptureDevice(uniqueID: id)?.localizedName ?? anterior.nombre)
@@ -1080,25 +1080,25 @@ final class Captura {
                 ok = e.primerPTS != nil && FileManager.default.fileExists(atPath: url.path)
             } catch {
                 avisos.append(.falta(Falta(pieza: pieza, motivo: .noSeGuardo)))
-                avisos.append(.tecnico("No pude guardar \(nombre): \(error.localizedDescription)"))
+                avisos.append(.tecnico(L("No pude guardar \(nombre): \(error.localizedDescription)")))
             }
             if borrar { try? FileManager.default.removeItem(at: url); return false }
             return ok
         }
         // Lo visto de cada pista, para la prueba de cambio de micrófono: formatos y huecos entre buffers.
         if !borrar {
-            if escritorApps != nil { avisos.append(.tecnico(vistoApps.linea("de apps"))) }
+            if escritorApps != nil { avisos.append(.tecnico(vistoApps.linea(L("de apps")))) }
             if escritorMicrofono != nil {
-                let nota = segmentosMicrofono.isEmpty ? "" : " Buffers descartados por el corte del cambio de micrófono: \(cortados)."
-                avisos.append(.tecnico(vistoMicrofono.linea("del micrófono") + nota))
+                let nota = segmentosMicrofono.isEmpty ? "" : L(" Buffers descartados por el corte del cambio de micrófono: \(cortados).")
+                avisos.append(.tecnico(vistoMicrofono.linea(L("del micrófono")) + nota))
             }
         }
-        if !borrar { for m in cajaFallos.motivos { avisos.append(.tecnico("El micrófono dejó de guardarse (\(m)).")) } }
-        let apps = await cerrar(escritorApps, "audio-apps.mov", .audioApps, "el audio de las apps")
-        let mic = await cerrar(escritorMicrofono, "microfono.mov", .microfono, "el micrófono")
+        if !borrar { for m in cajaFallos.motivos { avisos.append(.tecnico(L("El micrófono dejó de guardarse (\(m))."))) } }
+        let apps = await cerrar(escritorApps, "audio-apps.mov", .audioApps, L("el audio de las apps"))
+        let mic = await cerrar(escritorMicrofono, "microfono.mov", .microfono, L("el micrófono"))
         // Los segmentos después del primero: uno que no se pudo guardar se borra; `Grabaciones.guardar` quita los vacíos.
         for segmento in segmentosMicrofono {
-            let ok = await cerrar(segmento.escritor, segmento.archivo, .microfono, "un tramo del micrófono")
+            let ok = await cerrar(segmento.escritor, segmento.archivo, .microfono, L("un tramo del micrófono"))
             if !ok { try? FileManager.default.removeItem(at: carpeta.appendingPathComponent(segmento.archivo)) }
         }
         escritorApps = nil; escritorMicrofono = nil; segmentosMicrofono = []

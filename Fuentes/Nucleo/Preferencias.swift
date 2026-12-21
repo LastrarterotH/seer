@@ -17,7 +17,7 @@ struct Atajo: Codable, Equatable {
     static let porDefectoMarcador = Atajo(tecla: 46, modificadores: 2304, texto: "⌥⌘M")
 
     /// Lo que dice Ajustes cuando se presiona un atajo con una sola modificadora.
-    static let avisoDosTeclas = "Usa dos teclas, como ⌘⇧2."
+    static let avisoDosTeclas = L("Usa dos teclas, como ⌘⇧2.")
 
     /// Códigos Carbon (⌘ 256, ⇧ 512, ⌥ 2048, ⌃ 4096). Vale con al menos dos de ⌘, ⌥, ⌃ y ⇧ y una tecla con carácter:
     /// así ⌘W, ⌘Q o ⌘C nunca quedan como atajo global. Con una sola modificadora (y tecla) da `.unaSola`; sin tecla

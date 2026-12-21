@@ -232,19 +232,19 @@ extension Proyecto {
 /// El nombre del estilo, para la fila de ajustes, el menú y el rótulo del bloque.
 func nombreEstiloTapar(_ e: EstiloTapar) -> String {
     switch e {
-    case .desenfocar: return "Desenfocar"
-    case .pixelar: return "Pixelar"
-    case .solido: return "Color liso"
+    case .desenfocar: return L("Desenfocar")
+    case .pixelar: return L("Pixelar")
+    case .solido: return L("Color liso")
     }
 }
 
 /// El rótulo de una tapa en la barra: el estilo y, con más de una zona, cuántas ("Desenfocar · 2 zonas").
 func rotuloTapar(_ b: BloqueTapar) -> String {
     let n = b.zonas.count
-    return n > 1 ? "\(nombreEstiloTapar(b.estilo)) · \(n) zonas" : nombreEstiloTapar(b.estilo)
+    return n > 1 ? L("\(nombreEstiloTapar(b.estilo)) · \(n) zonas") : nombreEstiloTapar(b.estilo)
 }
 
-let tituloBarraTapar = "Tapar"
-let subtituloBarraTapar = "Oculta datos privados"
-let ayudaEstilosTapar = "Color liso cubre la zona con su color promedio y no deja nada que adivinar"
-let ayudaFilaTapar = "En la vista previa: mueve o estira el recuadro; arrastra sobre el video para tapar otra zona"
+let tituloBarraTapar = L("Tapar")
+let subtituloBarraTapar = L("Oculta datos privados")
+let ayudaEstilosTapar = L("Color liso cubre la zona con su color promedio y no deja nada que adivinar")
+let ayudaFilaTapar = L("En la vista previa: mueve o estira el recuadro; arrastra sobre el video para tapar otra zona")

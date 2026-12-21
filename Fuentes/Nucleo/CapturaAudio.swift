@@ -33,7 +33,7 @@ struct RegistroPista {
             guard let c = reloj.corrido(pts, duracion: duracion) else { return }
             pts = c
         }
-        let formato = "\(Int(hz.rounded())) Hz, \(canales) \(canales == 1 ? "canal" : "canales")"
+        let formato = L("\(Int(hz.rounded())) Hz, \(canales) \(canales == 1 ? "canal" : "canales")")
         if !formatos.contains(formato) { formatos.append(formato) }
         let primero = primerPTS ?? pts
         primerPTS = primero
@@ -44,12 +44,12 @@ struct RegistroPista {
 
     /// "Pista del micrófono: 480 buffers, formatos 48000 Hz, 1 canal; huecos de más de 100 ms: 0,35 s en el segundo 12,40."
     func linea(_ pista: String) -> String {
-        guard buffers > 0 else { return "Pista \(pista): no llegó ningún buffer." }
+        guard buffers > 0 else { return L("Pista \(pista): no llegó ningún buffer.") }
         func n(_ x: Double) -> String { String(format: "%.2f", locale: Locale(identifier: "es"), x) }
-        let lista = huecos.prefix(20).map { "\(n($0.duracion)) s en el segundo \(n($0.segundo))" }.joined(separator: "; ")
-        let mas = huecos.count > 20 ? " y \(huecos.count - 20) más" : ""
-        return "Pista \(pista): \(buffers) buffers, formatos \(formatos.joined(separator: " y ")); "
-            + "huecos de más de 100 ms: \(huecos.isEmpty ? "ninguno" : lista + mas)."
+        let lista = huecos.prefix(20).map { L("\(n($0.duracion)) s en el segundo \(n($0.segundo))") }.joined(separator: "; ")
+        let mas = huecos.count > 20 ? L(" y \(huecos.count - 20) más") : ""
+        return L("Pista \(pista): \(buffers) buffers, formatos \(formatos.joined(separator: " y ")); ")
+            + L("huecos de más de 100 ms: \(huecos.isEmpty ? "ninguno" : lista + mas).")
     }
 }
 
@@ -110,9 +110,9 @@ final class EscritorDeAudio {
         let pts = CMSampleBufferGetPresentationTimeStamp(b)
         if escritor == nil, let motivo = abrir(con: b, pts: pts, conTasaDeBits: true) { return marcarFallo(motivo) }
         guard let e = escritor, let i = entrada else { return nil }
-        if e.status == .failed { return reintentarOFallar(b, e.error?.localizedDescription ?? "falló") }
+        if e.status == .failed { return reintentarOFallar(b, e.error?.localizedDescription ?? L("falló")) }
         guard i.isReadyForMoreMediaData else { _descartados += 1; return nil }
-        if !i.append(b) { return reintentarOFallar(b, e.error?.localizedDescription ?? "no pude agregar audio") }
+        if !i.append(b) { return reintentarOFallar(b, e.error?.localizedDescription ?? L("no pude agregar audio")) }
         if !confirmado {
             primeros.append(b)
             if primeros.count >= Self.buffersParaConfirmar { confirmado = true; primeros = [] }
@@ -170,14 +170,14 @@ final class EscritorDeAudio {
             if !e.canApply(outputSettings: ajustes, forMediaType: .audio) {
                 ajustes[AVEncoderBitRateKey] = nil
                 if !e.canApply(outputSettings: ajustes, forMediaType: .audio) {
-                    return "el audio no se puede codificar en AAC con este formato"
+                    return L("el audio no se puede codificar en AAC con este formato")
                 }
             }
             let i = AVAssetWriterInput(mediaType: .audio, outputSettings: ajustes)
             i.expectsMediaDataInRealTime = true
-            guard e.canAdd(i) else { return "no pude configurar el archivo de audio" }
+            guard e.canAdd(i) else { return L("no pude configurar el archivo de audio") }
             e.add(i)
-            guard e.startWriting() else { return e.error?.localizedDescription ?? "no pude empezar" }
+            guard e.startWriting() else { return e.error?.localizedDescription ?? L("no pude empezar") }
             e.startSession(atSourceTime: pts)
             escritor = e; entrada = i
             if _primerPTS == nil { _primerPTS = pts.seconds; alPrimerBuffer?(pts.seconds) }
@@ -195,11 +195,11 @@ final class EscritorDeAudio {
         let repetir = primeros + [b]
         primeros = []; confirmado = true
         let pts = CMSampleBufferGetPresentationTimeStamp(primero)
-        if let m = abrir(con: primero, pts: pts, conTasaDeBits: false) { return marcarFallo("\(motivo); sin tasa de bits: \(m)") }
+        if let m = abrir(con: primero, pts: pts, conTasaDeBits: false) { return marcarFallo(L("\(motivo); sin tasa de bits: \(m)")) }
         guard let e = escritor, let i = entrada else { return marcarFallo(motivo) }
         for buffer in repetir {
             guard i.isReadyForMoreMediaData else { _descartados += 1; continue }
-            if !i.append(buffer) { return marcarFallo("\(motivo); sin tasa de bits: \(e.error?.localizedDescription ?? "no pude agregar audio")") }
+            if !i.append(buffer) { return marcarFallo(L("\(motivo); sin tasa de bits: \(e.error?.localizedDescription ?? "no pude agregar audio")")) }
         }
         return nil
     }
@@ -226,7 +226,7 @@ final class EscritorDeAudio {
             await withCheckedContinuation { c in escritor.finishWriting { c.resume() } }
         }
         guard escritor.status == .completed else {
-            throw ErrorCaptura.escritura(escritor.error?.localizedDescription ?? f ?? "estado \(escritor.status.rawValue)")
+            throw ErrorCaptura.escritura(escritor.error?.localizedDescription ?? f ?? L("estado \(escritor.status.rawValue)"))
         }
     }
 

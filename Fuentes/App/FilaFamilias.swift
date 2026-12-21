@@ -42,7 +42,7 @@ private struct CeldaCursor: View {
                 .accessibilityLabel(nombre)
                 .accessibilityAddTraits(elegida ? .isSelected : [])
         } else {
-            celda.accessibilityElement().accessibilityLabel(nombre).accessibilityValue(apagada ? "Apagada" : "")
+            celda.accessibilityElement().accessibilityLabel(nombre).accessibilityValue(apagada ? L("Apagada") : "")
         }
     }
 }
@@ -189,7 +189,7 @@ struct FilaFamilias: View {
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible && !dibujada)
         .animation(sinMovimiento ? nil : .easeOut(duration: 0.15), value: visible)
-        .accessibilityLabel(izquierda ? "Ver estilos anteriores" : "Ver más estilos")
+        .accessibilityLabel(izquierda ? L("Ver estilos anteriores") : L("Ver más estilos"))
         .accessibilityHidden(!visible)
     }
 
@@ -217,7 +217,7 @@ struct GrillaVariantes: View {
         let cursor = modelo.proyecto.estilo.cursor
         let familia = CatalogoCursores.familia(cursor.nombre)
         VStack(alignment: .leading, spacing: 0) {
-            TituloSeccionEstilo(texto: familia.sistema ? "Formas" : "Variante")
+            TituloSeccionEstilo(texto: familia.sistema ? L("Formas") : L("Variante"))
             let elegido = CatalogoCursores.dibujo(familia: familia.id, variante: cursor.variante, forma: .flecha, siemprePuntero: false)
             GrillaColumnas(columnas: 6, separacionH: 6, separacionV: 6) {
                 ForEach(familia.dibujos, id: \.id) { d in
@@ -233,8 +233,8 @@ struct GrillaVariantes: View {
                 }
             }
             if familia.sistema {
-                nota(Text(cursor.siemprePuntero ? "Siempre la flecha: \"Usar siempre el puntero\" está activado."
-                                                : "Cambia sola según lo que señalas."))
+                nota(Text(cursor.siemprePuntero ? L("Siempre la flecha: \"Usar siempre el puntero\" está activado.")
+                                                : L("Cambia sola según lo que señalas.")))
             } else {
                 nota(Text(elegido.nombre).fontWeight(.semibold).foregroundStyle(PaletaEditor.texto.color))
             }

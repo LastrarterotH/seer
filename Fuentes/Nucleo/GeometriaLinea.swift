@@ -113,9 +113,9 @@ func rotuloZoom(_ z: BloqueZoom, ancho: Double, anchoDe: (String) -> Double) -> 
 func rotuloCamara(_ p: PosicionCamara, ancho: Double, anchoDe: (String) -> Double) -> String? {
     let opciones: [String]
     switch p {
-    case .grande: opciones = ["Grande"]
-    case .oculta: opciones = ["Oculta"]
-    case .esquina(let e): opciones = ["Esquina " + nombreEsquina(e), "Esquina"]
+    case .grande: opciones = [L("Grande")]
+    case .oculta: opciones = [L("Oculta")]
+    case .esquina(let e): opciones = [L("Esquina \(nombreEsquina(e))"), L("Esquina")]
     }
     return opciones.first { anchoDe($0) + 20 <= ancho }
 }

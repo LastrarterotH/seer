@@ -270,7 +270,7 @@ private struct CampoVelocidad: View {
     private func numero(_ v: Double) -> String { String(formatoVelocidad(v).dropFirst()) }
 
     var body: some View {
-        CajaCampo(etiqueta: "Velocidad", texto: numero(valor), ancho: 36, unidad: "×", activa: activo, dibujada: dibujada,
+        CajaCampo(etiqueta: L("Velocidad"), texto: numero(valor), ancho: 36, unidad: "×", activa: activo, dibujada: dibujada,
                   confirmar: { s in
                       let v = confirmarCampoVelocidad(s, actual: valor)
                       if abs(v - valor) > 1e-9 { aplicar(v, modelo.gestoDeCampoAbierto) }
@@ -334,17 +334,17 @@ struct FilaAjustesEditor: View {
 
     @ViewBuilder private func titulo(_ c: ContenidoFila) -> some View {
         let (nombre, pequeno): (String, String?) = switch c {
-        case .atajos: ("Atajos", nil)
-        case .pedazo(let f): ("Contenido", f.duracion)
-        case .rango(let f): ("Rango en Contenido", f.duracion)
+        case .atajos: (L("Atajos"), nil)
+        case .pedazo(let f): (L("Contenido"), f.duracion)
+        case .rango(let f): (L("Rango en Contenido"), f.duracion)
         case .zoom(let f): (f.titulo, f.duracion)
-        case .camara(let f): ("Cámara", f.duracion)
+        case .camara(let f): (L("Cámara"), f.duracion)
         case .tramo(let f): (f.titulo, f.duracion)
         case .rangoAudio(let f, let carril): (tituloRangoAudio(carril), f.duracion)
-        case .musica(let f): ("Música", f.estilo.isEmpty ? nil : f.estilo)
-        case .tapar(let f): ("Tapar", f.duracion)
+        case .musica(let f): (L("Música"), f.estilo.isEmpty ? nil : f.estilo)
+        case .tapar(let f): (L("Tapar"), f.duracion)
         case .grupo(let f): (f.titulo, nil)
-        case .subtitulo(let f): ("Subtítulo", f.duracion)
+        case .subtitulo(let f): (L("Subtítulo"), f.duracion)
         }
         // Si la ayuda no cabe en la fila (ventana angosta), queda como ayuda emergente del título.
         let ayuda: String = switch c {
@@ -473,16 +473,16 @@ struct FilaAjustesEditor: View {
     private func filaPedazo(_ f: FilaPedazo, _ i: Int, ayuda: Bool, etiquetas: Bool) -> some View {
         let duracion = modelo.eventos.duracion
         return HStack(spacing: etiquetas ? 12 : 8) {
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].inicio,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].inicio,
                               activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, vuelta: .pedazo(i), dibujada: dibujada) { t, r in
                 modelo.fijarInicio(pedazo: i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.contenido[i].fin,
                               activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, vuelta: .pedazo(i), dibujada: dibujada) { t, r in
                 modelo.fijarFin(pedazo: i, t, enRafaga: r)
             }
             HStack(spacing: 6) {
-                if etiquetas { Text("Velocidad").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
+                if etiquetas { Text(L("Velocidad")).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
                 Segmentos(opciones: velocidadesRapidas.map { v in
                     .init(titulo: formatoVelocidad(v), encendida: abs(f.velocidad - v) < 1e-9) { modelo.cambiarVelocidad(pedazo: i, v) }
                 }, activo: f.velocidadActiva, compacto: !etiquetas, estrecho: !etiquetas)
@@ -492,15 +492,15 @@ struct FilaAjustesEditor: View {
             }
             .fixedSize()
             HStack(spacing: 6) {
-                if etiquetas { Text("Sonido").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
+                if etiquetas { Text(L("Sonido")).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
                 Segmentos(opciones: [
-                    .init(titulo: "Acelerado", encendida: f.sonidoEfectivo == .acelerado) { modelo.cambiarSonido(pedazo: i, .acelerado) },
-                    .init(titulo: "En silencio", encendida: f.sonidoEfectivo == .silencio) { modelo.cambiarSonido(pedazo: i, .silencio) },
+                    .init(titulo: L("Acelerado"), encendida: f.sonidoEfectivo == .acelerado) { modelo.cambiarSonido(pedazo: i, .acelerado) },
+                    .init(titulo: L("En silencio"), encendida: f.sonidoEfectivo == .silencio) { modelo.cambiarSonido(pedazo: i, .silencio) },
                 ], activo: f.sonidoActivo, compacto: !etiquetas)
             }
             .fixedSize()
             // Dividir a la vista junto a Cortar: en la primera prueba no se encontraba cómo separar un pedazo (solo estaba la tecla C y el clic derecho).
-            BotonFila(titulo: "Dividir", tecla: "C") { modelo.dividirAqui(modelo.cabezal) }
+            BotonFila(titulo: L("Dividir"), tecla: "C") { modelo.dividirAqui(modelo.cabezal) }
             BotonFila(titulo: f.botonCorte, tecla: "⌫") { modelo.cortarORecuperar(i) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
@@ -518,13 +518,13 @@ struct FilaAjustesEditor: View {
                 }
             }
             .font(.system(size: 12.5)).monospacedDigit().fixedSize()
-            BotonFila(titulo: "Cortar el rango", tecla: "⌫") { modelo.cortarRangoMarcado() }
-            Campo(etiqueta: "Velocidad") {
+            BotonFila(titulo: L("Cortar el rango"), tecla: "⌫") { modelo.cortarRangoMarcado() }
+            Campo(etiqueta: L("Velocidad")) {
                 Segmentos(opciones: velocidadesRapidas.map { v in
                     .init(titulo: formatoVelocidad(v), encendida: false) { modelo.cambiarVelocidadDelRango(v) }
                 })
             }
-            BotonFila(titulo: "Descartar rango", tecla: "esc") { modelo.rango = nil }
+            BotonFila(titulo: L("Descartar rango"), tecla: "esc") { modelo.rango = nil }
         }
     }
 
@@ -567,8 +567,8 @@ private struct AtajosDeLaFila: View {
             }
             .buttonStyle(.plain)
             .padding(.leading, 12)
-            .help("Ver todos los atajos (?)")
-            .accessibilityLabel("Ver todos los atajos")
+            .help(L("Ver todos los atajos (?)"))
+            .accessibilityLabel(L("Ver todos los atajos"))
         }
         .padding(.horizontal, 18)
     }
@@ -588,7 +588,7 @@ struct HojaAtajos: View {
                 .contentShape(Rectangle())
                 .onTapGesture { modelo.hojaAtajos = false }
             VStack(alignment: .leading, spacing: 0) {
-                Text("Atajos del editor").font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
+                Text(L("Atajos del editor")).font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
                 HStack(alignment: .top, spacing: 32) {
                     columna(Array(atajosCompletos.prefix(mitad)))
                     columna(Array(atajosCompletos.dropFirst(mitad)))
@@ -596,7 +596,7 @@ struct HojaAtajos: View {
                 .padding(.top, 12)
                 HStack {
                     Spacer(minLength: 0)
-                    BotonFila(titulo: "Cerrar", tecla: "esc") { modelo.hojaAtajos = false }
+                    BotonFila(titulo: L("Cerrar"), tecla: "esc") { modelo.hojaAtajos = false }
                 }
                 .padding(.top, 18)
             }
@@ -613,7 +613,7 @@ struct HojaAtajos: View {
         }
         .padding(.top, MedidasEditor.barraTitulo)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Atajos del editor")
+        .accessibilityLabel(L("Atajos del editor"))
     }
 
     private func columna(_ items: [AtajoEditor]) -> some View {

@@ -16,7 +16,7 @@ private struct PinturaCamara {
 @MainActor
 final class BarraCamara: BarraLinea {
     let alto: CGFloat = 48
-    let titulo = "Cámara", subtitulo = "Posición y tamaño"
+    let titulo = L("Cámara"), subtitulo = L("Posición y tamaño")
     let tono = PaletaEditor.Tono.camara.cg
     let capa: CALayer = CapaDibujada()
 
@@ -166,12 +166,12 @@ final class BarraCamara: BarraLinea {
         if case .esquina(let e) = actual { esquinaActual = e }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Dividir aquí", activo: tiempo != nil) { if let tiempo { m.dividirCamara(en: tiempo) } })
+        menu.addItem(ItemAccion(L("Dividir aquí"), activo: tiempo != nil) { if let tiempo { m.dividirCamara(en: tiempo) } })
         menu.addItem(.separator())
-        menu.addItem(ItemAccion("Grande", marcado: actual == .grande) { m.cambiarPosicionCamara(i, .grande) })
-        let esquina = NSMenuItem(title: "Esquina", action: nil, keyEquivalent: "")
+        menu.addItem(ItemAccion(L("Grande"), marcado: actual == .grande) { m.cambiarPosicionCamara(i, .grande) })
+        let esquina = NSMenuItem(title: L("Esquina"), action: nil, keyEquivalent: "")
         esquina.state = esquinaActual != nil ? .on : .off
-        let sub = NSMenu(title: "Esquina")
+        let sub = NSMenu(title: L("Esquina"))
         sub.autoenablesItems = false
         for e in [Esquina.superiorIzquierda, .superiorDerecha, .inferiorIzquierda, .inferiorDerecha] {
             sub.addItem(ItemAccion(nombreEsquinaCompleto(e), marcado: esquinaActual == e) {
@@ -180,9 +180,9 @@ final class BarraCamara: BarraLinea {
         }
         esquina.submenu = sub
         menu.addItem(esquina)
-        menu.addItem(ItemAccion("Oculta", marcado: actual == .oculta) { m.cambiarPosicionCamara(i, .oculta) })
+        menu.addItem(ItemAccion(L("Oculta"), marcado: actual == .oculta) { m.cambiarPosicionCamara(i, .oculta) })
         menu.addItem(.separator())
-        menu.addItem(ItemAccion("Quitar bloque") { m.ejecutar(.quitarCamara(i)) })
+        menu.addItem(ItemAccion(L("Quitar bloque")) { m.ejecutar(.quitarCamara(i)) })
         return menu
     }
 }

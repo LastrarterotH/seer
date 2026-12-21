@@ -51,7 +51,7 @@ final class BarraMusica: BarraLinea {
 
     /// `primera`: no hay carriles de Voz ni de Apps encima (una grabación sin audio): la cabecera dice "Audio" y "Música".
     init(primera: Bool, modelo: ModeloEditor) {
-        titulo = primera ? "Audio" : "Música"
+        titulo = primera ? L("Audio") : L("Música")
         rayaUnida = (arriba: !primera, abajo: false)
         cabecera = CabeceraMusica(primera: primera, modelo: modelo)
     }
@@ -502,12 +502,12 @@ final class BarraMusica: BarraLinea {
         if let r = m.rango, r.barra == .audio(.musica), rangoBajo(x: Double(p.x), inicio: r.inicio, fin: r.fin, vista: c.vista) {
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(ItemAccion("Silenciar") { m.ejecutar(.silenciarRango(r)) })
+            menu.addItem(ItemAccion(L("Silenciar")) { m.ejecutar(.silenciarRango(r)) })
             return menu
         }
         // "Dividir aquí" parte la música donde está el puntero, haya o no un tramo debajo.
         let aqui = tiempoCabezalEn(x: min(max(Double(p.x), 0), c.vista.ancho), vista: c.vista, duracion: c.duracion, fps: c.fps)
-        let dividir = ItemAccion("Dividir aquí") {
+        let dividir = ItemAccion(L("Dividir aquí")) {
             if m.cabezal != aqui { m.cabezal = aqui }
             m.dividirMusica(en: aqui)
         }
@@ -526,8 +526,8 @@ final class BarraMusica: BarraLinea {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(dividir)
-        menu.addItem(ItemAccion(enSilencio ? "Devolver al 100 %" : "Silenciar") { m.ejecutar(.alternarSilencio(.musica, i)) })
-        menu.addItem(ItemAccion("Quitar tramo") { m.ejecutar(.quitarTramo(.musica, i)) })
+        menu.addItem(ItemAccion(enSilencio ? L("Devolver al 100 %") : L("Silenciar")) { m.ejecutar(.alternarSilencio(.musica, i)) })
+        menu.addItem(ItemAccion(L("Quitar tramo")) { m.ejecutar(.quitarTramo(.musica, i)) })
         return menu
     }
 }
@@ -599,10 +599,10 @@ final class CabeceraMusica: NSView {
         let gris = NSFont.systemFont(ofSize: 12, weight: .medium)
         let arriba = estilo.isEmpty ? centro : centro - 8
         if primera {
-            let w = escribir("Audio", x: 24, centroY: arriba, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
-            escribir("Música", x: 24 + w + 6, centroY: arriba + 0.5, gris, PaletaEditor.gris.ns)
+            let w = escribir(L("Audio"), x: 24, centroY: arriba, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
+            escribir(L("Música"), x: 24 + w + 6, centroY: arriba + 0.5, gris, PaletaEditor.gris.ns)
         } else {
-            escribir("Música", x: 24, centroY: arriba + 0.5, gris, PaletaEditor.gris.ns)
+            escribir(L("Música"), x: 24, centroY: arriba + 0.5, gris, PaletaEditor.gris.ns)
         }
         guard !estilo.isEmpty else { return }
         NSGraphicsContext.saveGraphicsState()

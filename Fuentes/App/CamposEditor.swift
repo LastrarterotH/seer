@@ -278,7 +278,7 @@ private struct Flecha: View {
         }
         .buttonStyle(.plain)
         .onHover { encima = $0 }
-        .accessibilityLabel(arriba ? "Subir" : "Bajar")
+        .accessibilityLabel(arriba ? L("Subir") : L("Bajar"))
     }
 }
 

@@ -96,9 +96,9 @@ func baseVigente(_ base: RGBA?, en fondo: Fondo) -> RGBA? {
 enum ColoresMaqueta {
     /// Los preajustes de degradado; se ven a 135°.
     static let preajustes: [(a: String, b: String, nombre: String)] = [
-        ("#2B1E6B", "#0E7C86", "Seer"), ("#FF7E5F", "#FEB47B", "Durazno"), ("#4158D0", "#C850C0", "Neón suave"),
-        ("#0F2027", "#2C5364", "Petróleo"), ("#11998E", "#38EF7D", "Brote"), ("#FC466B", "#3F5EFB", "Eléctrico"),
-        ("#F7971E", "#FFD200", "Sol"), ("#232526", "#414345", "Carbón"),
+        ("#2B1E6B", "#0E7C86", L("Seer")), ("#FF7E5F", "#FEB47B", L("Durazno")), ("#4158D0", "#C850C0", L("Neón suave")),
+        ("#0F2027", "#2C5364", L("Petróleo")), ("#11998E", "#38EF7D", L("Brote")), ("#FC466B", "#3F5EFB", L("Eléctrico")),
+        ("#F7971E", "#FFD200", L("Sol")), ("#232526", "#414345", L("Carbón")),
     ]
     /// Las muestras de la sección Color, en dos filas de ocho.
     static let muestras = [

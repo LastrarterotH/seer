@@ -73,8 +73,8 @@ enum ErrorDiario: LocalizedError, Equatable {
     case sinInicio, sinMarcos
     var errorDescription: String? {
         switch self {
-        case .sinInicio: return "El diario no tiene el inicio de la grabación"
-        case .sinMarcos: return "El diario no tiene el área grabada"
+        case .sinInicio: return L("El diario no tiene el inicio de la grabación")
+        case .sinMarcos: return L("El diario no tiene el área grabada")
         }
     }
 }

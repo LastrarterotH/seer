@@ -185,36 +185,36 @@ func ondaMusica(picos: [UInt8], desde tf0: Double, paso: Double, columnas: Int, 
 // MARK: Textos
 
 /// La punta mientras se tira de la línea: "Volumen" y "70 %" (o "0 %, silencio").
-func puntaVolumenMusica(_ v: Double) -> (texto: String, detalle: String) { ("Volumen", formatoPorcentaje(v)) }
+func puntaVolumenMusica(_ v: Double) -> (texto: String, detalle: String) { (L("Volumen"), formatoPorcentaje(v)) }
 
 /// "1,0 s": un fundido, siempre con un decimal.
 func formatoFundido(_ s: Double) -> String {
     let d = s.isFinite ? Int((max(s, 0) * 10).rounded()) : 0
-    return "\(d / 10),\(d % 10) s"
+    return "\(d / 10)\(Idioma.coma)\(d % 10) s"
 }
 
 /// La punta mientras se arrastra el aro de un tramo: "Entrada" o "Salida" y sus segundos.
 func puntaFundidoTramo(entrada: Bool, _ s: Double) -> (texto: String, detalle: String) {
-    (entrada ? "Entrada" : "Salida", formatoFundido(s))
+    (entrada ? L("Entrada") : L("Salida"), formatoFundido(s))
 }
 
 /// La punta mientras se arrastra el aro de una punta de la música.
 func puntaFundidoMusica(entrada: Bool, _ s: Double) -> (texto: String, detalle: String) {
-    (entrada ? "La música entra en" : "La música sale en", formatoFundido(s))
+    (entrada ? L("La música entra en") : L("La música sale en"), formatoFundido(s))
 }
 
-let ayudaEntradaTramo = "Cuánto tarda la música en llegar a este volumen"
-let ayudaSalidaTramo = "Cuánto tarda la música en volver a su volumen normal"
-let ayudaEntradaMusica = "Cuánto tarda la música en aparecer al comienzo del video"
-let ayudaSalidaMusica = "Cuánto tarda la música en apagarse al final del video"
-let ayudaRangoMusica = "Tira de la línea hacia arriba o hacia abajo, o escribe un volumen. 0 % es silencio; 100 %, el volumen normal"
-let ayudaCabeceraMusica = "Elegir la música completa: su entrada y su salida"
+let ayudaEntradaTramo = L("Cuánto tarda la música en llegar a este volumen")
+let ayudaSalidaTramo = L("Cuánto tarda la música en volver a su volumen normal")
+let ayudaEntradaMusica = L("Cuánto tarda la música en aparecer al comienzo del video")
+let ayudaSalidaMusica = L("Cuánto tarda la música en apagarse al final del video")
+let ayudaRangoMusica = L("Tira de la línea hacia arriba o hacia abajo, o escribe un volumen. 0 % es silencio; 100 %, el volumen normal")
+let ayudaCabeceraMusica = L("Elegir la música completa: su entrada y su salida")
 /// La fila de la música completa: qué se hace en la pista.
-let ayudaFilaMusica = "Tira de la línea para subir o bajar el volumen. Para cambiar solo una parte, divide con C o con doble clic"
+let ayudaFilaMusica = L("Tira de la línea para subir o bajar el volumen. Para cambiar solo una parte, divide con C o con doble clic")
 /// El botón Dividir de esa fila.
-let ayudaDividirMusica = "Parte la música en el cabezal: después tira de la línea de cada parte para subirle o bajarle el volumen"
+let ayudaDividirMusica = L("Parte la música en el cabezal: después tira de la línea de cada parte para subirle o bajarle el volumen")
 /// La etiqueta de la cabecera de la pista para VoiceOver: "Música, Jazz de café".
 func etiquetaCabeceraMusica(estilo: String, primera: Bool) -> String {
-    let base = primera ? "Audio, Música" : "Música"
+    let base = primera ? L("Audio, Música") : L("Música")
     return estilo.isEmpty ? base : "\(base), \(estilo)"
 }

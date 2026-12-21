@@ -80,7 +80,7 @@ enum ErrorEstilos: Error { case esElDeLasNuevas, noExiste }
                     if id.isEmpty || vistos.contains(id) { id = Self.idNuevo(); apartar = true }
                     vistos.insert(id)
                     var nombre = (d["nombre"] as? String) ?? ""
-                    if nombre.isEmpty { nombre = "Sin nombre"; apartar = true }
+                    if nombre.isEmpty { nombre = L("Sin nombre"); apartar = true }
                     leidos.append(EstiloGuardado(id: id, nombre: nombre, estilo: estilo))
                 }
                 marcado = raiz["paraNuevas"] as? String
@@ -89,7 +89,7 @@ enum ErrorEstilos: Error { case esElDeLasNuevas, noExiste }
             }
         }
         if leidos.isEmpty {
-            leidos = [EstiloGuardado(id: Self.idPredeterminado, nombre: "Predeterminado", estilo: .porDefecto)]
+            leidos = [EstiloGuardado(id: Self.idPredeterminado, nombre: L("Predeterminado"), estilo: .porDefecto)]
             if datos != nil { apartar = true }
         }
         if let m = marcado, leidos.contains(where: { $0.id == m }) {
@@ -113,7 +113,7 @@ enum ErrorEstilos: Error { case esElDeLasNuevas, noExiste }
         var estilo = e
         estilo.zoomAutomatico = Estilo.porDefecto.zoomAutomatico
         estilo.camara.espejo = Estilo.porDefecto.camara.espejo
-        let nuevo = EstiloGuardado(id: Self.idNuevo(), nombre: Self.limpio(nombre) ?? "Mi estilo", estilo: estilo)
+        let nuevo = EstiloGuardado(id: Self.idNuevo(), nombre: Self.limpio(nombre) ?? L("Mi estilo"), estilo: estilo)
         estilos.append(nuevo)
         try escribir()
         return nuevo

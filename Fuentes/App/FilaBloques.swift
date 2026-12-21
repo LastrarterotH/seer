@@ -60,32 +60,32 @@ struct FilaDeZoom: View {
     @ViewBuilder private var fila: some View {
         let duracion = modelo.eventos.duracion
         HStack(spacing: 12) {
-            CampoNumero(modelo: modelo, etiqueta: "Nivel", valor: f.nivel, unidad: "×", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+            CampoNumero(modelo: modelo, etiqueta: L("Nivel"), valor: f.nivel, unidad: "×", dibujada: dibujada, mostrarEtiqueta: etiquetas,
                         leer: confirmarCampoNivel, paso: { v, flecha, mayusculas in pasoCampoNivel(v, flecha: flecha, mayusculas: mayusculas) }) { n, r in
                 modelo.cambiarNivelZoom(i, n, enRafaga: r)
             }
             Segmentos(opciones: [
-                .init(titulo: "Sigue al mouse", encendida: f.sigueMouse) { modelo.cambiarModoZoom(i, .sigueMouse) },
-                .init(titulo: "Fijo", encendida: !f.sigueMouse) { modelo.fijarZoom(i) },
+                .init(titulo: L("Sigue al mouse"), encendida: f.sigueMouse) { modelo.cambiarModoZoom(i, .sigueMouse) },
+                .init(titulo: L("Fijo"), encendida: !f.sigueMouse) { modelo.fijarZoom(i) },
             ], compacto: !etiquetas)
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].inicio,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].inicio,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioZoom(i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.zooms[i].fin,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinZoom(i, t, enRafaga: r)
             }
-            CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
-                        ayuda: "Cuánto tarda el zoom en entrar y en salir",
+            CampoNumero(modelo: modelo, etiqueta: L("Transición"), valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+                        ayuda: L("Cuánto tarda el zoom en entrar y en salir"),
                         leer: confirmarCampoTransicion, paso: { v, flecha, mayusculas in pasoCampoTransicion(v, flecha: flecha, mayusculas: mayusculas) }) { s, r in
                 modelo.cambiarTransicionZoom(i, s, enRafaga: r)
             }
-            BotonFila(titulo: "Aplicar a todos") { modelo.aplicarZoomATodos(desde: i) }
-                .help("Copia el nivel y la transición a todos los zooms")
+            BotonFila(titulo: L("Aplicar a todos")) { modelo.aplicarZoomATodos(desde: i) }
+                .help(L("Copia el nivel y la transición a todos los zooms"))
             BotonFila(titulo: botonActivar(todosDesactivados: !f.activo)) { modelo.ejecutar(.activarVarios(.zoom, [i], !f.activo)) }
-                .help("Desactivado, el zoom queda en la barra pero no se aplica al video")
-            BotonFila(titulo: "Quitar zoom", tecla: "⌫") { modelo.ejecutar(.quitarZoom(i)) }
+                .help(L("Desactivado, el zoom queda en la barra pero no se aplica al video"))
+            BotonFila(titulo: L("Quitar zoom"), tecla: "⌫") { modelo.ejecutar(.quitarZoom(i)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -115,19 +115,19 @@ struct FilaDeTapar: View {
                 .init(titulo: nombreEstiloTapar(e), encendida: f.estilo == e) { modelo.cambiarEstiloTapar(i, e) }
             }, compacto: !etiquetas)
             .help(ayudaEstilosTapar)
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].inicio,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].inicio,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioTapar(i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.bloquesTapar[i].fin,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinTapar(i, t, enRafaga: r)
             }
-            BotonFila(titulo: "Agregar zona") { modelo.agregarZonaTapar(i) }
-                .help("Tapa otra parte de la pantalla durante esta misma tapa")
+            BotonFila(titulo: L("Agregar zona")) { modelo.agregarZonaTapar(i) }
+                .help(L("Tapa otra parte de la pantalla durante esta misma tapa"))
             BotonFila(titulo: botonActivar(todosDesactivados: !f.activo)) { modelo.ejecutar(.activarVarios(.tapar, [i], !f.activo)) }
-                .help("Desactivada, la tapa queda en la barra pero no tapa nada")
-            BotonFila(titulo: "Quitar tapa", tecla: "⌫") { modelo.ejecutar(.quitarTapar(i)) }
+                .help(L("Desactivada, la tapa queda en la barra pero no tapa nada"))
+            BotonFila(titulo: L("Quitar tapa"), tecla: "⌫") { modelo.ejecutar(.quitarTapar(i)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -171,16 +171,16 @@ struct FilaDeSubtitulo: View {
                 .onChange(of: escribiendo) { _, ahora in if !ahora { confirmar() } }
                 .onAppear { texto = f.texto }
                 .onChange(of: f.texto) { _, nuevo in if !escribiendo { texto = nuevo } }
-                .accessibilityLabel("Texto del subtítulo")
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", valor: modelo.proyecto.bloquesSubtitulos[i].inicio,
+                .accessibilityLabel(L("Texto del subtítulo"))
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), valor: modelo.proyecto.bloquesSubtitulos[i].inicio,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioSubtitulo(i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", valor: modelo.proyecto.bloquesSubtitulos[i].fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), valor: modelo.proyecto.bloquesSubtitulos[i].fin,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinSubtitulo(i, t, enRafaga: r)
             }
-            BotonFila(titulo: "Quitar", tecla: "⌫") { modelo.ejecutar(.quitarSubtitulo(i)) }
+            BotonFila(titulo: L("Quitar"), tecla: "⌫") { modelo.ejecutar(.quitarSubtitulo(i)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -201,7 +201,7 @@ struct FilaDeGrupo: View {
             BotonFila(titulo: botonActivar(todosDesactivados: f.todosDesactivados)) {
                 modelo.ejecutar(.activarVarios(f.barra, f.indices, f.todosDesactivados))
             }
-            BotonFila(titulo: "Quitar", tecla: "⌫") { modelo.ejecutar(.quitarVarios(f.barra, f.indices)) }
+            BotonFila(titulo: L("Quitar"), tecla: "⌫") { modelo.ejecutar(.quitarVarios(f.barra, f.indices)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -231,7 +231,7 @@ private struct GrupoEsquinas: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Esquina " + nombreEsquinaCompleto(e))
+                        .help(L("Esquina \(nombreEsquinaCompleto(e))"))
                         .accessibilityLabel(nombreEsquinaCompleto(e))
                     }
                 }
@@ -240,7 +240,7 @@ private struct GrupoEsquinas: View {
         .padding(3)
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Esquina")
+        .accessibilityLabel(L("Esquina"))
         .fixedSize()
     }
 }
@@ -269,30 +269,30 @@ struct FilaDeCamara: View {
         let duracion = modelo.eventos.duracion, esquina = esquinaActual
         HStack(spacing: 12) {
             HStack(spacing: 6) {
-                if etiquetas { Text("Posición").font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
+                if etiquetas { Text(L("Posición")).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color) }
                 Segmentos(opciones: [
-                    .init(titulo: "Grande", encendida: f.posicion == .grande) { modelo.cambiarPosicionCamara(i, .grande) },
-                    .init(titulo: "Esquina", encendida: esquina != nil) {
+                    .init(titulo: L("Grande"), encendida: f.posicion == .grande) { modelo.cambiarPosicionCamara(i, .grande) },
+                    .init(titulo: L("Esquina"), encendida: esquina != nil) {
                         // Venía de otra posición: la inferior derecha, como en un bloque nuevo.
                         if esquina == nil { modelo.cambiarPosicionCamara(i, .esquina(.inferiorDerecha)) }
                     },
-                    .init(titulo: "Oculta", encendida: f.posicion == .oculta) { modelo.cambiarPosicionCamara(i, .oculta) },
+                    .init(titulo: L("Oculta"), encendida: f.posicion == .oculta) { modelo.cambiarPosicionCamara(i, .oculta) },
                 ], compacto: !etiquetas)
             }
             .fixedSize()
             if esquina != nil {
                 GrupoEsquinas(actual: esquina) { modelo.cambiarPosicionCamara(i, .esquina($0)) }
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].inicio,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].inicio,
                               activo: f.empiezaActiva, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioCamara(i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), mostrarEtiqueta: etiquetas, valor: modelo.proyecto.camara[i].fin,
                               activo: f.terminaActiva, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinCamara(i, t, enRafaga: r)
             }
-            CampoNumero(modelo: modelo, etiqueta: "Transición", valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
-                        ayuda: "Cuánto tarda la cámara en llegar a esta posición",
+            CampoNumero(modelo: modelo, etiqueta: L("Transición"), valor: f.transicion, unidad: "s", dibujada: dibujada, mostrarEtiqueta: etiquetas,
+                        ayuda: L("Cuánto tarda la cámara en llegar a esta posición"),
                         leer: confirmarCampoTransicion, paso: { v, flecha, mayusculas in pasoCampoTransicion(v, flecha: flecha, mayusculas: mayusculas) }) { s, r in
                 modelo.cambiarTransicionCamara(i, s, enRafaga: r)
             }
@@ -318,7 +318,7 @@ private struct CampoVolumen: View {
     let aplicar: (Int, Bool) -> Void
 
     var body: some View {
-        Campo(etiqueta: mostrarEtiqueta ? "Volumen" : nil) {
+        Campo(etiqueta: mostrarEtiqueta ? L("Volumen") : nil) {
             CajaCampo(etiqueta: etiqueta, texto: "\(valor)", ancho: 36, unidad: "%", dibujada: dibujada,
                       confirmar: { s in
                           let v = confirmarCampoPorcentaje(s, actual: valor, maximo: 200)
@@ -377,11 +377,11 @@ struct FilaDeTramo: View {
         let duracion = modelo.eventos.duracion
         let tramo = modelo.proyecto.tramos(carril)[i]
         HStack(spacing: 12) {
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", mostrarEtiqueta: etiquetas, valor: tramo.inicio,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Empieza"), mostrarEtiqueta: etiquetas, valor: tramo.inicio,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
                 modelo.fijarInicioTramo(carril, i, t, enRafaga: r)
             }
-            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", mostrarEtiqueta: etiquetas, valor: tramo.fin,
+            CampoTiempoEditor(modelo: modelo, etiqueta: L("Termina"), mostrarEtiqueta: etiquetas, valor: tramo.fin,
                               activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
                 modelo.fijarFinTramo(carril, i, t, enRafaga: r)
             }
@@ -389,19 +389,19 @@ struct FilaDeTramo: View {
                 modelo.cambiarVolumenTramo(carril, i, Double(v) / 100, enRafaga: r)
             }
             if let entrada = f.entrada, let salida = f.salida {
-                CampoFundido(modelo: modelo, etiqueta: "Entrada", valor: entrada, minimo: MusicaProyecto.fundidoTramoMinimo,
+                CampoFundido(modelo: modelo, etiqueta: L("Entrada"), valor: entrada, minimo: MusicaProyecto.fundidoTramoMinimo,
                              maximo: MusicaProyecto.fundidoTramoMaximo, ayuda: ayudaEntradaTramo, dibujada: dibujada,
                              mostrarEtiqueta: etiquetas) { s, r in
                     modelo.fijarFundidoTramo(carril, i, entrada: true, s, enRafaga: r)
                 }
-                CampoFundido(modelo: modelo, etiqueta: "Salida", valor: salida, minimo: MusicaProyecto.fundidoTramoMinimo,
+                CampoFundido(modelo: modelo, etiqueta: L("Salida"), valor: salida, minimo: MusicaProyecto.fundidoTramoMinimo,
                              maximo: MusicaProyecto.fundidoTramoMaximo, ayuda: ayudaSalidaTramo, dibujada: dibujada,
                              mostrarEtiqueta: etiquetas) { s, r in
                     modelo.fijarFundidoTramo(carril, i, entrada: false, s, enRafaga: r)
                 }
             }
             BotonFila(titulo: f.botonSilencio, tecla: "S") { modelo.ejecutar(.alternarSilencio(carril, i)) }
-            BotonFila(titulo: "Quitar tramo", tecla: "⌫") { modelo.ejecutar(.quitarTramo(carril, i)) }
+            BotonFila(titulo: L("Quitar tramo"), tecla: "⌫") { modelo.ejecutar(.quitarTramo(carril, i)) }
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -446,9 +446,9 @@ struct FilaDeRangoAudio: View {
                 if enRafaga { return }
                 if v != 100 || modelo.rangoDeAudioPisaTramos { modelo.ponerTramoEnRango(volumen: Double(v) / 100) }
             }
-            BotonFila(titulo: "Silenciar", tecla: "S") { if let r = modelo.rango { modelo.ejecutar(.silenciarRango(r)) } }
-            if carril != .musica { BotonFila(titulo: "Cortar el rango", tecla: "⌫") { modelo.cortarRangoMarcado() } }
-            BotonFila(titulo: "Descartar rango", tecla: "esc") { modelo.rango = nil }
+            BotonFila(titulo: L("Silenciar"), tecla: "S") { if let r = modelo.rango { modelo.ejecutar(.silenciarRango(r)) } }
+            if carril != .musica { BotonFila(titulo: L("Cortar el rango"), tecla: "⌫") { modelo.cortarRangoMarcado() } }
+            BotonFila(titulo: L("Descartar rango"), tecla: "esc") { modelo.rango = nil }
             if ayuda {
                 Text(ayudaRangoMusica).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
             }
@@ -465,15 +465,15 @@ struct FilaDeMusica: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CampoFundido(modelo: modelo, etiqueta: "Entrada", valor: f.entrada, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
+            CampoFundido(modelo: modelo, etiqueta: L("Entrada"), valor: f.entrada, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
                          ayuda: ayudaEntradaMusica, dibujada: dibujada) { s, r in
                 modelo.fijarFundidoMusica(entrada: true, s, enRafaga: r)
             }
-            CampoFundido(modelo: modelo, etiqueta: "Salida", valor: f.salida, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
+            CampoFundido(modelo: modelo, etiqueta: L("Salida"), valor: f.salida, minimo: 0, maximo: MusicaProyecto.fundidoPuntaMaximo,
                          ayuda: ayudaSalidaMusica, dibujada: dibujada) { s, r in
                 modelo.fijarFundidoMusica(entrada: false, s, enRafaga: r)
             }
-            BotonFila(titulo: "Dividir", tecla: "C") { modelo.ejecutar(.dividirMusica) }
+            BotonFila(titulo: L("Dividir"), tecla: "C") { modelo.ejecutar(.dividirMusica) }
                 .help(ayudaDividirMusica)
             if ayuda {
                 Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)

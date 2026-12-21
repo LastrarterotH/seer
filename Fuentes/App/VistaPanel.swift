@@ -121,7 +121,7 @@ private struct FilaGrabar: View {
                 } else {
                     Circle().fill(Diseno.rojo).frame(width: 28, height: 28)
                 }
-                Text(parar ? "Parar" : "Grabar")
+                Text(parar ? L("Parar") : L("Grabar"))
                     .font(Diseno.letra(24, .bold))
                     .tracking(Diseno.espaciado(-0.02, 24))
                     .altoDeLinea(28)            // en la captura la fila mide 62 pt: manda el punto de 28
@@ -282,7 +282,7 @@ private struct MiniaturaCamara: View {
                 VistaCamara(camara: p.camara, espejo: p.camaraEspejo).id(String(describing: p.camara))
             } else {
                 Diseno.suave.overlay {
-                    if puedeVer { Text("Ver").font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris) }
+                    if puedeVer { Text(L("Ver")).font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris) }
                 }
             }
         }
@@ -292,7 +292,7 @@ private struct MiniaturaCamara: View {
         if puedeVer {
             Button { modelo.camaraALaVista.toggle() } label: { recuadro.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(modelo.camaraALaVista ? "Dejar de ver la cámara" : "Ver la cámara")
+                .accessibilityLabel(modelo.camaraALaVista ? L("Dejar de ver la cámara") : L("Ver la cámara"))
         } else {
             recuadro.accessibilityHidden(true)
         }
@@ -315,7 +315,7 @@ private struct RecuadroMicrofono: View {
                         }
                     }
                 } else {
-                    Text("Probar").font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris)
+                    Text(L("Probar")).font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris)
                 }
             }
             .frame(width: 58, height: 38)
@@ -325,7 +325,7 @@ private struct RecuadroMicrofono: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(probando ? "Dejar de probar el micrófono" : "Probar el micrófono")
+        .accessibilityLabel(probando ? L("Dejar de probar el micrófono") : L("Probar el micrófono"))
     }
 }
 
@@ -378,7 +378,7 @@ private struct ListaAudio: View {
         .disabled(f.atenuada)
         .opacity(f.atenuada ? 0.4 : 1)
         .accessibilityLabel(f.nombre)
-        .accessibilityValue(f.encendida ? "encendido" : "apagado")
+        .accessibilityValue(f.encendida ? L("encendido") : L("apagado"))
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -457,7 +457,7 @@ private struct DatosFuente {
         case .pantalla:
             anchoPx = delPanel?.anchoPx ?? 0
             altoPx = delPanel?.altoPx ?? 0
-            (titulo, detalle) = filaFuente(.pantalla, pantalla: delPanel?.nombre ?? "Pantalla",
+            (titulo, detalle) = filaFuente(.pantalla, pantalla: delPanel?.nombre ?? L("Pantalla"),
                                            anchoPx: anchoPx, altoPx: altoPx, ventana: nil)
         case .ventana:
             anchoPx = 0; altoPx = 0
@@ -468,9 +468,9 @@ private struct DatosFuente {
 
 private func nombreDispositivo(_ d: Dispositivo, en lista: [Opcion], femenino: Bool) -> String {
     switch d {
-    case .ninguno: return femenino ? "Ninguna" : "Ninguno"
-    case .predeterminado: return femenino ? "Predeterminada" : "Predeterminado"
-    case .id(let id): return lista.first { $0.id == id }?.nombre ?? (femenino ? "No conectada" : "No conectado")
+    case .ninguno: return femenino ? L("Ninguna") : L("Ninguno")
+    case .predeterminado: return femenino ? L("Predeterminada") : L("Predeterminado")
+    case .id(let id): return lista.first { $0.id == id }?.nombre ?? (femenino ? L("No conectada") : L("No conectado"))
     }
 }
 
@@ -620,7 +620,7 @@ private struct PanelListo: View {
             Spacer(minLength: 0)
             if p.fuente != .pantalla {
                 Button { volverAElegir() } label: {
-                    Text("Volver a elegir").font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).padding(.bottom, 11).contentShape(Rectangle())
+                    Text(L("Volver a elegir")).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).padding(.bottom, 11).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -666,7 +666,7 @@ private struct PanelListo: View {
             if p.fuente == .zona {
                 // "Ver" muestra el marco en su lugar; si la zona ya no cabe, lo que sigue es elegir otra.
                 Button { if d.zonaFuera { volverAElegir() } else { modelo.acciones.verZona() } } label: {
-                    Text(d.zonaFuera ? "Volver a elegir" : "Ver").font(Diseno.letra(12.5, .medium)).lineaCSS(12.5)
+                    Text(d.zonaFuera ? L("Volver a elegir") : L("Ver")).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5)
                         .padding(.vertical, 4).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -719,7 +719,7 @@ private struct PanelListo: View {
 
     /// El botón de una fila (`.celda .link`): "Elegir" abre la lista; "Abrir Ajustes" lleva al permiso.
     private func botonNota(_ n: NotaEntrada, lista: Desplegada, medio: AVMediaType) -> some View {
-        Enlace(texto: n.boton == .elegir ? "Elegir" : "Abrir Ajustes") {
+        Enlace(texto: n.boton == .elegir ? L("Elegir") : L("Abrir Ajustes")) {
             if n.boton == .elegir { desplegada = desplegada == lista ? nil : lista }
             else { modelo.acciones.abrirAjustesDelSistema(Permisos.enlace(medio)) }
         }
@@ -736,12 +736,12 @@ private struct PanelListo: View {
         let conRecuadro = p.microfono != .ninguno && nota == nil
         return HStack(alignment: .top, spacing: 0) {     // los 8 pt van en el recuadro: con spacing 8 serían 16 (a cada lado del Spacer)
             VStack(alignment: .leading, spacing: 0) {
-                Rotulo(texto: "Micrófono")
+                Rotulo(texto: L("Micrófono"))
                 if p.microfono == .ninguno {
                     Valor(texto: nombreDispositivo(.ninguno, en: [], femenino: false), apagado: true)
                 } else {
                     selector(nombreEnCelda(p.microfono, en: modelo.microfonos, femenino: false, predeterminado: modelo.microfonoPredeterminado), apagado: false,
-                             lista: .microfono, etiqueta: "Micrófono")
+                             lista: .microfono, etiqueta: L("Micrófono"))
                 }
                 if let nota {
                     if let n = nota.nota { textoNota(n).padding(.top, 3) }
@@ -762,7 +762,7 @@ private struct PanelListo: View {
         let conVida = p.camara != .ninguno && nota == nil
         return HStack(alignment: .top, spacing: 0) {     // los 8 pt van en el recuadro: con spacing 8 serían 16 (a cada lado del Spacer)
             VStack(alignment: .leading, spacing: 0) {
-                Rotulo(texto: "Cámara")
+                Rotulo(texto: L("Cámara"))
                 if p.camara == .ninguno {
                     Valor(texto: nombreDispositivo(.ninguno, en: [], femenino: true), apagado: true)
                 } else if ausente {
@@ -770,7 +770,7 @@ private struct PanelListo: View {
                     if let n = nota?.nota { textoNota(n) }
                 } else {
                     selector(nombreEnCelda(p.camara, en: modelo.camaras, femenino: true, predeterminado: modelo.camaraPredeterminada), apagado: false,
-                             lista: .camara, etiqueta: "Cámara")
+                             lista: .camara, etiqueta: L("Cámara"))
                 }
                 if let nota {
                     if !ausente, let n = nota.nota { textoNota(n).padding(.top, 3) }
@@ -779,7 +779,7 @@ private struct PanelListo: View {
                     Button { modelo.preferencias.camaraEspejo.toggle() } label: {
                         HStack(spacing: 6) {
                             Interruptor(encendido: p.camaraEspejo)
-                            Text("Espejo").font(Diseno.letra(12)).lineaCSS(12)
+                            Text(L("Espejo")).font(Diseno.letra(12)).lineaCSS(12)
                         }
                         .contentShape(Rectangle())
                     }
@@ -804,8 +804,8 @@ private struct PanelListo: View {
             desplegada = nil
         }
         var filas = [
-            ListaDesplegada.Fila(id: "ninguno", nombre: camara ? "Ninguna" : "Ninguno", marcada: actual == .ninguno) { poner(.ninguno) },
-            ListaDesplegada.Fila(id: "predeterminado", nombre: camara ? "Predeterminada" : "Predeterminado",
+            ListaDesplegada.Fila(id: "ninguno", nombre: camara ? L("Ninguna") : L("Ninguno"), marcada: actual == .ninguno) { poner(.ninguno) },
+            ListaDesplegada.Fila(id: "predeterminado", nombre: camara ? L("Predeterminada") : L("Predeterminado"),
                                  marcada: actual == .predeterminado) { poner(.predeterminado) },
         ]
         filas += opciones.map { o in
@@ -862,11 +862,11 @@ private struct PanelListo: View {
     private var filaAudio: some View {
         HStack(alignment: .bottom, spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Rotulo(texto: "Audio de apps").fixedSize()
+                Rotulo(texto: L("Audio de apps")).fixedSize()
                 Group {
                     switch p.audio {
-                    case .ninguno: Valor(texto: "Sin audio", apagado: true)
-                    case .sistema: Valor(texto: "Todo el sistema")
+                    case .ninguno: Valor(texto: L("Sin audio"), apagado: true)
+                    case .sistema: Valor(texto: L("Todo el sistema"))
                     case .apps(let ids): valoresAudio(ids)
                     }
                 }
@@ -878,9 +878,9 @@ private struct PanelListo: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { anchoValoresAudio = $0 }
                 }
             }
-            Enlace(texto: "Cambiar") { desplegada = desplegada == .audio ? nil : .audio }
+            Enlace(texto: L("Cambiar")) { desplegada = desplegada == .audio ? nil : .audio }
                 .fixedSize()
-                .accessibilityLabel("Cambiar el audio de apps")
+                .accessibilityLabel(L("Cambiar el audio de apps"))
         }
         .padding(EdgeInsets(top: 11, leading: Diseno.margen, bottom: 12, trailing: Diseno.margen))
         .filete(.bottom, Diseno.linea)
@@ -890,9 +890,9 @@ private struct PanelListo: View {
 
     private var textoAccesibleAudio: String {
         switch p.audio {
-        case .ninguno: return "Audio de apps: sin audio"
-        case .sistema: return "Audio de apps: todo el sistema"
-        case .apps(let ids): return "Audio de apps: " + ids.map { modelo.nombresApps[$0] ?? $0 }.joined(separator: ", ")
+        case .ninguno: return L("Audio de apps: sin audio")
+        case .sistema: return L("Audio de apps: todo el sistema")
+        case .apps(let ids): return L("Audio de apps: ") + ids.map { modelo.nombresApps[$0] ?? $0 }.joined(separator: ", ")
         }
     }
 
@@ -900,7 +900,7 @@ private struct PanelListo: View {
         let ids = elegidas
         let atenuadas = appsAtenuadas(p.audio)
         let alternarApp = { (id: String) in modelo.preferencias.audio = alternar(app: id, en: modelo.preferencias.audio) }
-        let sistema = ListaAudio.Fila(id: "sistema", nombre: "Todo el sistema", glifo: .altavoz, encendida: p.audio == .sistema) {
+        let sistema = ListaAudio.Fila(id: "sistema", nombre: L("Todo el sistema"), glifo: .altavoz, encendida: p.audio == .sistema) {
             modelo.preferencias.audio = alternarSistema(modelo.preferencias.audio)
         }
         var apps = modelo.apps.map { o in
@@ -941,8 +941,8 @@ private struct PanelListo: View {
         HStack {
             Text(texto(.atajoOcupado(p.atajo.texto))).font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris)
             Spacer(minLength: 8)
-            Enlace(texto: "Cambiar") { modelo.acciones.abrirAjustesEnAtajo() }
-                .accessibilityLabel("Cambiar el atajo")
+            Enlace(texto: L("Cambiar")) { modelo.acciones.abrirAjustesEnAtajo() }
+                .accessibilityLabel(L("Cambiar el atajo"))
         }
         .padding(EdgeInsets(top: 6, leading: Diseno.margen, bottom: 7, trailing: Diseno.margen))
         .filete(.bottom, Diseno.linea)
@@ -981,7 +981,7 @@ private struct PanelListo: View {
             Button { modelo.acciones.abrirAjustes() } label: {
                 HStack(spacing: 6) {
                     Icono(glifo: .engranaje, tamano: 14)
-                    Text("Ajustes").lineaCSS(12.5)
+                    Text(L("Ajustes")).lineaCSS(12.5)
                 }
                 .contentShape(Rectangle())
             }
@@ -989,15 +989,15 @@ private struct PanelListo: View {
             Button { modelo.acciones.abrirGrabaciones() } label: {
                 HStack(spacing: 6) {
                     Icono(glifo: .grilla, tamano: 14)
-                    Text("Grabaciones").lineaCSS(12.5)
+                    Text(L("Grabaciones")).lineaCSS(12.5)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(.leading, 18)
-            .accessibilityLabel("Abrir la ventana de grabaciones")
+            .accessibilityLabel(L("Abrir la ventana de grabaciones"))
             Spacer(minLength: 8)
-            Button { modelo.acciones.salir() } label: { Text("Salir").lineaCSS(12.5).contentShape(Rectangle()) }
+            Button { modelo.acciones.salir() } label: { Text(L("Salir")).lineaCSS(12.5).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
         }
         .font(Diseno.letra(12.5))
@@ -1036,7 +1036,7 @@ struct FilaGrabacionVista: View {
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: "Editar") { modelo.acciones.abrirEditor(grabacion.carpeta) }
             Button { modelo.acciones.abrirEditor(grabacion.carpeta) } label: {
-                Text("Editar")
+                Text(L("Editar"))
                     .font(Diseno.letra(12.5, .medium))
                     .padding(.horizontal, 10)
                     .frame(height: 24)
@@ -1051,7 +1051,7 @@ struct FilaGrabacionVista: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Más acciones")
+            .accessibilityLabel(L("Más acciones"))
         }
         .task(id: grabacion.carpeta) { modelo.pedirMiniatura(de: grabacion.carpeta) }
         .frame(height: conFilete ? 45 : 46)
@@ -1072,7 +1072,7 @@ struct FilaGrabacionVista: View {
     }
 
     private var etiquetaRescatada: some View {
-        Text("Rescatada")
+        Text(L("Rescatada"))
             .font(Diseno.letra(10.5, .semibold))
             .tracking(Diseno.espaciado(0.01, 10.5))
             .padding(.horizontal, 6)
@@ -1105,8 +1105,8 @@ enum MenuGrabacion {
         let sinPapelera = modelo.motivoSinPapelera(carpeta).map { texto($0) }
         // Con "…": abre el panel de guardar (el botón de la tarjeta, que hace lo mismo, va sin él para caber).
         menu.addItem(Item(etiqueta(.exportar) + "…", activo: sinExportar == nil, motivo: sinExportar) { acciones.exportar(carpeta) })
-        menu.addItem(Item("Mostrar en el Finder") { acciones.mostrarEnFinder(carpeta) })
-        menu.addItem(Item("Mandar a la Papelera…", activo: sinPapelera == nil, motivo: sinPapelera) { acciones.mandarALaPapelera(carpeta) })
+        menu.addItem(Item(L("Mostrar en el Finder")) { acciones.mostrarEnFinder(carpeta) })
+        menu.addItem(Item(L("Mandar a la Papelera…"), activo: sinPapelera == nil, motivo: sinPapelera) { acciones.mandarALaPapelera(carpeta) })
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }
@@ -1147,17 +1147,17 @@ private struct PanelGrabando: View {
                 .altoDeLinea(80)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(EdgeInsets(top: 2, leading: Diseno.margen, bottom: 14, trailing: Diseno.margen))
-                .accessibilityLabel("\(enPausa ? TextoPausa.enPausa + ": " : "")Tiempo grabado: \(textoReloj(segundos: modelo.segundos))")
+                .accessibilityLabel(L("\(enPausa ? TextoPausa.enPausa + ": " : "")Tiempo grabado: \(textoReloj(segundos: modelo.segundos))"))
 
             HStack(alignment: .top, spacing: 0) {
                 celda(nombreTipo(p.fuente), valorFuente(d, p), izquierda: Diseno.margen, derecha: Diseno.margen)
                     .frame(width: 128, alignment: .leading)
                 separador
-                celda("Micrófono", nombreEnCelda(modelo.microfonoEnGrabacion ?? p.microfono, en: modelo.microfonos, femenino: false, predeterminado: modelo.microfonoPredeterminado),
+                celda(L("Micrófono"), nombreEnCelda(modelo.microfonoEnGrabacion ?? p.microfono, en: modelo.microfonos, femenino: false, predeterminado: modelo.microfonoPredeterminado),
                       apagado: p.microfono == .ninguno, reducible: true, izquierda: 16, derecha: 12, medidor: p.microfono != .ninguno)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 separador
-                celda("Cámara", nombreEnCelda(p.camara, en: modelo.camaras, femenino: true, predeterminado: modelo.camaraPredeterminada),
+                celda(L("Cámara"), nombreEnCelda(p.camara, en: modelo.camaras, femenino: true, predeterminado: modelo.camaraPredeterminada),
                       apagado: p.camara == .ninguno, reducible: true, izquierda: 16, derecha: 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1170,7 +1170,7 @@ private struct PanelGrabando: View {
             }
             FilaGrabar(parar: true, atajo: p.atajo.texto) { modelo.acciones.parar() }
 
-            Text("Las opciones se cambian al parar.")
+            Text(L("Las opciones se cambian al parar."))
                 .font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(EdgeInsets(top: 11, leading: Diseno.margen, bottom: 13, trailing: Diseno.margen))
@@ -1180,7 +1180,7 @@ private struct PanelGrabando: View {
     private func valorFuente(_ d: DatosFuente, _ p: Preferencias) -> String {
         switch p.fuente {
         case .zona, .pantalla: return textoMedidas(d.anchoPx, d.altoPx)
-        case .ventana: return modelo.ventanaElegida?.app ?? "Ventana"
+        case .ventana: return modelo.ventanaElegida?.app ?? L("Ventana")
         }
     }
 

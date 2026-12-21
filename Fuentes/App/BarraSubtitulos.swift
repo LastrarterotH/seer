@@ -134,7 +134,7 @@ final class BarraSubtitulos: BarraLinea {
             m.rango = nil
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(ItemAccion("Quitar subtítulo") { m.ejecutar(.quitarSubtitulo(i)) })
+            menu.addItem(ItemAccion(L("Quitar subtítulo")) { m.ejecutar(.quitarSubtitulo(i)) })
             return menu
         default:
             return nil

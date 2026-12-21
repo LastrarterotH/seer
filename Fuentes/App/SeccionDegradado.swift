@@ -16,8 +16,8 @@ struct SeccionDegradado: View {
         let vigente = baseVigente(base, en: fondo)
         VStack(alignment: .leading, spacing: 0) {
             Segmentos(opciones: [
-                Segmentos.Opcion(titulo: "Dos colores", encendida: vigente == nil) { base = nil },
-                Segmentos.Opcion(titulo: "Desde un color", encendida: vigente != nil) {
+                Segmentos.Opcion(titulo: L("Dos colores"), encendida: vigente == nil) { base = nil },
+                Segmentos.Opcion(titulo: L("Desde un color"), encendida: vigente != nil) {
                     // Al entrar, la base es el primer color y el fondo pasa a su degradado, en un paso de deshacer.
                     guard vigente == nil else { return }
                     base = a
@@ -25,12 +25,12 @@ struct SeccionDegradado: View {
                 },
             ], lleno: true)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Cómo se arma el degradado")
+            .accessibilityLabel(L("Cómo se arma el degradado"))
             .padding(.top, 12)
             if let vigente {
-                TituloSeccionEstilo(texto: "Color base")
+                TituloSeccionEstilo(texto: L("Color base"))
                 HStack(spacing: 8) {
-                    PozoColor(titulo: "Color base", color: vigente, modelo: modelo, antes: { base = $0 }) { e, c in
+                    PozoColor(titulo: L("Color base"), color: vigente, modelo: modelo, antes: { base = $0 }) { e, c in
                         e.fondo = desde(c, angulo: angulo(e.fondo))
                     }
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
@@ -46,13 +46,13 @@ struct SeccionDegradado: View {
                 }
                 .padding(.top, 10)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Tonos")
-                AyudaEstilo(texto: "\(Marca.nombre) arma el degradado con dos tonos vecinos del color que elijas.")
+                .accessibilityLabel(L("Tonos"))
+                AyudaEstilo(texto: L("\(Marca.nombre) arma el degradado con dos tonos vecinos del color que elijas."))
                     .padding(.top, 8)
             } else {
-                TituloSeccionEstilo(texto: "Colores")
+                TituloSeccionEstilo(texto: L("Colores"))
                 HStack(spacing: 8) {
-                    PozoColor(titulo: "Primer color", color: a, modelo: modelo) { e, c in
+                    PozoColor(titulo: L("Primer color"), color: a, modelo: modelo) { e, c in
                         let (_, b, ang) = partes(e.fondo)
                         e.fondo = .degradado(c, b, angulo: ang)
                     }
@@ -62,7 +62,7 @@ struct SeccionDegradado: View {
                             e.fondo = .degradado(b, a, angulo: ang)
                         }
                     }
-                    PozoColor(titulo: "Segundo color", color: b, modelo: modelo) { e, c in
+                    PozoColor(titulo: L("Segundo color"), color: b, modelo: modelo) { e, c in
                         let (a, _, ang) = partes(e.fondo)
                         e.fondo = .degradado(a, c, angulo: ang)
                     }
@@ -70,7 +70,7 @@ struct SeccionDegradado: View {
             }
             AjusteEnFila(modelo: modelo, ajuste: .angulo, dibujada: dibujada)
                 .padding(.top, 10)
-            TituloSeccionEstilo(texto: "Preajustes")
+            TituloSeccionEstilo(texto: L("Preajustes"))
             GrillaColumnas(columnas: 4, separacionH: 7, separacionV: 7) {
                 ForEach(Array(ColoresMaqueta.preajustes.enumerated()), id: \.offset) { _, p in
                     let pa = rgbaDesdeHex(p.a) ?? a, pb = rgbaDesdeHex(p.b) ?? b
@@ -82,7 +82,7 @@ struct SeccionDegradado: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Preajustes")
+            .accessibilityLabel(L("Preajustes"))
         }
     }
 
@@ -159,7 +159,7 @@ private struct BotonInvertir: View {
     let accion: () -> Void
 
     var body: some View {
-        BotonIcono(lado: 28, ayuda: "Invertir los colores", accion: accion) {
+        BotonIcono(lado: 28, ayuda: L("Invertir los colores"), accion: accion) {
             IconoInvertir().stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                 .frame(width: 16, height: 16)
         }

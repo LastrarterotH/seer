@@ -121,13 +121,13 @@ enum EventoMusica: Equatable { case avance(Double), adelanto(URL, hasta: Double)
 enum ErrorPreparador: Error, Equatable { case cancelado, falla(String) }
 
 extension ErrorPreparador {
-    static let estiloNoDisponible = ErrorPreparador.falla("el estilo de música no está disponible")
-    static let versionNoDisponible = ErrorPreparador.falla("esa versión del estilo de música ya no se puede generar")
-    static let faltanMuestras = ErrorPreparador.falla("faltan los sonidos de los instrumentos")
-    static let fraseNoSeGenero = "no se pudo generar la música"
+    static let estiloNoDisponible = ErrorPreparador.falla(L("el estilo de música no está disponible"))
+    static let versionNoDisponible = ErrorPreparador.falla(L("esa versión del estilo de música ya no se puede generar"))
+    static let faltanMuestras = ErrorPreparador.falla(L("faltan los sonidos de los instrumentos"))
+    static let fraseNoSeGenero = L("no se pudo generar la música")
     static let noSeGenero = ErrorPreparador.falla(fraseNoSeGenero)
-    static let noSeGuardo = ErrorPreparador.falla("no se pudo guardar la música en el disco")
-    static let sinCarpeta = ErrorPreparador.falla("la carpeta de la grabación ya no existe")
+    static let noSeGuardo = ErrorPreparador.falla(L("no se pudo guardar la música en el disco"))
+    static let sinCarpeta = ErrorPreparador.falla(L("la carpeta de la grabación ya no existe"))
 }
 
 /// Genera un archivo: entrega bloques (izquierdo, derecho, cuántos) y mira `cancelado` antes de cada uno.

@@ -19,8 +19,8 @@ enum ErrorEmparejar: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cancelado: return "Se canceló la medición del volumen."
-        case .falla(let motivo): return "No se pudo medir el volumen: \(motivo)."
+        case .cancelado: return L("Se canceló la medición del volumen.")
+        case .falla(let motivo): return L("No se pudo medir el volumen: \(motivo).")
         }
     }
 }
@@ -30,7 +30,7 @@ enum ErrorEmparejar: Error, LocalizedError {
 func nivelesDeAudio(_ url: URL, cancelado: () -> Bool = { false }) throws -> [Double] {
     let asset = AVURLAsset(url: url)
     guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-        throw ErrorEmparejar.falla("\(url.lastPathComponent) no tiene audio")
+        throw ErrorEmparejar.falla(L("\(url.lastPathComponent) no tiene audio"))
     }
     let formatos = try esperarAsync { try await pista.load(.formatDescriptions) }
     let nativos = formatos.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame } ?? 1
@@ -41,10 +41,10 @@ func nivelesDeAudio(_ url: URL, cancelado: () -> Bool = { false }) throws -> [Do
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: tasa, AVNumberOfChannelsKey: canales,
         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
         AVLinearPCMIsBigEndianKey: false])
-    guard lector.canAdd(salida) else { throw ErrorEmparejar.falla("no se puede leer el audio") }
+    guard lector.canAdd(salida) else { throw ErrorEmparejar.falla(L("no se puede leer el audio")) }
     lector.add(salida)
     guard lector.startReading() else {
-        throw ErrorEmparejar.falla("no se pudo leer \(url.lastPathComponent): \(lector.error?.localizedDescription ?? "sin detalle")")
+        throw ErrorEmparejar.falla(L("no se pudo leer \(url.lastPathComponent): \(lector.error?.localizedDescription ?? L("sin detalle"))"))
     }
     defer { if lector.status == .reading { lector.cancelReading() } }
 
@@ -66,7 +66,7 @@ func nivelesDeAudio(_ url: URL, cancelado: () -> Bool = { false }) throws -> [Do
         let estado = parte.withUnsafeMutableBytes {
             CMBlockBufferCopyDataBytes(b, atOffset: 0, dataLength: n * 4, destination: $0.baseAddress!)
         }
-        guard estado == kCMBlockBufferNoErr else { throw ErrorEmparejar.falla("no se pudo copiar el audio") }
+        guard estado == kCMBlockBufferNoErr else { throw ErrorEmparejar.falla(L("no se pudo copiar el audio")) }
         for i in 0..<n {
             let x = Double(parte[i])
             suma += x * x
@@ -75,7 +75,7 @@ func nivelesDeAudio(_ url: URL, cancelado: () -> Bool = { false }) throws -> [Do
         }
     }
     if lector.status == .failed {
-        throw ErrorEmparejar.falla("falló la lectura de \(url.lastPathComponent): \(lector.error?.localizedDescription ?? "sin detalle")")
+        throw ErrorEmparejar.falla(L("falló la lectura de \(url.lastPathComponent): \(lector.error?.localizedDescription ?? L("sin detalle"))"))
     }
     if cuenta * 2 >= porBloque { cerrarBloque() }
     return niveles

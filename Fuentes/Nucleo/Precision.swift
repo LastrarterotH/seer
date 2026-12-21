@@ -176,7 +176,7 @@ func marcasRegla(_ v: VistaLinea, duracion: Double, fps: Int) -> [MarcaRegla] {
             if mayor {
                 if st < 1 {
                     let decimas = Int((t * 10).rounded())
-                    texto = "\(reglaEntero(decimas / 10)),\(decimas % 10)"
+                    texto = "\(reglaEntero(decimas / 10))\(Idioma.coma)\(decimas % 10)"
                 } else {
                     texto = reglaEntero(Int(t.rounded()))
                 }
@@ -265,14 +265,14 @@ struct AtajoEditor: Equatable {
 /// La fila de la maqueta. Solo se ve sin nada elegido, así que deja fuera las teclas que necesitan algo elegido
 /// (⌫ quitar, S silenciar, ⌥←→ mover el bloque): ahí solo darían un aviso. Siguen en la hoja de "?" (`atajosCompletos`).
 let atajosFila: [AtajoEditor] = [
-    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir", acciones: [.tecla(.reproducir)]),
-    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro", acciones: [.tecla(.cuadros(-1)), .tecla(.cuadros(1))]),
-    AtajoEditor(teclas: ["⇧", "←", "→"], texto: "Un segundo", acciones: [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))]),
-    AtajoEditor(teclas: ["C"], texto: "Dividir", acciones: [.tecla(.dividir)]),
-    AtajoEditor(teclas: ["Z"], texto: "Zoom", acciones: [.tecla(.zoom)]),
-    AtajoEditor(teclas: ["T"], texto: "Tapar", acciones: [.tecla(.tapar)]),
-    AtajoEditor(teclas: ["⌘Z"], texto: "Deshacer", acciones: [.deshacer]),
-    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa", acciones: [.tecla(.lupa(1)), .tecla(.lupa(-1))]),
+    AtajoEditor(teclas: [L("Espacio")], texto: L("Reproducir"), acciones: [.tecla(.reproducir)]),
+    AtajoEditor(teclas: ["←", "→"], texto: L("Un cuadro"), acciones: [.tecla(.cuadros(-1)), .tecla(.cuadros(1))]),
+    AtajoEditor(teclas: ["⇧", "←", "→"], texto: L("Un segundo"), acciones: [nil, .tecla(.segundos(-1)), .tecla(.segundos(1))]),
+    AtajoEditor(teclas: ["C"], texto: L("Dividir"), acciones: [.tecla(.dividir)]),
+    AtajoEditor(teclas: ["Z"], texto: L("Zoom"), acciones: [.tecla(.zoom)]),
+    AtajoEditor(teclas: ["T"], texto: L("Tapar"), acciones: [.tecla(.tapar)]),
+    AtajoEditor(teclas: ["⌘Z"], texto: L("Deshacer"), acciones: [.deshacer]),
+    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: L("Lupa"), acciones: [.tecla(.lupa(1)), .tecla(.lupa(-1))]),
 ]
 
 /// Las velocidades de `velocidadesRapidas` que caben en una tecla (un dígito entero).
@@ -280,21 +280,21 @@ private let teclasDeVelocidad: [Double] = velocidadesRapidas.filter { $0 == $0.r
 
 /// La tabla 3.5 del diseño.
 let atajosCompletos: [AtajoEditor] = [
-    AtajoEditor(teclas: ["Espacio"], texto: "Reproducir y pausar"),
-    AtajoEditor(teclas: ["←", "→"], texto: "Un cuadro"),
-    AtajoEditor(teclas: ["⇧←", "⇧→"], texto: "Un segundo"),
-    AtajoEditor(teclas: ["C"], texto: "Dividir en el cabezal (Contenido; Cámara si hay un bloque de cámara elegido)"),
-    AtajoEditor(teclas: ["⌫"], texto: "Quitar lo elegido"),
-    AtajoEditor(teclas: ["Z"], texto: "Agregar un zoom en el cabezal"),
-    AtajoEditor(teclas: ["T"], texto: "Tapar una zona desde el cabezal"),
-    AtajoEditor(teclas: ["S"], texto: "Silenciar el rango marcado (Audio)"),
-    AtajoEditor(teclas: ["⌥←", "⌥→"], texto: "Mover el bloque elegido un cuadro"),
-    AtajoEditor(teclas: ["⌘Z", "⇧⌘Z"], texto: "Deshacer y rehacer"),
-    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: "Lupa"),
+    AtajoEditor(teclas: [L("Espacio")], texto: L("Reproducir y pausar")),
+    AtajoEditor(teclas: ["←", "→"], texto: L("Un cuadro")),
+    AtajoEditor(teclas: ["⇧←", "⇧→"], texto: L("Un segundo")),
+    AtajoEditor(teclas: ["C"], texto: L("Dividir en el cabezal (Contenido; Cámara si hay un bloque de cámara elegido)")),
+    AtajoEditor(teclas: ["⌫"], texto: L("Quitar lo elegido")),
+    AtajoEditor(teclas: ["Z"], texto: L("Agregar un zoom en el cabezal")),
+    AtajoEditor(teclas: ["T"], texto: L("Tapar una zona desde el cabezal")),
+    AtajoEditor(teclas: ["S"], texto: L("Silenciar el rango marcado (Audio)")),
+    AtajoEditor(teclas: ["⌥←", "⌥→"], texto: L("Mover el bloque elegido un cuadro")),
+    AtajoEditor(teclas: ["⌘Z", "⇧⌘Z"], texto: L("Deshacer y rehacer")),
+    AtajoEditor(teclas: ["⌘+", "⌘−"], texto: L("Lupa")),
     AtajoEditor(teclas: teclasDeVelocidad.map { String(Int($0)) },
-                texto: "Velocidad " + teclasDeVelocidad.map { formatoVelocidad($0) }.joined(separator: ", ") + " del pedazo elegido"),
+                texto: L("Velocidad ") + teclasDeVelocidad.map { formatoVelocidad($0) }.joined(separator: ", ") + L(" del pedazo elegido")),
     AtajoEditor(teclas: ["J", "K", "L"],
-                texto: "Reproducir hacia atrás, pausar, reproducir; L otra vez acelera la vista previa (×2, ×4, ×8) sin cambiar el video"),
-    AtajoEditor(teclas: ["?"], texto: "Ver todos los atajos"),
-    AtajoEditor(teclas: ["Esc"], texto: "Soltar lo elegido"),
+                texto: L("Reproducir hacia atrás, pausar, reproducir; L otra vez acelera la vista previa (×2, ×4, ×8) sin cambiar el video")),
+    AtajoEditor(teclas: ["?"], texto: L("Ver todos los atajos")),
+    AtajoEditor(teclas: [L("Esc")], texto: L("Soltar lo elegido")),
 ]

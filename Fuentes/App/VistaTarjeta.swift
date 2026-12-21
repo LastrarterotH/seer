@@ -140,7 +140,7 @@ struct VistaTarjeta: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cerrar")
+                .accessibilityLabel(L("Cerrar"))
             }
         }
     }
@@ -210,7 +210,7 @@ struct VistaTarjeta: View {
             .frame(height: 2)
             .padding(.top, 12)
             .accessibilityElement()
-            .accessibilityLabel("Avance")
+            .accessibilityLabel(L("Avance"))
             .accessibilityValue(c.valor ?? "")
             HStack {
                 Text(c.cuerpo ?? "").font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris)

@@ -82,7 +82,7 @@ struct VistaBienvenida: View {
         }
         .frame(width: Self.ancho, height: Self.alto)
         .overlay(alignment: .topTrailing) {
-            Text("versión \(Marca.version)")
+            Text(L("versión \(Marca.version)"))
                 .font(Diseno.letra(11))
                 .foregroundStyle(Diseno.gris2)
                 .padding(.trailing, 16).padding(.top, 14)

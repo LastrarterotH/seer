@@ -102,13 +102,13 @@ func recorteBaseDelProyecto(_ proyecto: Proyecto, eventos: Eventos, en t: Double
 // MARK: Textos
 
 /// La nota de los ajustes del fondo que no hacen nada en las proporciones de redes.
-let textoLlenaElCuadro = "Llena el cuadro"
+let textoLlenaElCuadro = L("Llena el cuadro")
 
 /// La ayuda del selector de proporción.
-let ayudaProporcion = "9:16 es vertical, para Reels, TikTok y Shorts; 4:5, para el feed de Instagram. En las dos la grabación llena el cuadro y el recorte sigue al mouse"
+let ayudaProporcion = L("9:16 es vertical, para Reels, TikTok y Shorts; 4:5, para el feed de Instagram. En las dos la grabación llena el cuadro y el recorte sigue al mouse")
 
 /// La ayuda de la fila Cámara en 9:16.
-let ayudaCamaraAbajo = "Abajo: la pantalla arriba y la cámara abajo, a lo ancho. La fila Cámara decide cuándo se ve: oculta, la pantalla llena el cuadro; grande, la cámara llena el cuadro"
+let ayudaCamaraAbajo = L("Abajo: la pantalla arriba y la cámara abajo, a lo ancho. La fila Cámara decide cuándo se ve: oculta, la pantalla llena el cuadro; grande, la cámara llena el cuadro")
 
 /// La ayuda de la fila de un bloque de cámara con la cámara abajo.
-let ayudaFilaCamaraAbajo = "Con la cámara abajo, una esquina la pone abajo y grande llena el cuadro"
+let ayudaFilaCamaraAbajo = L("Con la cámara abajo, una esquina la pone abajo y grande llena el cuadro")

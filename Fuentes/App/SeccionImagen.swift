@@ -21,10 +21,10 @@ struct SeccionImagen: View {
         VStack(alignment: .leading, spacing: 0) {
             zona.padding(.top, 12)
             if fallo {
-                AyudaEstilo(texto: "No pude usar esa imagen. Prueba con otra en JPG, PNG o HEIC.").padding(.top, 8)
+                AyudaEstilo(texto: L("No pude usar esa imagen. Prueba con otra en JPG, PNG o HEIC.")).padding(.top, 8)
             }
             if !recientes.isEmpty {
-                TituloSeccionEstilo(texto: "Últimas usadas")
+                TituloSeccionEstilo(texto: L("Últimas usadas"))
                 GrillaColumnas(columnas: 2, separacionH: 8, separacionV: 10) {
                     ForEach(recientes, id: \.ruta) { r in
                         MiniaturaReciente(imagen: r, elegida: r.ruta == actual, dibujada: dibujada,
@@ -36,7 +36,7 @@ struct SeccionImagen: View {
                     }
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Últimas usadas")
+                .accessibilityLabel(L("Últimas usadas"))
             }
         }
     }
@@ -49,9 +49,9 @@ struct SeccionImagen: View {
                                  style: StrokeStyle(lineWidth: 1.4 * 22 / 16, lineCap: .round, lineJoin: .round))
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
-            BotonFila(titulo: "Elegir imagen…", accion: elegir)
-                .accessibilityLabel("Elegir imagen")
-            Text("o arrástrala aquí · JPG, PNG o HEIC").font(.system(size: 11.5)).foregroundStyle(PaletaEditor.gris.color)
+            BotonFila(titulo: L("Elegir imagen…"), accion: elegir)
+                .accessibilityLabel(L("Elegir imagen"))
+            Text(L("o arrástrala aquí · JPG, PNG o HEIC")).font(.system(size: 11.5)).foregroundStyle(PaletaEditor.gris.color)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 18).padding(.bottom, 16).padding(.horizontal, 12)
@@ -60,7 +60,7 @@ struct SeccionImagen: View {
         .contentShape(Rectangle())
         .modifier(SoltarImagen(activo: !dibujada, encima: $encima, usar: usar))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Imagen de fondo")
+        .accessibilityLabel(L("Imagen de fondo"))
     }
 
     /// "Elegir imagen…": el panel de abrir del sistema con JPG, PNG y HEIC, de a una.
@@ -69,7 +69,7 @@ struct SeccionImagen: View {
         p.allowedContentTypes = [.jpeg, .png, .heic]
         p.allowsMultipleSelection = false
         p.canChooseDirectories = false
-        p.prompt = "Elegir"
+        p.prompt = L("Elegir")
         let alElegir: (NSApplication.ModalResponse) -> Void = { r in
             guard r == .OK, let url = p.url else { return }
             MainActor.assumeIsolated { usar(url) }
@@ -155,7 +155,7 @@ private struct MiniaturaReciente: View {
         .accessibilityAction(named: "Quitar", quitar)
         .overlay(alignment: .topTrailing) { cruz }
         .onHover { encima = $0 }
-        .contextMenu { Button("Quitar", action: quitar) }
+        .contextMenu { Button(L("Quitar"), action: quitar) }
     }
 
     /// El "×": un círculo blanco de 16 pt con sombra suave, a 5 pt de la esquina de la miniatura y con 22 pt de zona de
@@ -180,7 +180,7 @@ private struct MiniaturaReciente: View {
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .animation(reducirMovimiento ? nil : .easeOut(duration: 0.12), value: visible)
-        .help("Quitar de las últimas usadas")
+        .help(L("Quitar de las últimas usadas"))
         .accessibilityHidden(true)
     }
 }

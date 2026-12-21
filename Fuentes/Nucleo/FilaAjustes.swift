@@ -76,19 +76,19 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
             velocidad: p.velocidad, velocidadActiva: !p.cortado,
             sonidoActivo: p.velocidad != 1 && !p.cortado,
             sonidoEfectivo: p.suena ? .acelerado : .silencio,
-            botonCorte: p.cortado ? "Recuperar" : "Cortar",
-            ayuda: p.cortado ? "No sale en el video final"
-                             : "En el video final dura \(formatoTiempo((p.fin - p.inicio) / p.velocidad))"))
+            botonCorte: p.cortado ? L("Recuperar") : L("Cortar"),
+            ayuda: p.cortado ? L("No sale en el video final")
+                             : L("En el video final dura \(formatoTiempo((p.fin - p.inicio) / p.velocidad))")))
     case .zoom(let i)?:
         guard proyecto.zooms.indices.contains(i) else { return .atajos }
         let z = proyecto.zooms[i]
         var sigue = true
         if case .fijo = z.modo { sigue = false }
         return .zoom(FilaZoom(
-            titulo: "Zoom \(i + 1)", duracion: dura(z.inicio, z.fin),
+            titulo: L("Zoom \(i + 1)"), duracion: dura(z.inicio, z.fin),
             nivel: z.nivel, sigueMouse: sigue,
             empieza: tf(z.inicio), termina: tf(z.fin), transicion: z.transicion,
-            ayuda: z.activo ? "En la vista previa: arrastra el recuadro o estira una esquina" : textoActivados(.zoom, 1, false),
+            ayuda: z.activo ? L("En la vista previa: arrastra el recuadro o estira una esquina") : textoActivados(.zoom, 1, false),
             activo: z.activo))
     case .camara(let i)?:
         let c = proyecto.camara
@@ -102,18 +102,18 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
             // Con la cámara abajo (9:16) no se arrastra: su lugar lo da el reparto (`repartoAbajo`). Hay bloques de cámara
             // solo si la grabación tiene cámara.
             ayuda: camaraAbajoAplica(proyecto.estilo, hayCamara: true) ? ayudaFilaCamaraAbajo
-                                                                       : "También puedes arrastrar la cámara en la vista previa"))
+                                                                       : L("También puedes arrastrar la cámara en la vista previa")))
     case .tramo(let carril, let i)?:
         let tramos = proyecto.tramos(carril)
         guard tramos.indices.contains(i) else { return .atajos }
         let t = tramos[i]
         let f = carril == .musica ? fundidos(de: t, carril: carril) : nil
         return .tramo(FilaTramo(
-            titulo: "Volumen de \(nombreCarril(carril).lowercased())", duracion: dura(t.inicio, t.fin),
+            titulo: L("Volumen de \(nombreCarril(carril).lowercased())"), duracion: dura(t.inicio, t.fin),
             empieza: tf(t.inicio), termina: tf(t.fin),
             volumen: Int((t.volumen * 100).rounded()),
-            botonSilencio: t.volumen == 0 ? "Devolver al 100 %" : "Silenciar",
-            ayuda: carril == .musica ? ayudaVolumenMusica : "0 % es silencio; 100 % es el volumen grabado",
+            botonSilencio: t.volumen == 0 ? L("Devolver al 100 %") : L("Silenciar"),
+            ayuda: carril == .musica ? ayudaVolumenMusica : L("0 % es silencio; 100 % es el volumen grabado"),
             entrada: f?.entrada, salida: f?.salida))
     case .musica?:
         guard let m = proyecto.audio.musica, m.encendida else { return .atajos }
@@ -139,7 +139,7 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
 }
 
 /// La ayuda del volumen en la pista de Música (un tramo o un rango).
-let ayudaVolumenMusica = "0 % es silencio; 100 % es el volumen normal de la música"
+let ayudaVolumenMusica = L("0 % es silencio; 100 % es el volumen normal de la música")
 
 /// ± 0,1 o, con ⇧, ± 0,5; al décimo y dentro de `minimo`…`maximo` (un fundido de la música).
 func pasoCampoFundido(_ s: Double, flecha: Int, mayusculas: Bool, minimo: Double, maximo: Double) -> Double {
@@ -246,7 +246,7 @@ func formatoNumero(_ x: Double) -> String {
     let c = x.isFinite ? Int((min(max(x, 0), 1000) * 100).rounded()) : 0
     let entero = c / 100, resto = c % 100
     if resto == 0 { return "\(entero)" }
-    return "\(entero),\(resto % 10 == 0 ? "\(resto / 10)" : (resto < 10 ? "0\(resto)" : "\(resto)"))"
+    return L("\(entero)\(Idioma.coma)\(resto % 10 == 0 ? "\(resto / 10)" : (resto < 10 ? "0\(resto)" : "\(resto)"))")
 }
 
 /// Lo escrito ("2,5", "×1,5", "2×", "1.5") limitado a 1,1…4, o `actual` si no se entiende.

@@ -26,21 +26,21 @@ func imagenIcono(_ e: EstadoIcono, latido: CGFloat = 1) -> NSImage {
         conOjo = true; conInsignia = hay
     case .cuenta(let n):
         conOjo = true; texto = "\(n)"
-        descripcion = "\(Marca.nombre): empieza en \(n)"
+        descripcion = L("\(Marca.nombre): empieza en \(n)")
     case .grabando(let t):
         conPunto = true; plantilla = false; texto = t; peso = .semibold
-        descripcion = "\(Marca.nombre): grabando, \(t)"
+        descripcion = L("\(Marca.nombre): grabando, \(t)")
     case .marcando(let t):
         conBandera = true; plantilla = false; texto = t; peso = .semibold
-        descripcion = "\(Marca.nombre): grabando, \(t), marcador puesto"
+        descripcion = L("\(Marca.nombre): grabando, \(t), marcador puesto")
     case .enPausa(let t):
         conPausa = true; plantilla = false; texto = t; peso = .semibold
         descripcion = "\(Marca.nombre): \(TextoPausa.enPausa.lowercased()), \(t)"
     case .exportando(let x, let hay):
         avance = max(0, min(1, x)); conInsignia = hay
-        descripcion = "\(Marca.nombre): exportando, \(Int((x * 100).rounded())) %"
+        descripcion = L("\(Marca.nombre): exportando, \(Int((x * 100).rounded())) %")
     }
-    if conInsignia { descripcion += ", hay un aviso sin ver" }
+    if conInsignia { descripcion += L(", hay un aviso sin ver") }
 
     let letra = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: peso)
     let medidaTexto = texto.map { NSAttributedString(string: $0, attributes: [.font: letra]).size() } ?? .zero

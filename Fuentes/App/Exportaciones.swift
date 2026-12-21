@@ -83,7 +83,7 @@ final class Exportaciones {
         panel.nameFieldStringValue = Exportados.nombrePropuesto(proyecto: UbicacionPaquete(carpeta).nombre)
         panel.directoryURL = propuesta
         panel.allowedContentTypes = [.mpeg4Movie]
-        panel.prompt = "Exportar"
+        panel.prompt = L("Exportar")
         panel.canCreateDirectories = true
         let elegido: (NSApplication.ModalResponse) -> Void = { respuesta in
             guard respuesta == .OK, let url = panel.url else { return }
@@ -207,7 +207,7 @@ final class Exportaciones {
         let paquete = ubicacion.url
         if !recordarVideoEnEditor(paquete, destino) {
             do { try Exportados.recordar(destino, en: paquete) }
-            catch { Principal.anotar(paquete, "No pude recordar el video exportado: \(detalleTecnico(error))") }
+            catch { Principal.anotar(paquete, L("No pude recordar el video exportado: \(detalleTecnico(error))")) }
         }
         modelo.videosExportados[carpeta.path] = destino
         modelo.videosExportados[paquete.path] = destino
@@ -226,7 +226,7 @@ final class Exportaciones {
         if modelo.exportacion?.idTarjeta == id { modelo.exportacion = nil; self.control = nil }
         // Cancelar no es una falla; la tarjeta ya se quitó.
         guard !control.cancelada, let tarjeta = tarjetaDeExportacion(error) else { return }
-        Principal.anotar(carpeta, "No se pudo exportar: \(detalleTecnico(error))")
+        Principal.anotar(carpeta, L("No se pudo exportar: \(detalleTecnico(error))"))
         modelo.tarjetas.mostrar(tarjeta, carpeta: carpeta, panelAbierto: modelo.panelAbierto)
     }
 
@@ -243,8 +243,8 @@ final class Exportaciones {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = textoPapelera(g)
-        a.addButton(withTitle: "Mandar a la Papelera")
-        a.addButton(withTitle: "Cancelar")
+        a.addButton(withTitle: L("Mandar a la Papelera"))
+        a.addButton(withTitle: L("Cancelar"))
         guard a.runModal() == .alertFirstButtonReturn else { return }
         // La persona pudo tardar en confirmar: se vuelve a comprobar.
         guard modelo.motivoSinPapelera(carpeta) == nil, !Grabaciones.enUso(carpeta) else { return }
@@ -253,7 +253,7 @@ final class Exportaciones {
             try FileManager.default.trashItem(at: carpeta, resultingItemURL: nil)
             modelo.tarjetas.quitar(carpeta: carpeta)
         } catch {
-            Principal.anotar(carpeta, "No se pudo mandar la grabación a la Papelera: \(error.localizedDescription)")
+            Principal.anotar(carpeta, L("No se pudo mandar la grabación a la Papelera: \(error.localizedDescription)"))
         }
         modelo.refrescarGrabaciones()
     }

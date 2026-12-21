@@ -67,7 +67,7 @@ final class VistaMarco: NSView {
     }
 
     private static func etiqueta(zona: CGRect, pantalla: CGRect, medidas: String, punto: NSColor) {
-        let texto = NSAttributedString(string: "Zona \(medidas)", attributes: [
+        let texto = NSAttributedString(string: L("Zona \(medidas)"), attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium),
             .foregroundColor: NSColor.white,
         ])

@@ -21,7 +21,7 @@ private struct PinturaZoom {
 @MainActor
 final class BarraZoom: BarraLinea {
     let alto: CGFloat = 54
-    let titulo = "Zoom", subtitulo = "Se crean en cada clic"
+    let titulo = L("Zoom"), subtitulo = L("Se crean en cada clic")
     let tono = PaletaEditor.Tono.zoom.cg
     let capa: CALayer = CapaDibujada()
     let cabecera: NSView?
@@ -197,7 +197,7 @@ final class BarraZoom: BarraLinea {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let cabe = m.proyecto.cabeZoom(en: t, duracion: m.eventos.duracion, fps: m.fps)
-        menu.addItem(ItemAccion("Agregar zoom aquí", activo: cabe) {
+        menu.addItem(ItemAccion(L("Agregar zoom aquí"), activo: cabe) {
             m.cabezal = t
             m.ejecutar(.agregarZoom)
         })
@@ -212,11 +212,11 @@ final class BarraZoom: BarraLinea {
         if case .fijo = z.modo { fijo = true }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Sigue al mouse", marcado: !fijo) { m.cambiarModoZoom(i, .sigueMouse) })
-        menu.addItem(ItemAccion("Fijo", marcado: fijo) { m.fijarZoom(i) })
+        menu.addItem(ItemAccion(L("Sigue al mouse"), marcado: !fijo) { m.cambiarModoZoom(i, .sigueMouse) })
+        menu.addItem(ItemAccion(L("Fijo"), marcado: fijo) { m.fijarZoom(i) })
         menu.addItem(.separator())
         menu.addItem(ItemAccion(itemActivar(.zoom, 1, todosDesactivados: !z.activo)) { m.ejecutar(.activarVarios(.zoom, [i], !z.activo)) })
-        menu.addItem(ItemAccion("Quitar zoom") { m.ejecutar(.quitarZoom(i)) })
+        menu.addItem(ItemAccion(L("Quitar zoom")) { m.ejecutar(.quitarZoom(i)) })
         return menu
     }
 
@@ -264,8 +264,8 @@ extension ModeloEditor {
 @MainActor
 final class CabeceraZoom: NSView {
     private let modelo: ModeloEditor
-    private let interruptor = InterruptorCabecera(rotulo: "Zoom automático")
-    private let campo = CampoChicoCabecera(rotulo: "Nivel por defecto", ancho: 37)
+    private let interruptor = InterruptorCabecera(rotulo: L("Zoom automático"))
+    private let campo = CampoChicoCabecera(rotulo: L("Nivel por defecto"), ancho: 37)
 
     init(modelo: ModeloEditor) {
         self.modelo = modelo
@@ -308,12 +308,12 @@ final class CabeceraZoom: NSView {
     }
 
     override func draw(_ r: NSRect) {
-        escribir("Zoom", x: 24, centroY: 17, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
+        escribir(L("Zoom"), x: 24, centroY: 17, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
         let f = NSFont.systemFont(ofSize: 11.5), chica = NSFont.systemFont(ofSize: 10.5)
-        let rotulo = "Nivel por defecto"
+        let rotulo = L("Nivel por defecto")
         let w = NSAttributedString(string: rotulo, attributes: [.font: chica]).size().width
         escribir(rotulo, x: campo.frame.minX - 8 - w, centroY: 17.5, chica, PaletaEditor.gris.ns)
-        escribir("Automático", x: 24 + InterruptorCabecera.tamano.width + 7, centroY: 37.5, f, PaletaEditor.texto.ns)
+        escribir(L("Automático"), x: 24 + InterruptorCabecera.tamano.width + 7, centroY: 37.5, f, PaletaEditor.texto.ns)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

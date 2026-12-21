@@ -40,7 +40,7 @@ struct PestanaFondo: View {
                     Segmentos.Opcion(titulo: t.nombre, encendida: t == tipo) { elegir(t) }
                 }, lleno: true)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Tipo de fondo")
+                .accessibilityLabel(L("Tipo de fondo"))
                 switch tipo {
                 case .galeria:
                     if case .galeria(let id) = fondo {
@@ -110,7 +110,7 @@ private struct GaleriaFondo: View {
             .frame(minHeight: 24)
             .padding(.top, 10).padding(.bottom, 8)
             if ids.isEmpty {
-                Text("Aún no tienes favoritos.\nPasa el mouse por un fondo y toca la estrella.")
+                Text(L("Aún no tienes favoritos.\nPasa el mouse por un fondo y toca la estrella."))
                     .font(.system(size: 12)).foregroundStyle(PaletaEditor.gris.color)
                     .multilineTextAlignment(.center).lineSpacing(12 * 0.45 - 2.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +195,7 @@ private struct BotonAzar: View {
                 IconoAzar().stroke(PaletaEditor.texto.color,
                                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                     .frame(width: 13, height: 13)
-                Text("Uno al azar").font(.system(size: 12, weight: .medium)).foregroundStyle(PaletaEditor.texto.color)
+                Text(L("Uno al azar")).font(.system(size: 12, weight: .medium)).foregroundStyle(PaletaEditor.texto.color)
             }
             .padding(.horizontal, 9)
             .frame(height: 24)
@@ -208,8 +208,8 @@ private struct BotonAzar: View {
         .opacity(activo ? 1 : 0.4)
         .disabled(!activo)
         .onHover { encima = $0 }
-        .help("Elige un fondo al azar de esta categoría")
-        .accessibilityLabel("Uno al azar")
+        .help(L("Elige un fondo al azar de esta categoría"))
+        .accessibilityLabel(L("Uno al azar"))
     }
 }
 
@@ -276,7 +276,7 @@ private struct MiniaturaGaleria: View {
             .help(nombre)
             .accessibilityLabel(nombre)
             .accessibilityAddTraits(elegida ? .isSelected : [])
-            .accessibilityAction(named: favorita ? "Quitar de favoritos" : "Agregar a favoritos", alternarFavorito)
+            .accessibilityAction(named: favorita ? L("Quitar de favoritos") : L("Agregar a favoritos"), alternarFavorito)
             if favorita || encima {
                 Button(action: alternarFavorito) {
                     Circle().fill(PaletaEditor.fondoEstrella.color)
@@ -298,7 +298,7 @@ private struct MiniaturaGaleria: View {
                 .buttonStyle(.plain)
                 .padding(.top, 3).padding(.trailing, 3)
                 .transition(.opacity)
-                .accessibilityLabel(favorita ? "Quitar \(nombre) de favoritos" : "Agregar \(nombre) a favoritos")
+                .accessibilityLabel(favorita ? L("Quitar \(nombre) de favoritos") : L("Agregar \(nombre) a favoritos"))
             }
         }
         .overlay {
@@ -358,7 +358,7 @@ private struct AvisoFondo: View, Equatable {
 
     var body: some View {
         if !FondoMotor.disponible(fondo, carpeta: carpeta) {
-            Text("No encontré este fondo. Mientras tanto se usa el degradado de \(Marca.nombre).")
+            Text(L("No encontré este fondo. Mientras tanto se usa el degradado de \(Marca.nombre)."))
                 .font(.system(size: 12)).foregroundStyle(PaletaEditor.gris.color)
                 .multilineTextAlignment(.center).lineSpacing(12 * 0.45 - 2.5)
                 .fixedSize(horizontal: false, vertical: true)
@@ -380,32 +380,32 @@ private struct AjustesFijosFondo: View {
         let estilo = modelo.proyecto.estilo
         // Redes: la grabación llena el cuadro y el fondo no se ve; los cuatro ajustes no hacen nada.
         let redes = estilo.proporcion.recortaLaGrabacion
-        let nota = redes ? textoLlenaElCuadro : desenfoqueAplica(estilo.fondo) ? nil : "Solo galería e imagen"
-        let notaBorde = redes ? textoLlenaElCuadro : grabacionLlegaAlBorde(estilo) ? "Llega al borde" : nil
+        let nota = redes ? textoLlenaElCuadro : desenfoqueAplica(estilo.fondo) ? nil : L("Solo galería e imagen")
+        let notaBorde = redes ? textoLlenaElCuadro : grabacionLlegaAlBorde(estilo) ? L("Llega al borde") : nil
         VStack(alignment: .leading, spacing: 9) {
             // El título arriba y las opciones a lo ancho: con cuatro, "Como la grabación" no cabe al lado del título.
             VStack(alignment: .leading, spacing: 5) {
-                Text("Proporción").font(.system(size: 12)).lineLimit(1).fixedSize()
+                Text(L("Proporción")).font(.system(size: 12)).lineLimit(1).fixedSize()
                 Segmentos(opciones: [
                     Segmentos.Opcion(titulo: "16:9", encendida: estilo.proporcion == .dieciseisNovenos) { fijar(.dieciseisNovenos) },
                     Segmentos.Opcion(titulo: "9:16", encendida: estilo.proporcion == .nueveDieciseis) { fijar(.nueveDieciseis) },
                     Segmentos.Opcion(titulo: "4:5", encendida: estilo.proporcion == .cuatroQuintos) { fijar(.cuatroQuintos) },
-                    Segmentos.Opcion(titulo: "Como la grabación", encendida: estilo.proporcion == .grabacion) { fijar(.grabacion) },
+                    Segmentos.Opcion(titulo: L("Como la grabación"), encendida: estilo.proporcion == .grabacion) { fijar(.grabacion) },
                 ], lleno: true)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Proporción")
+                .accessibilityLabel(L("Proporción"))
                 .help(ayudaProporcion)
             }
             // La cámara abajo: solo en 9:16 y si la grabación tiene cámara.
             if estilo.proporcion == .nueveDieciseis, modelo.eventos.camaraInicio != nil {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Cámara").font(.system(size: 12)).lineLimit(1).fixedSize()
+                    Text(L("Cámara")).font(.system(size: 12)).lineLimit(1).fixedSize()
                     Segmentos(opciones: [
-                        Segmentos.Opcion(titulo: "Sobre el video", encendida: !estilo.camaraAbajo) { fijarCamaraAbajo(false) },
-                        Segmentos.Opcion(titulo: "Abajo", encendida: estilo.camaraAbajo) { fijarCamaraAbajo(true) },
+                        Segmentos.Opcion(titulo: L("Sobre el video"), encendida: !estilo.camaraAbajo) { fijarCamaraAbajo(false) },
+                        Segmentos.Opcion(titulo: L("Abajo"), encendida: estilo.camaraAbajo) { fijarCamaraAbajo(true) },
                     ], lleno: true)
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Cámara")
+                    .accessibilityLabel(L("Cámara"))
                     .help(ayudaCamaraAbajo)
                 }
             }

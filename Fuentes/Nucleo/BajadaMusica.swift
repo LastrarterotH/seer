@@ -79,10 +79,10 @@ final class CacheNiveles: @unchecked Sendable {
 
     private func calcular(_ archivo: String, cancelado: () -> Bool) throws -> [UInt8] {
         let url = origen.appendingPathComponent(archivo)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw ErrorExportador.falta("Falta el audio \(archivo).") }
+        guard FileManager.default.fileExists(atPath: url.path) else { throw ErrorExportador.falta(L("Falta el audio \(archivo).")) }
         let asset = AVURLAsset(url: url)
         guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-            throw ErrorExportador.lectura("\(archivo) no tiene audio.")
+            throw ErrorExportador.lectura(L("\(archivo) no tiene audio."))
         }
         let lector = try AVAssetReader(asset: asset)
         let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [
@@ -90,9 +90,9 @@ final class CacheNiveles: @unchecked Sendable {
             AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000,
         ])
         salida.alwaysCopiesSampleData = false
-        guard lector.canAdd(salida) else { throw ErrorExportador.lectura("No pude leer el audio de \(archivo).") }
+        guard lector.canAdd(salida) else { throw ErrorExportador.lectura(L("No pude leer el audio de \(archivo).")) }
         lector.add(salida)
-        guard lector.startReading() else { throw ErrorExportador.lectura("No pude leer el audio de \(archivo).") }
+        guard lector.startReading() else { throw ErrorExportador.lectura(L("No pude leer el audio de \(archivo).")) }
 
         var medidor: MedidorSonoridad?
         var canales = 0
@@ -106,7 +106,7 @@ final class CacheNiveles: @unchecked Sendable {
                   let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formato)?.pointee else { continue }
             let c = max(Int(asbd.mChannelsPerFrame), 1)
             if medidor == nil || c != canales {
-                guard medidor == nil else { throw ErrorExportador.lectura("\(archivo) cambia de canales a mitad del audio.") }
+                guard medidor == nil else { throw ErrorExportador.lectura(L("\(archivo) cambia de canales a mitad del audio.")) }
                 canales = c
                 medidor = MedidorSonoridad(canales: c)
                 separados = (0..<c).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: 8192 / c + 1) }
@@ -118,14 +118,14 @@ final class CacheNiveles: @unchecked Sendable {
                 let estado = trozo.withUnsafeMutableBytes {
                     CMBlockBufferCopyDataBytes(bloque, atOffset: hecho * 4, dataLength: n * 4, destination: $0.baseAddress!)
                 }
-                guard estado == kCMBlockBufferNoErr else { throw ErrorExportador.lectura("No pude leer el audio de \(archivo).") }
+                guard estado == kCMBlockBufferNoErr else { throw ErrorExportador.lectura(L("No pude leer el audio de \(archivo).")) }
                 let cuadros = n / c
                 for k in 0..<cuadros { for ch in 0..<c { separados[ch][k] = trozo[k * c + ch] } }
                 medidor?.agregar(separados.map { UnsafePointer($0) }, cuadros: cuadros)
                 hecho += n
             }
         }
-        guard lector.status == .completed, let medido = medidor else { throw ErrorExportador.lectura("No pude leer el audio de \(archivo).") }
+        guard lector.status == .completed, let medido = medidor else { throw ErrorExportador.lectura(L("No pude leer el audio de \(archivo).")) }
         return Self.bytes(energias: medido.energias10ms, canales: canales)
     }
 

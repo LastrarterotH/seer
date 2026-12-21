@@ -332,7 +332,7 @@ final class CapaEdicionPrevia: NSView {
         }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ItemAccion("Quitar esta zona") { [weak self] in self?.alQuitarZona?(k) })
+        menu.addItem(ItemAccion(L("Quitar esta zona")) { [weak self] in self?.alQuitarZona?(k) })
         return menu
     }
 

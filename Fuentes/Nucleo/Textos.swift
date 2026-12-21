@@ -32,32 +32,32 @@ private func listaDeNombres(_ nombres: [String]) -> String {
 func textoFalta(_ f: Falta) -> String {
     let sin: String
     switch f.pieza {
-    case .camara: sin = "Sin cámara"
-    case .microfono: sin = "Sin micrófono"
-    case .audioApps: sin = "Sin audio de apps"
+    case .camara: sin = L("Sin cámara")
+    case .microfono: sin = L("Sin micrófono")
+    case .audioApps: sin = L("Sin audio de apps")
     }
     switch f.motivo {
     case .sinPermiso:
-        return "\(sin): falta el permiso."
+        return L("\(sin): falta el permiso.")
     case .noConectada:
-        return f.pieza == .camara ? "\(sin): no estaba conectada." : "\(sin): no estaba conectado."
+        return f.pieza == .camara ? L("\(sin): no estaba conectada.") : L("\(sin): no estaba conectado.")
     case .noSeAbrio:
-        return f.pieza == .audioApps ? "\(sin): no se pudo grabar." : "\(sin): no se pudo abrir."
+        return f.pieza == .audioApps ? L("\(sin): no se pudo grabar.") : L("\(sin): no se pudo abrir.")
     case .noSeGuardo:
-        return "\(sin): no se pudo guardar."
+        return L("\(sin): no se pudo guardar.")
     case .seCayo:
         switch f.pieza {
-        case .camara: return "La cámara se desconectó a mitad."
-        case .microfono: return "El micrófono se cortó a mitad."
-        case .audioApps: return "El audio de apps se cortó a mitad."
+        case .camara: return L("La cámara se desconectó a mitad.")
+        case .microfono: return L("El micrófono se cortó a mitad.")
+        case .audioApps: return L("El audio de apps se cortó a mitad.")
         }
     case .appsCerradas(let nombres):
         let uno = nombres.count <= 1
-        return "Sin audio de \(listaDeNombres(nombres)): \(uno ? "estaba cerrada" : "estaban cerradas")."
+        return L("Sin audio de \(listaDeNombres(nombres)): \(uno ? L("estaba cerrada") : L("estaban cerradas")).")
     case .noEstaEnLaGrabacion:
-        return f.pieza == .camara ? "\(sin): esta grabación no la tiene." : "\(sin): esta grabación no lo tiene."
+        return f.pieza == .camara ? L("\(sin): esta grabación no la tiene.") : L("\(sin): esta grabación no lo tiene.")
     case .noSeIncluyo:
-        return "\(sin): no se pudo incluir."
+        return L("\(sin): no se pudo incluir.")
     }
 }
 
@@ -71,8 +71,8 @@ func textoRegistro(_ a: Aviso) -> String {
 
 func textoRegistro(_ c: CausaCaida) -> String {
     switch c {
-    case .sistema(let detalle): return "La captura de pantalla se detuvo: \(detalle)"
-    case .discoLleno: return "El disco se llenó."
+    case .sistema(let detalle): return L("La captura de pantalla se detuvo: \(detalle)")
+    case .discoLleno: return L("El disco se llenó.")
     }
 }
 
@@ -92,36 +92,36 @@ struct ContenidoAviso: Equatable { var titulo: String; var cuerpo: String; var a
 /// Bajo 60 s, "20 s"; desde 60, minutos truncados: "1 min", "2 min".
 func textoHace(_ segundos: Double) -> String {
     let s = Int(max(0, segundos))
-    return s < 60 ? "\(s) s" : "\(s / 60) min"
+    return s < 60 ? "\(s) s" : L("\(s / 60) min")
 }
 
 func contenido(_ a: AvisoEnVivo) -> ContenidoAviso {
     switch a {
     case .microfonoMudo(let segundos, let nombre, let puedeCambiar):
         let corto = nombreCorto(nombre)
-        let articulo = corto.contains("AirPods") ? "los" : "el"
+        let articulo = corto.contains("AirPods") ? L("los") : L("el")
         return ContenidoAviso(
-            titulo: "Sin sonido del micrófono hace \(textoHace(segundos))",
-            cuerpo: "La grabación sigue. Revisa \(articulo) \(corto) o elige otro.",
+            titulo: L("Sin sonido del micrófono hace \(textoHace(segundos))"),
+            cuerpo: L("La grabación sigue. Revisa \(articulo) \(corto) o elige otro."),
             acciones: puedeCambiar ? [.usarMicrofonoDelMac, .ignorar] : [.parar, .ignorar])
     case .camaraDesconectada:
-        return ContenidoAviso(titulo: "La cámara se desconectó", cuerpo: "La grabación sigue sin cámara.", acciones: [.ignorar])
+        return ContenidoAviso(titulo: L("La cámara se desconectó"), cuerpo: L("La grabación sigue sin cámara."), acciones: [.ignorar])
     case .microfonoSinGuardar:
-        return ContenidoAviso(titulo: "El micrófono no se está guardando", cuerpo: "La grabación sigue sin micrófono.",
+        return ContenidoAviso(titulo: L("El micrófono no se está guardando"), cuerpo: L("La grabación sigue sin micrófono."),
                               acciones: [.parar, .ignorar])
     case .pocoEspacio:
-        return ContenidoAviso(titulo: "Queda poco espacio",
-                              cuerpo: "Al llegar a 1 GB libre, la grabación se detiene y se guarda.",
+        return ContenidoAviso(titulo: L("Queda poco espacio"),
+                              cuerpo: L("Al llegar a 1 GB libre, la grabación se detiene y se guarda."),
                               acciones: [.pararAhora, .ignorar])
     }
 }
 
 func etiqueta(_ a: AccionAviso) -> String {
     switch a {
-    case .usarMicrofonoDelMac: return "Usar el micrófono del Mac"
-    case .parar: return "Parar"
-    case .pararAhora: return "Parar ahora"
-    case .ignorar: return "Ignorar"
+    case .usarMicrofonoDelMac: return L("Usar el micrófono del Mac")
+    case .parar: return L("Parar")
+    case .pararAhora: return L("Parar ahora")
+    case .ignorar: return L("Ignorar")
     }
 }
 
@@ -129,14 +129,14 @@ func etiqueta(_ a: AccionAviso) -> String {
 
 /// El bloque de bienvenida de `#primer-uso`. En el segundo paso el atajo va aparte, dibujado como tecla, después de `titulo`.
 enum TextoPrimerUso {
-    static let bienvenida = "Graba tu pantalla en tres pasos."
+    static let bienvenida = L("Graba tu pantalla en tres pasos.")
     static let pasos: [(titulo: String, detalle: String)] = [
-        ("Elige qué grabar", "Toda la pantalla, una ventana o una zona."),
-        ("Graba con", "El mismo atajo la detiene."),
-        ("Exporta desde Grabaciones", "Tus grabaciones quedan en la ventana Grabaciones, al pie del panel."),
+        (L("Elige qué grabar"), L("Toda la pantalla, una ventana o una zona.")),
+        (L("Graba con"), L("El mismo atajo la detiene.")),
+        (L("Exporta desde Grabaciones"), L("Tus grabaciones quedan en la ventana Grabaciones, al pie del panel.")),
     ]
-    static let pie = "Cada permiso se pide cuando hace falta."
-    static let entendido = "Entendido"
+    static let pie = L("Cada permiso se pide cuando hace falta.")
+    static let entendido = L("Entendido")
 }
 
 // MARK: Notas de fila, notificaciones y textos sueltos
@@ -145,11 +145,11 @@ enum NotaFila: Equatable { case zonaFuera, camaraAusente(String), sinPermiso, ap
 
 func texto(_ n: NotaFila) -> String {
     switch n {
-    case .zonaFuera: return "Esta zona ya no cabe en ninguna pantalla."
-    case .camaraAusente(let nombre): return "\(nombre) no está conectada."
-    case .sinPermiso: return "Sin permiso"
-    case .appCerrada: return "cerrada"      // el nombre de la app va aparte
-    case .atajoOcupado(let atajo): return "\(atajo) lo usa otra app."
+    case .zonaFuera: return L("Esta zona ya no cabe en ninguna pantalla.")
+    case .camaraAusente(let nombre): return L("\(nombre) no está conectada.")
+    case .sinPermiso: return L("Sin permiso")
+    case .appCerrada: return L("cerrada")      // el nombre de la app va aparte
+    case .atajoOcupado(let atajo): return L("\(atajo) lo usa otra app.")
     }
 }
 
@@ -159,43 +159,43 @@ enum Notificacion: Equatable { case videoListo(nombre: String, duracion: Double)
 func contenido(_ n: Notificacion) -> (titulo: String, cuerpo: String) {
     switch n {
     case .videoListo(let nombre, let duracion):
-        return ("Video listo", "\(nombre) · \(formatoDuracion(duracion))")
+        return (L("Video listo"), "\(nombre) · \(formatoDuracion(duracion))")
     case .rescatada(let duracion):
         let resto = duracion.map { " (\(formatoDuracion($0)))" } ?? ""
-        return ("Grabación rescatada", "Lo grabado quedó a salvo\(resto).")
+        return (L("Grabación rescatada"), L("Lo grabado quedó a salvo\(resto)."))
     }
 }
 
 /// "¿Mandar a la Papelera "Clase 1" (1,2 GB)?", con el nombre del proyecto (el del paquete).
 func textoPapelera(_ g: Grabacion) -> String {
-    "¿Mandar a la Papelera \"\(g.nombre)\" (\(formatoBytes(g.bytes)))?"
+    L("¿Mandar a la Papelera \"\(g.nombre)\" (\(formatoBytes(g.bytes)))?")
 }
 
 /// Textos de Ajustes que se repiten o que leen las tecnologías de asistencia.
 enum TextoAjustes {
-    static let notaAtajo = "Haz clic en el campo y presiona las teclas nuevas."
-    static let carpetaExportados = "Carpeta de videos exportados"
+    static let notaAtajo = L("Haz clic en el campo y presiona las teclas nuevas.")
+    static let carpetaExportados = L("Carpeta de videos exportados")
     /// El valor que lee VoiceOver en un interruptor.
-    static func interruptor(_ encendido: Bool) -> String { encendido ? "Activado" : "Desactivado" }
+    static func interruptor(_ encendido: Bool) -> String { encendido ? L("Activado") : L("Desactivado") }
 }
 
 /// Guardar el proyecto con nombre y carpeta al terminar de grabar (decisión 5).
 enum TextoGuardar {
-    static let ajuste = "Preguntar nombre y carpeta al terminar de grabar"
+    static let ajuste = L("Preguntar nombre y carpeta al terminar de grabar")
     /// La línea de la tarjeta "Grabación lista" cuando no se pudo mover a donde se eligió.
-    static let noSeGuardoAhi = "No pude guardarla ahí: queda en la carpeta de \(Marca.nombre)."
+    static let noSeGuardoAhi = L("No pude guardarla ahí: queda en la carpeta de \(Marca.nombre).")
 }
 
-func textoCancelarCuenta(atajo: String) -> String { "Esc o \(atajo) para cancelar" }
+func textoCancelarCuenta(atajo: String) -> String { L("Esc o \(atajo) para cancelar") }
 
 enum NoDisponible: Equatable { case grabando, exportandoEsta, otraExportacion, guardandose }
 
 func texto(_ n: NoDisponible) -> String {
     switch n {
-    case .grabando: return "Disponible cuando pares de grabar"
-    case .exportandoEsta: return "Disponible cuando termine de exportarse"
-    case .guardandose: return "Disponible cuando termine de guardarse"
-    case .otraExportacion: return "Disponible cuando termine la exportación"
+    case .grabando: return L("Disponible cuando pares de grabar")
+    case .exportandoEsta: return L("Disponible cuando termine de exportarse")
+    case .guardandose: return L("Disponible cuando termine de guardarse")
+    case .otraExportacion: return L("Disponible cuando termine la exportación")
     }
 }
 

@@ -110,12 +110,12 @@ func conIman(_ v: Double, marcas: [Double], rango: RangoAjuste, cerca: Double = 
 /// en la marca de esa resolución. nil si no.
 func fraseTamanoReal(alto: Int, estilo: Estilo, eventos: Eventos) -> String? {
     guard let real = tamanoRealElegido(estilo: estilo, eventos: eventos), real.alto == alto else { return nil }
-    return "La grabación sale a tamaño real y el texto se ve nítido."
+    return L("La grabación sale a tamaño real y el texto se ve nítido.")
 }
 
 /// La ayuda del deslizador de Tamaño cuando tiene la marca.
 func ayudaTamanoReal(_ real: TamanoReal) -> String {
-    "La marca es el tamaño real en \(real.alto)p: la grabación sale sin agrandarse ni achicarse."
+    L("La marca es el tamaño real en \(real.alto)p: la grabación sale sin agrandarse ni achicarse.")
 }
 
 /// Cuánto puede faltarle a la grabación, sin margen, para llenar el cuadro y que lo llene igual: un 1 % del lado.
@@ -197,9 +197,9 @@ func medidasGrabacion(_ eventos: Eventos, locale: Locale = .current) -> String {
 /// Con 1080p o 1440p ya no hay aviso: el filtro que agranda (`Reescalador`) deja el texto al 98 % o más del contraste de
 /// los bordes hasta el doble, que es hasta donde se midió.
 func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) -> String? {
-    let medidas = "Tu grabación mide \(medidasGrabacion(eventos, locale: locale))."
+    let medidas = L("Tu grabación mide \(medidasGrabacion(eventos, locale: locale)).")
     if originalAlDoble(estilo: estilo, eventos: eventos) {
-        return medidas + " Se exporta al doble para que el texto se vea nítido aunque lo agranden."
+        return medidas + L(" Se exporta al doble para que el texto se vea nítido aunque lo agranden.")
     }
     func agranda(_ ancho: Int, _ alto: Int) -> Bool {
         var s = Salida()
@@ -207,7 +207,7 @@ func fraseOriginal(estilo: Estilo, eventos: Eventos, locale: Locale = .current) 
         return agrandamiento(salida: s, estilo: estilo, eventos: eventos) > 1.05
     }
     guard agranda(1920, 1080) || agranda(2560, 1440) else { return nil }
-    return medidas + " Así no se agranda y el texto se ve nítido."
+    return medidas + L(" Así no se agranda y el texto se ve nítido.")
 }
 
 /// Si la hoja de Exportar abre con "Original" marcado: cuando el proyecto ya lo tenía elegido (un alto que no es 1080 ni

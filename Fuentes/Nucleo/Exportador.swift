@@ -66,7 +66,7 @@ final class BuscadorVigente {
     /// tiempo no sirve para convertir (vacío o sin largo) o si el cursor no se puede ubicar.
     func vigente(_ t: Double) throws -> Double? {
         if t <= 0 { return t < 0 ? nil : 0 }            // el origen es el primer cuadro
-        let noSirve = ErrorExportador.lectura("No pude ubicar el cuadro vigente de \(t) s con el cursor.")
+        let noSirve = ErrorExportador.lectura(L("No pude ubicar el cuadro vigente de \(t) s con el cursor."))
         // Pasado el final, el vigente es el último cuadro: se busca un milisegundo antes del final de la pista.
         let enPista = min(origen + t, fin - 0.001)
         let pista = self.pista
@@ -107,8 +107,8 @@ enum ErrorExportador: Error, CustomStringConvertible {
     var description: String {
         switch self {
         case .falta(let m), .lectura(let m), .escritura(let m): return m
-        case .cancelada: return "Exportación cancelada"
-        case .sinContenido: return "No queda nada que exportar: todo el contenido está cortado."
+        case .cancelada: return L("Exportación cancelada")
+        case .sinContenido: return L("No queda nada que exportar: todo el contenido está cortado.")
         }
     }
 }
@@ -160,7 +160,7 @@ private struct VideoGrabado {
         let nombre = url.lastPathComponent
         let asset = AVURLAsset(url: url)
         guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .video).first }) else {
-            throw ErrorExportador.lectura("No hay pista de video en \(nombre).")
+            throw ErrorExportador.lectura(L("No hay pista de video en \(nombre)."))
         }
         fin = try esperarAsync { try await pista.load(.timeRange) }.end
         origen = origenDeVideo(pista, de: asset, avisos: &avisos)
@@ -203,12 +203,12 @@ private final class LectorPista {
             pendientes = Array(rangos.dropFirst())
             salida.supportsRandomAccess = !pendientes.isEmpty
         }
-        guard lector.canAdd(salida) else { throw ErrorExportador.lectura("No puedo leer \(nombre).") }
+        guard lector.canAdd(salida) else { throw ErrorExportador.lectura(L("No puedo leer \(nombre).")) }
         lector.add(salida)
         guard lector.startReading() else {
-            throw ErrorExportador.lectura("No puedo leer \(nombre): \(lector.error?.localizedDescription ?? "error desconocido").")
+            throw ErrorExportador.lectura(L("No puedo leer \(nombre): \(lector.error?.localizedDescription ?? L("error desconocido"))."))
         }
-        guard let primero = try leer() else { throw ErrorExportador.lectura("\(nombre) no tiene cuadros.") }
+        guard let primero = try leer() else { throw ErrorExportador.lectura(L("\(nombre) no tiene cuadros.")) }
         actual = (primero.buffer, primero.t - origen)
         siguiente = try leer().map { ($0.buffer, $0.t - origen) }
     }
@@ -255,7 +255,7 @@ private final class LectorPista {
         }
         terminado = true
         if lector.status == .failed {
-            throw ErrorExportador.lectura("Falló la lectura de \(nombre): \(lector.error?.localizedDescription ?? "error desconocido").")
+            throw ErrorExportador.lectura(L("Falló la lectura de \(nombre): \(lector.error?.localizedDescription ?? L("error desconocido"))."))
         }
         return nil
     }
@@ -292,7 +292,7 @@ private final class MezclaAudio {
 
     /// La composición tiene que traer `mezclaAudio`: sin audio que suene no se crea la mezcla.
     init(composicion c: ComposicionEditada, duracion: Double) throws {
-        guard let mezcla = c.mezclaAudio else { throw ErrorExportador.lectura("no hay audio que mezclar") }
+        guard let mezcla = c.mezclaAudio else { throw ErrorExportador.lectura(L("no hay audio que mezclar")) }
         total = Int((duracion * Self.tasa).rounded())
         lector = try AVAssetReader(asset: c.composicion)
         salida = AVAssetReaderAudioMixOutput(audioTracks: c.composicion.tracks(withMediaType: .audio), audioSettings: [
@@ -311,10 +311,10 @@ private final class MezclaAudio {
         var f: CMAudioFormatDescription?
         CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil,
                                        magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &f)
-        guard let ff = f else { throw ErrorExportador.lectura("no pude describir el formato de audio") }
+        guard let ff = f else { throw ErrorExportador.lectura(L("no pude describir el formato de audio")) }
         formato = ff
         guard lector.startReading() else {
-            throw ErrorExportador.lectura(lector.error?.localizedDescription ?? "no pude leer el audio")
+            throw ErrorExportador.lectura(lector.error?.localizedDescription ?? L("no pude leer el audio"))
         }
     }
 
@@ -375,7 +375,7 @@ private final class MezclaAudio {
         } else if !agotado {
             if let m = salida.copyNextSampleBuffer() { retenido = m; preparar(); return }
             agotado = true
-            if lector.status == .failed { aviso = lector.error?.localizedDescription ?? "falló la lectura" }
+            if lector.status == .failed { aviso = lector.error?.localizedDescription ?? L("falló la lectura") }
             preparar()
             return
         } else if total - cursor > 0 {
@@ -516,7 +516,7 @@ final class Exportador {
         let carpetaDestino = destino.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
         if carpetaDestino == carpeta.resolvingSymlinksInPath().standardizedFileURL.path
             && Exportador.archivosProtegidos.contains(destino.lastPathComponent) {
-            throw ErrorExportador.escritura("\(destino.lastPathComponent) es un archivo de la grabación y no se puede usar como salida. Elige otro nombre para el video.")
+            throw ErrorExportador.escritura(L("\(destino.lastPathComponent) es un archivo de la grabación y no se puede usar como salida. Elige otro nombre para el video."))
         }
         // Se escribe en un temporal de la misma carpeta y solo al terminar bien reemplaza al destino.
         let salida = destino.deletingLastPathComponent()
@@ -531,7 +531,7 @@ final class Exportador {
         // se exporta hasta donde llega en vez de fallar.
         let duracionTotal = Exportador.duracionExportable(grabacion: eventos.duracion, pantalla: videoPantalla.duracion, fps: ajustes.fps)
         if duracionTotal < eventos.duracion {
-            avisos.append(.tecnico("El video de la pantalla termina antes que la grabación: se exportó hasta donde llega."))
+            avisos.append(.tecnico(L("El video de la pantalla termina antes que la grabación: se exportó hasta donde llega.")))
         }
         // El mapa se arma con la duración exportable y el motor anima con ese mismo mapa.
         let motor = try self.motor(salida: ajustes, duracion: duracionTotal)
@@ -576,7 +576,7 @@ final class Exportador {
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ])
-        guard escritor.canAdd(entrada) else { throw ErrorExportador.escritura("No puedo configurar el escritor de video.") }
+        guard escritor.canAdd(entrada) else { throw ErrorExportador.escritura(L("No puedo configurar el escritor de video.")) }
         escritor.add(entrada)
 
         let fps = Double(ajustes.fps)
@@ -639,7 +639,7 @@ final class Exportador {
                 } catch {
                     if cancelado() { throw ErrorExportador.cancelada }
                     NSLog("Seer: la música no entró en la exportación: \(detalleTecnico(error))")
-                    avisos.append(.tecnico(textoExportadoSinMusica("no se pudo preparar la música")))
+                    avisos.append(.tecnico(textoExportadoSinMusica(L("no se pudo preparar la música"))))
                 }
             }
         }
@@ -650,7 +650,7 @@ final class Exportador {
             composicionAudio = try armarAudio(proyectoAudio, eventos, carpeta, mapa, pistaMusica)
         } catch {
             // Sin composición no se sabe qué entró: faltan las piezas que habrían sonado. Lo que el usuario cortó o
-            // silenció no "faltó", igual que cuando la composición sale bien.
+            // silenció no L("faltó"), igual que cuando la composición sale bien.
             var avisosAudio: [Aviso] = []
             let queSonarian = pistasDeAudio(eventos: eventos, carpeta: carpeta, ajustes: proyecto.audio.general,
                                             avisos: &avisosAudio).filter {
@@ -659,21 +659,21 @@ final class Exportador {
             }
             avisos += avisosAudio
             avisos += queSonarian.map { .falta(Falta(pieza: $0.pieza, motivo: .noSeIncluyo)) }
-            avisos.append(.tecnico("Se exportó sin audio: \(detalleTecnico(error))."))
+            avisos.append(.tecnico(L("Se exportó sin audio: \(detalleTecnico(error)).")))
         }
         // Sin audio que suene (todo en cortes o en pedazos en silencio) no hay pista de audio: no es falla ni aviso.
         if let composicion = composicionAudio {
             avisos += composicion.avisos
             // Lo que no tiene su voz limpia calculada suena con la original (decisión 11).
             if proyecto.audio.limpiarVoz, !VozLimpia.pendientes(eventos: eventos, carpeta: carpeta).isEmpty {
-                avisos.append(.tecnico("Se exportó con la voz original: la voz limpia no está calculada."))
+                avisos.append(.tecnico(L("Se exportó con la voz original: la voz limpia no está calculada.")))
             }
         }
         if let composicion = composicionAudio, composicion.mezclaAudio != nil {
-            // Solo las piezas que suenan en el video: lo que se cortó o se silenció no "faltó".
+            // Solo las piezas que suenan en el video: lo que se cortó o se silenció no L("faltó").
             func sinAudio(_ motivo: String) {
                 avisos += composicion.piezasDeAudio.map { .falta(Falta(pieza: $0, motivo: .noSeIncluyo)) }
-                avisos.append(.tecnico("Se exportó sin audio: \(motivo)."))
+                avisos.append(.tecnico(L("Se exportó sin audio: \(motivo).")))
                 mezcla = nil
             }
             do {
@@ -686,7 +686,7 @@ final class Exportador {
                     AVEncoderBitRateKey: 192_000])
                 ea.expectsMediaDataInRealTime = false
                 if escritor.canAdd(ea) { escritor.add(ea); entradaAudio = ea }
-                else { sinAudio("no pude configurar la pista de audio") }
+                else { sinAudio(L("no pude configurar la pista de audio")) }
             } catch {
                 sinAudio(error.localizedDescription)
             }
@@ -698,10 +698,10 @@ final class Exportador {
             return .escritura(mensaje)
         }
         guard escritor.startWriting() else {
-            throw fallar("No puedo escribir \(destino.path): \(escritor.error?.localizedDescription ?? "error desconocido").")
+            throw fallar(L("No puedo escribir \(destino.path): \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
         }
         escritor.startSession(atSourceTime: .zero)
-        guard let pool = adaptador.pixelBufferPool else { throw fallar("El codificador no abrió su pool de cuadros.") }
+        guard let pool = adaptador.pixelBufferPool else { throw fallar(L("El codificador no abrió su pool de cuadros.")) }
 
         let contexto = Motor.contexto()
         let espacio = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -726,34 +726,34 @@ final class Exportador {
                     quietaOpt = try pantalla.imagen(en: instante.grabacion)
                     imgCamara = try camara?.imagen(en: instante.grabacion + desfaseCamara)
                 } catch { _ = fallar(""); throw error }   // limpia el parcial y deja pasar el error de lectura
-                guard let quieta = quietaOpt else { throw fallar("La pantalla no tiene cuadro en \(instante.grabacion) s.") }
+                guard let quieta = quietaOpt else { throw fallar(L("La pantalla no tiene cuadro en \(instante.grabacion) s.")) }
                 let compuesto = motor.cuadro(en: instante, pantalla: quieta, camara: imgCamara)
                 var ultimoProgreso = ProcessInfo.processInfo.systemUptime
                 while !entrada.isReadyForMoreMediaData {
                     if control?.cancelada == true { _ = fallar(""); throw ErrorExportador.cancelada }
-                    if escritor.status != .writing { throw fallar("Falló la escritura: \(escritor.error?.localizedDescription ?? "el escritor se detuvo").") }
+                    if escritor.status != .writing { throw fallar(L("Falló la escritura: \(escritor.error?.localizedDescription ?? "el escritor se detuvo").")) }
                     // El escritor puede retener el video hasta que el audio lo alcance: se alimenta mientras se espera.
                     var avanzo = false
                     if let m = mezcla, let ea = entradaAudio, !m.alimentar(ea, hasta: nil, progreso: &avanzo) {
-                        throw fallar("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? "error desconocido").")
+                        throw fallar(L("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
                     }
                     if avanzo { ultimoProgreso = ProcessInfo.processInfo.systemUptime }
                     else if ProcessInfo.processInfo.systemUptime - ultimoProgreso > 15 {
-                        throw fallar("La exportación se trabó: el escritor no aceptó más video en el segundo \(t) y el audio \(mezcla?.terminada == false ? "seguía pendiente" : "ya estaba entregado").")
+                        throw fallar(L("La exportación se trabó: el escritor no aceptó más video en el segundo \(t) y el audio \(mezcla?.terminada == false ? L("seguía pendiente") : "ya estaba entregado")."))
                     }
                     Thread.sleep(forTimeInterval: 0.0005)
                 }
                 var destino: CVPixelBuffer?
                 guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &destino) == kCVReturnSuccess, let buffer = destino else {
-                    throw fallar("No hay memoria para otro cuadro.")
+                    throw fallar(L("No hay memoria para otro cuadro."))
                 }
                 contexto.render(compuesto, to: buffer, bounds: rect, colorSpace: espacio)
                 guard adaptador.append(buffer, withPresentationTime: CMTime(value: Int64(i), timescale: CMTimeScale(ajustes.fps))) else {
-                    throw fallar("Falló la escritura: \(escritor.error?.localizedDescription ?? "error desconocido").")
+                    throw fallar(L("Falló la escritura: \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
                 }
                 var avanzoAudio = false
                 if let m = mezcla, let ea = entradaAudio, !m.alimentar(ea, hasta: t + 0.5, progreso: &avanzoAudio) {
-                    throw fallar("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? "error desconocido").")
+                    throw fallar(L("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
                 }
                 progreso(tramoMusica + (1 - tramoMusica) * Double(i + 1) / Double(n))
             }
@@ -763,25 +763,25 @@ final class Exportador {
         if let m = mezcla, let ea = entradaAudio {
             var ultimoProgreso = ProcessInfo.processInfo.systemUptime
             while !m.terminada {
-                if escritor.status != .writing { throw fallar("Falló la escritura: \(escritor.error?.localizedDescription ?? "el escritor se detuvo").") }
+                if escritor.status != .writing { throw fallar(L("Falló la escritura: \(escritor.error?.localizedDescription ?? "el escritor se detuvo").")) }
                 var avanzo = false
                 if !m.alimentar(ea, hasta: nil, progreso: &avanzo) {
-                    throw fallar("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? "error desconocido").")
+                    throw fallar(L("Falló la escritura del audio: \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
                 }
                 if avanzo { ultimoProgreso = ProcessInfo.processInfo.systemUptime; continue }
                 if ProcessInfo.processInfo.systemUptime - ultimoProgreso > 15 {
-                    throw fallar("La exportación se trabó: el escritor no aceptó más audio.")
+                    throw fallar(L("La exportación se trabó: el escritor no aceptó más audio."))
                 }
                 Thread.sleep(forTimeInterval: 0.0005)
             }
-            if let a = m.aviso { avisos.append(.tecnico("El audio quedó incompleto: \(a).")) }
+            if let a = m.aviso { avisos.append(.tecnico(L("El audio quedó incompleto: \(a)."))) }
         }
         escritor.endSession(atSourceTime: CMTime(value: Int64(n), timescale: CMTimeScale(ajustes.fps)))
         let semaforo = DispatchSemaphore(value: 0)
         escritor.finishWriting { semaforo.signal() }
         semaforo.wait()
         guard escritor.status == .completed else {
-            throw fallar("No pude terminar el archivo: \(escritor.error?.localizedDescription ?? "error desconocido").")
+            throw fallar(L("No pude terminar el archivo: \(escritor.error?.localizedDescription ?? L("error desconocido"))."))
         }
         // Una cancelación que llegó durante el cierre: nunca se vuelve con éxito después de cancelar().
         if control?.cancelada == true {
@@ -800,7 +800,7 @@ final class Exportador {
             }
         } catch {
             try? FileManager.default.removeItem(at: salida)
-            throw ErrorExportador.escritura("No pude guardar \(destino.path): \(error.localizedDescription)")
+            throw ErrorExportador.escritura(L("No pude guardar \(destino.path): \(error.localizedDescription)"))
         }
         let segundos = Date().timeIntervalSince(inicio)
         return ResultadoExportacion(destino: final, duracionVideo: duracionVideo, segundosExportando: segundos, cuadros: n,
@@ -833,7 +833,7 @@ final class Exportador {
         guard FileManager.default.fileExists(atPath: urlPantalla.path) else {
             throw ErrorExportador.falta("No encuentro pantalla.mov en \(carpeta.path).")
         }
-        guard let pantalla = try extraer(urlPantalla, t) else { throw ErrorExportador.lectura("El segundo \(t) está fuera de la grabación.") }
+        guard let pantalla = try extraer(urlPantalla, t) else { throw ErrorExportador.lectura(L("El segundo \(t) está fuera de la grabación.")) }
         var camara: CIImage?
         if let ci = eventos.camaraInicio, FileManager.default.fileExists(atPath: urlCamara.path) {
             camara = try extraer(urlCamara, t + eventos.pantallaInicio - ci)
@@ -851,8 +851,8 @@ enum MotivoSinMusica: Error, Equatable {
     /// La frase que sigue a "Se exportó sin música: ".
     var frase: String {
         switch self {
-        case .videoCorto: return "el video dura menos de \(Int(duracionMinimaMusica)) s"
-        case .estiloDesconocido: return "el estilo no está en esta versión de Seer"
+        case .videoCorto: return L("el video dura menos de \(Int(duracionMinimaMusica)) s")
+        case .estiloDesconocido: return L("el estilo no está en esta versión de Seer")
         }
     }
 }

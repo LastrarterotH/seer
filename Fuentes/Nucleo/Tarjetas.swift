@@ -46,23 +46,23 @@ struct ContenidoTarjeta: Equatable {
 
 func etiqueta(_ a: AccionTarjeta) -> String {
     switch a {
-    case .exportar: return "Exportar"
-    case .mostrarEnFinder: return "Mostrar en el Finder"
-    case .abrir: return "Abrir"
-    case .cancelar: return "Cancelar"
-    case .reintentar: return "Reintentar"
-    case .abrirAjustesPantalla: return "Abrir Ajustes"
-    case .volverAAbrir: return "Volver a abrir \(Marca.nombre)"
-    case .elegirVentana: return "Elegir ventana"
-    case .escuchar: return "Escuchar"
-    case .detalles: return "Detalles"
+    case .exportar: return L("Exportar")
+    case .mostrarEnFinder: return L("Mostrar en el Finder")
+    case .abrir: return L("Abrir")
+    case .cancelar: return L("Cancelar")
+    case .reintentar: return L("Reintentar")
+    case .abrirAjustesPantalla: return L("Abrir Ajustes")
+    case .volverAAbrir: return L("Volver a abrir \(Marca.nombre)")
+    case .elegirVentana: return L("Elegir ventana")
+    case .escuchar: return L("Escuchar")
+    case .detalles: return L("Detalles")
     }
 }
 
 private func textoSilencio(_ s: ResumenSilencio) -> String {
     switch s {
-    case .todo: return "El micrófono no captó sonido"
-    case .tramo(let segundos): return "El micrófono estuvo sin sonido \(formatoDuracion(segundos))"
+    case .todo: return L("El micrófono no captó sonido")
+    case .tramo(let segundos): return L("El micrófono estuvo sin sonido \(formatoDuracion(segundos))")
     }
 }
 
@@ -82,56 +82,56 @@ func contenido(_ t: TipoTarjeta, ahora: Date, zona: TimeZone = .current) -> Cont
             lineas.append(textoSilencio(s))
             if r.pistaMicrofono { acciones.append(.escuchar) }
         }
-        return ContenidoTarjeta(titulo: "Grabación lista", cuerpo: fechaCorta(g.fecha, ahora: ahora, zona: zona),
+        return ContenidoTarjeta(titulo: L("Grabación lista"), cuerpo: fechaCorta(g.fecha, ahora: ahora, zona: zona),
                                 segunda: partes.joined(separator: ", "), lineas: lineas, acciones: acciones)
     case .cortada(let r):
-        let titulo = r.grabacion.duracion.map { "La grabación se cortó a los \(formatoDuracion($0))" } ?? "La grabación se cortó"
-        return ContenidoTarjeta(titulo: titulo, cuerpo: "Lo grabado hasta ahí está a salvo.",
+        let titulo = r.grabacion.duracion.map { L("La grabación se cortó a los \(formatoDuracion($0))") } ?? L("La grabación se cortó")
+        return ContenidoTarjeta(titulo: titulo, cuerpo: L("Lo grabado hasta ahí está a salvo."),
                                 acciones: [.exportar, .mostrarEnFinder])
     case .detenidaPorDisco:
-        return ContenidoTarjeta(titulo: "La grabación se detuvo",
-                                cuerpo: "El disco se llenó. Lo grabado hasta ahí está a salvo.",
+        return ContenidoTarjeta(titulo: L("La grabación se detuvo"),
+                                cuerpo: L("El disco se llenó. Lo grabado hasta ahí está a salvo."),
                                 acciones: [.mostrarEnFinder])
     case .rescatada(let r):
         let resto = r.grabacion.duracion.map { " (\(formatoDuracion($0)))" } ?? ""
-        return ContenidoTarjeta(titulo: "Grabación rescatada", cuerpo: "La app se cerró, pero lo grabado quedó a salvo\(resto).",
+        return ContenidoTarjeta(titulo: L("Grabación rescatada"), cuerpo: L("La app se cerró, pero lo grabado quedó a salvo\(resto)."),
                                 acciones: [.exportar, .mostrarEnFinder])
     case .noGuardada(let detalle):
-        return ContenidoTarjeta(titulo: "La grabación no se guardó",
-                                cuerpo: "No llegó ninguna imagen de la pantalla. Vuelve a intentarlo.",
+        return ContenidoTarjeta(titulo: L("La grabación no se guardó"),
+                                cuerpo: L("No llegó ninguna imagen de la pantalla. Vuelve a intentarlo."),
                                 acciones: [.detalles], invertida: true, detalle: detalle)
     case .errorAlEmpezar(let causa, let detalle, let ajustesAbiertos):
-        let titulo = "La grabación no empezó"
+        let titulo = L("La grabación no empezó")
         switch causa {
         case .permisoPantalla:
-            return ContenidoTarjeta(titulo: titulo, cuerpo: "Falta el permiso para ver la pantalla.",
-                                    segunda: "Después de darlo, \(Marca.nombre) se tiene que volver a abrir.",
+            return ContenidoTarjeta(titulo: titulo, cuerpo: L("Falta el permiso para ver la pantalla."),
+                                    segunda: L("Después de darlo, \(Marca.nombre) se tiene que volver a abrir."),
                                     acciones: [ajustesAbiertos ? .volverAAbrir : .abrirAjustesPantalla, .detalles],
                                     invertida: true, detalle: detalle)
         case .ventanaCerrada:
-            return ContenidoTarjeta(titulo: titulo, cuerpo: "La ventana elegida se cerró. Elige otra.",
+            return ContenidoTarjeta(titulo: titulo, cuerpo: L("La ventana elegida se cerró. Elige otra."),
                                     acciones: [.elegirVentana], invertida: true, detalle: detalle)
         case .otra:
-            return ContenidoTarjeta(titulo: titulo, cuerpo: "Algo falló al preparar la captura. Vuelve a intentarlo.",
+            return ContenidoTarjeta(titulo: titulo, cuerpo: L("Algo falló al preparar la captura. Vuelve a intentarlo."),
                                     acciones: [.reintentar, .detalles], invertida: true, detalle: detalle)
         }
     case .exportando(let nombre, let progreso, let restante, let pausada):
-        return ContenidoTarjeta(titulo: "Exportando \"\(nombre)\"", cuerpo: pausada ? "En pausa mientras grabas" : restante,
-                                valor: "\(Int((progreso * 100).rounded())) %", acciones: [.cancelar], progreso: progreso)
+        return ContenidoTarjeta(titulo: L("Exportando \"\(nombre)\""), cuerpo: pausada ? L("En pausa mientras grabas") : restante,
+                                valor: L("\(Int((progreso * 100).rounded())) %"), acciones: [.cancelar], progreso: progreso)
     case .videoListo(_, let duracion, let bytes, let faltas):
-        return ContenidoTarjeta(titulo: "Video listo", cuerpo: "\(formatoDuracion(duracion)), \(formatoBytes(bytes))",
+        return ContenidoTarjeta(titulo: L("Video listo"), cuerpo: "\(formatoDuracion(duracion)), \(formatoBytes(bytes))",
                                 lineas: faltas.map(textoFalta), acciones: [.mostrarEnFinder, .abrir])
     case .errorAlExportar(let incompleta, let detalle):
-        return ContenidoTarjeta(titulo: "No se pudo exportar",
-                                cuerpo: incompleta ? "Esta grabación está incompleta." : "Cierra apps pesadas y vuelve a intentarlo.",
+        return ContenidoTarjeta(titulo: L("No se pudo exportar"),
+                                cuerpo: incompleta ? L("Esta grabación está incompleta.") : L("Cierra apps pesadas y vuelve a intentarlo."),
                                 acciones: incompleta ? [.detalles] : [.reintentar, .detalles],
                                 invertida: true, detalle: detalle)
     case .exportacionVacia(let detalle):
-        return ContenidoTarjeta(titulo: "No se pudo exportar", cuerpo: "Todo el contenido está cortado.",
+        return ContenidoTarjeta(titulo: L("No se pudo exportar"), cuerpo: L("Todo el contenido está cortado."),
                                 acciones: [.detalles], invertida: true, detalle: detalle)
     case .guardando(let nombre):
         // Sin acciones: hasta que termine, el paquete no se exporta ni se abre. La reemplaza "Grabación lista".
-        return ContenidoTarjeta(titulo: "Guardando la grabación…", cuerpo: nombre, acciones: [])
+        return ContenidoTarjeta(titulo: L("Guardando la grabación…"), cuerpo: nombre, acciones: [])
     }
 }
 

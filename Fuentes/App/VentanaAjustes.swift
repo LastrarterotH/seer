@@ -35,7 +35,7 @@ final class EstadoAjustes {
     var grabandoAtajoMarcador = false
     /// Lo que se dice bajo la fila del atajo de marcador (repetido, ocupado o dos teclas).
     var mensajeMarcador: String? = nil
-    static let avisoOcupado = "Esa combinación la usa otra app."
+    static let avisoOcupado = L("Esa combinación la usa otra app.")
 
     func estado(_ p: Permiso) -> EstadoPermiso {
         switch p {
@@ -99,7 +99,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
 
     /// Abre la ventana (o la trae al frente). Con `enAtajo`, deja el grabador de teclas esperando.
     func mostrar(enAtajo: Bool = false) {
-        PoliticaApp.fijar(.regular, motivo: "abrir Ajustes")
+        PoliticaApp.fijar(.regular, motivo: L("abrir Ajustes"))
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: self)
         estado.leer()
         estado.mensajeAtajo = nil
@@ -146,7 +146,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         contenido.view.layoutSubtreeIfNeeded()
         let ideal = contenido.view.fittingSize
         if ideal.width > 0, ideal.height > 0 { w.setContentSize(ideal) }
-        w.title = "Ajustes"
+        w.title = L("Ajustes")
         w.styleMask = [.titled, .closable, .miniaturizable]
         w.isReleasedWhenClosed = false
         w.delegate = self
@@ -207,7 +207,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
         p.canChooseFiles = false
         p.canCreateDirectories = true
         p.allowsMultipleSelection = false
-        p.prompt = "Elegir"
+        p.prompt = L("Elegir")
         p.directoryURL = inicial
         let alElegir: (NSApplication.ModalResponse) -> Void = { r in
             guard r == .OK, let url = p.url else { return }
@@ -279,26 +279,26 @@ enum MenuPrincipal {
             return i
         }
         barra.addItem(tema(Marca.nombre, [
-            item("Acerca de \(Marca.nombre)", #selector(VentanaAjustes.abrirAcercaDe), destino: ajustes),
+            item(L("Acerca de \(Marca.nombre)"), #selector(VentanaAjustes.abrirAcercaDe), destino: ajustes),
             .separator(),
-            item("Ajustes…", #selector(VentanaAjustes.abrirDesdeMenu), ",", destino: ajustes),
+            item(L("Ajustes…"), #selector(VentanaAjustes.abrirDesdeMenu), ",", destino: ajustes),
             .separator(),
-            item("Salir de \(Marca.nombre)", #selector(NSApplication.terminate(_:)), "q", destino: NSApp),
+            item(L("Salir de \(Marca.nombre)"), #selector(NSApplication.terminate(_:)), "q", destino: NSApp),
         ]))
-        barra.addItem(tema("Edición", [
+        barra.addItem(tema(L("Edición"), [
             item(TitulosEdicion.deshacer, Selector(("undo:")), "z"),
             item(TitulosEdicion.rehacer, Selector(("redo:")), "z", [.command, .shift]),
             .separator(),
-            item("Cortar", #selector(NSText.cut(_:)), "x"),
-            item("Copiar", #selector(NSText.copy(_:)), "c"),
-            item("Pegar", #selector(NSText.paste(_:)), "v"),
-            item("Seleccionar todo", #selector(NSText.selectAll(_:)), "a"),
+            item(L("Cortar"), #selector(NSText.cut(_:)), "x"),
+            item(L("Copiar"), #selector(NSText.copy(_:)), "c"),
+            item(L("Pegar"), #selector(NSText.paste(_:)), "v"),
+            item(L("Seleccionar todo"), #selector(NSText.selectAll(_:)), "a"),
         ]))
-        barra.addItem(tema("Ventana", [
-            item("Minimizar", #selector(NSWindow.performMiniaturize(_:)), "m"),
-            item("Cerrar", #selector(NSWindow.performClose(_:)), "w"),
+        barra.addItem(tema(L("Ventana"), [
+            item(L("Minimizar"), #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item(L("Cerrar"), #selector(NSWindow.performClose(_:)), "w"),
         ]))
-        let ayuda = tema("Ayuda", [])
+        let ayuda = tema(L("Ayuda"), [])
         barra.addItem(ayuda)
         NSApp.helpMenu = ayuda.submenu
         return barra
@@ -326,18 +326,18 @@ struct VistaAjustes: View {
         VStack(spacing: 0) {
             if conBarraDeTitulo { BarraDeTitulo() }
             Cabecera()
-            Seccion("Grabación") {
-                FilaAjuste("Cuadros por segundo", nota: "60 se ve más fluido; los archivos pesan más.") {
+            Seccion(L("Grabación")) {
+                FilaAjuste(L("Cuadros por segundo"), nota: L("60 se ve más fluido; los archivos pesan más.")) {
                     Opciones(textos: ["30", "60"], valores: Self.fpsOpciones,
                              elegida: opcionVigente(p.fps, entre: Self.fpsOpciones, predeterminada: 60),
-                             etiqueta: "Cuadros por segundo") { modelo.preferencias.fps = $0 }
+                             etiqueta: L("Cuadros por segundo")) { modelo.preferencias.fps = $0 }
                 }
-                FilaAjuste("Cuenta regresiva", nota: "Antes de empezar a grabar.", primera: false) {
+                FilaAjuste(L("Cuenta regresiva"), nota: L("Antes de empezar a grabar."), primera: false) {
                     Opciones(textos: ["No", "3 s", "5 s"], valores: Self.cuentaOpciones,
                              elegida: opcionVigente(p.cuentaRegresiva, entre: Self.cuentaOpciones, predeterminada: 3),
-                             etiqueta: "Cuenta regresiva") { modelo.preferencias.cuentaRegresiva = $0 }
+                             etiqueta: L("Cuenta regresiva")) { modelo.preferencias.cuentaRegresiva = $0 }
                 } 
-                FilaAjuste("Atajo para grabar y parar", nota: TextoAjustes.notaAtajo, primera: false,
+                FilaAjuste(L("Atajo para grabar y parar"), nota: TextoAjustes.notaAtajo, primera: false,
                            extra: estado.mensajeAtajo) {
                     GrabadorAtajo(atajo: p.atajo,
                                   grabando: Binding(get: { estado.grabandoAtajo }, set: { nuevo in
@@ -391,15 +391,15 @@ struct VistaAjustes: View {
                         .accessibilityAddTraits(.isToggle)
                 }
             }
-            Seccion("Archivos") {
-                FilaAjuste("Carpeta de grabaciones", detalle: {
+            Seccion(L("Archivos")) {
+                FilaAjuste(L("Carpeta de grabaciones"), detalle: {
                     HStack(spacing: 8) {
                         Icono(glifo: .carpeta, tamano: 16)
                         Text(estado.carpeta).font(Diseno.letra(13, .medium)).lineaCSS(13)
                     }
                     .padding(.top, 4)
                     .foregroundStyle(Diseno.tinta)
-                }) { BotonS("Cambiar…") { acciones.elegirCarpeta() } }
+                }) { BotonS(L("Cambiar…")) { acciones.elegirCarpeta() } }
                 // Junto a la carpeta de grabaciones: decide si cada grabación nueva se queda ahí o pide nombre y carpeta.
                 FilaAjuste(TextoGuardar.ajuste, nota: nil, primera: false) {
                     Button { modelo.preferencias.preguntarAlGuardar.toggle() } label: { Interruptor(encendido: p.preguntarAlGuardar) }
@@ -415,13 +415,13 @@ struct VistaAjustes: View {
                     }
                     .padding(.top, 4)
                     .foregroundStyle(Diseno.tinta)
-                }) { BotonS("Cambiar…") { acciones.elegirCarpetaExportados() } }
+                }) { BotonS(L("Cambiar…")) { acciones.elegirCarpetaExportados() } }
             }
-            Seccion("General") {
-                FilaAjuste("Abrir al iniciar sesión", nota: "\(Marca.nombre) queda en la barra de menús, listo para grabar.") {
+            Seccion(L("General")) {
+                FilaAjuste(L("Abrir al iniciar sesión"), nota: L("\(Marca.nombre) queda en la barra de menús, listo para grabar.")) {
                     Button { acciones.alternarInicio(!estado.iniciaSesion) } label: { Interruptor(encendido: estado.iniciaSesion) }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Abrir al iniciar sesión")
+                        .accessibilityLabel(L("Abrir al iniciar sesión"))
                         .accessibilityValue(TextoAjustes.interruptor(estado.iniciaSesion))
                         .accessibilityAddTraits(.isToggle)
                 }
@@ -433,13 +433,13 @@ struct VistaAjustes: View {
                         .accessibilityAddTraits(.isToggle)
                 }
             }
-            Seccion("Permisos", ultima: true) {
-                FilaPermiso("Pantalla", nota: "macOS vuelve a pedir confirmarlo cada cierto tiempo.", permiso: .pantalla, estado: estado, acciones: acciones)
-                FilaPermiso("Micrófono", nota: estado.microfono == .negado ? "Sin permiso, tu voz no se graba." : nil,
+            Seccion(L("Permisos"), ultima: true) {
+                FilaPermiso(L("Pantalla"), nota: L("macOS vuelve a pedir confirmarlo cada cierto tiempo."), permiso: .pantalla, estado: estado, acciones: acciones)
+                FilaPermiso(L("Micrófono"), nota: estado.microfono == .negado ? L("Sin permiso, tu voz no se graba.") : nil,
                             permiso: .microfono, estado: estado, acciones: acciones, primera: false)
-                FilaPermiso("Cámara", nota: estado.camara == .negado ? "Sin permiso, la burbuja de cámara no se graba." : nil,
+                FilaPermiso(L("Cámara"), nota: estado.camara == .negado ? L("Sin permiso, la burbuja de cámara no se graba.") : nil,
                             permiso: .camara, estado: estado, acciones: acciones, primera: false)
-                FilaPermiso("Notificaciones", nota: "Para avisarte cuando termine una exportación.", permiso: .notificaciones,
+                FilaPermiso(L("Notificaciones"), nota: L("Para avisarte cuando termine una exportación."), permiso: .notificaciones,
                             estado: estado, acciones: acciones, primera: false)
             }
         }
@@ -462,7 +462,7 @@ private struct BarraDeTitulo: View {
                 Circle().fill(Color(red: 0.157, green: 0.784, blue: 0.251)).frame(width: 12, height: 12)
                 Spacer()
             }
-            Text("Ajustes").font(Diseno.letra(13, .semibold)).foregroundStyle(Color(red: 0x3A / 255, green: 0x3A / 255, blue: 0x3F / 255))
+            Text(L("Ajustes")).font(Diseno.letra(13, .semibold)).foregroundStyle(Color(red: 0x3A / 255, green: 0x3A / 255, blue: 0x3F / 255))
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
@@ -477,7 +477,7 @@ private struct Cabecera: View {
             icono
             VStack(alignment: .leading, spacing: 0) {
                 Logotipo(tamano: 30)
-                Text("Versión \(Marca.version)").font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris).padding(.top, 5)
+                Text(L("Versión \(Marca.version)")).font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris).padding(.top, 5)
             }
             Spacer()
         }
@@ -592,7 +592,7 @@ private struct FilaPermiso: View {
             } else {
                 HStack(spacing: 14) {
                     Text(textoPermiso(e)).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).foregroundStyle(Diseno.gris)
-                    BotonS(e == .negado ? "Abrir Ajustes" : "Activar") { acciones.permiso(permiso) }
+                    BotonS(e == .negado ? L("Abrir Ajustes") : L("Activar")) { acciones.permiso(permiso) }
                         .accessibilityHint(titulo)
                 }
             }

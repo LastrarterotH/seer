@@ -22,7 +22,7 @@ struct PestanaMusica: View {
                                inactivo: !estado.interruptorActivo,
                                encendido: receta?.encendida == true) { modelo.alternarMusica() }
             // El `Segmentos` se atenúa solo (`activo`); el título, la descripción y las filas, aquí.
-            TituloSeccionEstilo(texto: "Estilo").opacity(estado.estiloActivo ? 1 : 0.4)
+            TituloSeccionEstilo(texto: L("Estilo")).opacity(estado.estiloActivo ? 1 : 0.4)
             VStack(alignment: .leading, spacing: 0) {
                 selectorEstilo(elegido: resaltado?.id, activo: estado.estiloActivo)
                 if let descripcion = resaltado?.descripcion {

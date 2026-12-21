@@ -11,11 +11,11 @@ struct PestanaCamara: View {
 
     var body: some View {
         if modelo.eventos.camaraInicio == nil {
-            AyudaEstilo(texto: "Esta grabación no tiene cámara.")
+            AyudaEstilo(texto: L("Esta grabación no tiene cámara."))
         } else {
             let camara = modelo.proyecto.estilo.camara
             VStack(alignment: .leading, spacing: 0) {
-                TituloSeccionEstilo(texto: "Forma", arriba: 2)
+                TituloSeccionEstilo(texto: L("Forma"), arriba: 2)
                 GrillaColumnas(columnas: 3, separacionH: 6, separacionV: 6) {
                     ForEach(formasCamaraPanel, id: \.forma) { f in
                         BotonForma(forma: f.forma, nombre: f.nombre, elegida: f.forma == camara.forma) {
@@ -24,22 +24,22 @@ struct PestanaCamara: View {
                     }
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Forma")
+                .accessibilityLabel(L("Forma"))
                 // `.ctl.fila` lleva 5 pt arriba (la regla `.fila`); el Tamaño y la Sombra, 10 (la maqueta los fija así).
                 AjusteEnFila(modelo: modelo, ajuste: .camaraTamano, dibujada: dibujada)
                     .padding(.top, 10)
                 AjusteEnFila(modelo: modelo, ajuste: .camaraBorde, dibujada: dibujada)
                     .padding(.top, 5)
-                TituloSeccionEstilo(texto: "Color del borde")
+                TituloSeccionEstilo(texto: L("Color del borde"))
                 ColoresBorde(modelo: modelo, color: camara.colorBorde)
                 AjusteEnFila(modelo: modelo, ajuste: .camaraSombra, dibujada: dibujada)
                     .padding(.top, 10)
-                InterruptorConNota(titulo: "Espejo", nota: "Te ves como en un espejo, igual que en una videollamada",
+                InterruptorConNota(titulo: L("Espejo"), nota: L("Te ves como en un espejo, igual que en una videollamada"),
                                    encendido: camara.espejo) {
                     modelo.cambiarEstilo { $0.camara.espejo.toggle() }
                 }
                 .padding(.top, 4)
-                AyudaEstilo(texto: "La posición y el tamaño grande o en esquina se cambian en la barra Cámara, abajo.")
+                AyudaEstilo(texto: L("La posición y el tamaño grande o en esquina se cambian en la barra Cámara, abajo."))
                     .padding(.top, 8)
             }
         }
@@ -117,7 +117,7 @@ private struct ColoresBorde: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Color del borde")
+        .accessibilityLabel(L("Color del borde"))
     }
 }
 
@@ -161,9 +161,9 @@ private struct MuestraPropia: View {
         center: .center, startAngle: .degrees(-90), endAngle: .degrees(270))
 
     var body: some View {
-        MuestraRedonda(relleno: Self.rueda, nombre: "Color propio", elegida: elegida) { abierto.toggle() }
+        MuestraRedonda(relleno: Self.rueda, nombre: L("Color propio"), elegida: elegida) { abierto.toggle() }
             .popover(isPresented: $abierto, arrowEdge: .bottom) {
-                GloboColor(titulo: "Color del borde", color: color, cerrar: { abierto = false }) { c, terminado in
+                GloboColor(titulo: L("Color del borde"), color: color, cerrar: { abierto = false }) { c, terminado in
                     modelo.colorDeSelector(terminado: terminado, arrastrando: &arrastrando) { $0.camara.colorBorde = c }
                 }
             }

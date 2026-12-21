@@ -108,8 +108,8 @@ final class VistaSelector: NSView {
         let muyChica = esMuyChica(estado.zona ?? .zero)
         let t = texto(medidasEnPixeles, 12.5, muyChica ? .bold : .semibold, Self.tinta)
         var extra: NSAttributedString?
-        if muyChica { extra = texto("Muy chica", 12.5, .semibold, Self.tinta) }
-        else if estado.esUltima { extra = texto("Última zona", 12.5, .regular, Self.gris) }
+        if muyChica { extra = texto(L("Muy chica"), 12.5, .semibold, Self.tinta) }
+        else if estado.esUltima { extra = texto(L("Última zona"), 12.5, .regular, Self.gris) }
         let anchoMedida = 10 + t.size().width + (extra.map { 10 + $0.size().width } ?? 0) + 10
         var medida = CGRect(x: z.minX - 1, y: z.maxY + 6, width: anchoMedida.rounded(.up), height: 24)
         if medida.maxY > bounds.maxY { medida.origin = CGPoint(x: z.minX + 8, y: z.maxY - 6 - 24) }
@@ -125,7 +125,7 @@ final class VistaSelector: NSView {
         }
         let separador = CGRect(x: x + 6, y: 3 + 5, width: 1, height: 16)
         x += 13 + 2
-        let anchoUsar = (texto("Usar esta zona", 12.5, .semibold, Self.tinta).size().width + 22).rounded(.up)
+        let anchoUsar = (texto(L("Usar esta zona"), 12.5, .semibold, Self.tinta).size().width + 22).rounded(.up)
         let usarRel = CGRect(x: x, y: 3, width: anchoUsar, height: 26)
         x += anchoUsar + 3
         var barra = CGRect(x: z.minX - 1, y: z.minY - 12 - 32, width: x, height: 32)
@@ -209,12 +209,12 @@ final class VistaSelector: NSView {
         Self.linea.setFill()
         d.separador.fill()
         let muyChica = esMuyChica(estado.zona ?? .zero)
-        let t = texto("Usar esta zona", 12.5, .semibold, muyChica ? Self.gris2 : Self.tinta)
+        let t = texto(L("Usar esta zona"), 12.5, .semibold, muyChica ? Self.gris2 : Self.tinta)
         poner(t, x: d.usar.midX - t.size().width / 2, medio: d.usar.midY)
     }
 
     private func dibujarPastilla() {
-        let grupos = [("Arrastra", " para marcar"), ("Enter", " para usar"), ("Esc", " para salir")]
+        let grupos = [(L("Arrastra"), L(" para marcar")), (L("Enter"), L(" para usar")), (L("Esc"), L(" para salir"))]
         struct Pieza { var tecla: NSAttributedString; var ancho: CGFloat; var resto: NSAttributedString }
         let piezas = grupos.map { g -> Pieza in
             let t = texto(g.0, 11.5, .semibold, Self.tinta)

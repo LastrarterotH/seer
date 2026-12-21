@@ -34,6 +34,6 @@ enum Escritorio {
 }
 
 enum TextoEscritorio {
-    static let ajuste = "Ocultar los íconos del escritorio"
-    static let nota = "Solo en el video de la pantalla o de una zona. En tu pantalla se siguen viendo."
+    static let ajuste = L("Ocultar los íconos del escritorio")
+    static let nota = L("Solo en el video de la pantalla o de una zona. En tu pantalla se siguen viendo.")
 }

@@ -356,7 +356,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     private static func ventana(de filtro: SCContentFilter) -> VentanaElegida {
         let w = filtro.includedWindows.first
         let app = w?.owningApplication?.applicationName ?? ""
-        return VentanaElegida(app: app.isEmpty ? "Ventana" : app, titulo: w?.title ?? "")
+        return VentanaElegida(app: app.isEmpty ? L("Ventana") : app, titulo: w?.title ?? "")
     }
 
     // MARK: Selector de zona
@@ -407,7 +407,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         switch revisarAntesDeGrabar(permisoPantalla: Permisos.pantalla() == .permitido, bytesLibres: libres) {
         case .faltaPermisoPantalla:
             Permisos.pedirPantalla()
-            noEmpezo(.permisoPantalla, detalle: "Falta el permiso de grabación de pantalla.")
+            noEmpezo(.permisoPantalla, detalle: L("Falta el permiso de grabación de pantalla."))
             return
         case .sinEspacio:
             modelo.bytesLibres = libres               // el panel muestra su fila del disco y deja Grabar inactivo
@@ -451,7 +451,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             zonaEnCurso = nil
             pantalla = Sesion.pantallaBajoMouse()
             fuente = .pantalla(pantalla.flatMap(Sesion.idDePantalla) ?? CGMainDisplayID())
-            textoFuente = "Pantalla completa"
+            textoFuente = L("Pantalla completa")
         case .zona:
             guard let z = p.zona,
                   let destino = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: z.midX, y: z.midY)) }),
@@ -464,13 +464,13 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             zonaEnCurso = z
             pantalla = destino
             fuente = .zona(z, pantalla: id)
-            textoFuente = "Zona \(Int(z.width)) × \(Int(z.height)) en (\(Int(z.minX)), \(Int(z.minY)))"
+            textoFuente = L("Zona \(Int(z.width)) × \(Int(z.height)) en (\(Int(z.minX)), \(Int(z.minY)))")
         case .ventana:
             guard let f = filtroVentana else { abortarPreparacion(); return }
             zonaEnCurso = nil
             pantalla = Sesion.pantallaDeVentana(f)
             fuente = .ventana(f)
-            textoFuente = "Ventana: " + (modelo.ventanaElegida.map { "\($0.app) - \($0.titulo)" } ?? "sin nombre")
+            textoFuente = L("Ventana: ") + (modelo.ventanaElegida.map { "\($0.app) - \($0.titulo)" } ?? L("sin nombre"))
         }
         let url: URL
         do {
@@ -614,7 +614,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         let sin = d.silencio(en: ahora)
         if sin >= DetectorSilencio.minimo {
             sonidoDesde = nil
-            avisosVivos[.microfono] = .microfonoMudo(segundos: sin, nombre: captura?.nombreMicrofono ?? "micrófono",
+            avisosVivos[.microfono] = .microfonoMudo(segundos: sin, nombre: captura?.nombreMicrofono ?? L("micrófono"),
                                                      puedeCambiar: puedeCambiarMicrofono())
         } else if avisosVivos[.microfono] != nil {
             let desde = sonidoDesde ?? ahora - sin          // el último sonido es cuando volvió
@@ -771,17 +771,17 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     private func escribirRegistro(_ carpeta: URL, fuente: String, duracion: Double, r: ResultadoCaptura,
                                   bytes: Int64, avisos: [Aviso], error: String?, causaCaida: CausaCaida?) {
         var lineas = [
-            "Fecha: \(Date())",
-            "Fuente: \(fuente)",
-            "Duración: \(String(format: "%.2f", duracion)) s",
-            "Cuadros: \(r.cuadros)",
-            "Descartados: \(r.descartados)",
-            "Tamaño: \(formatoBytes(bytes))",
+            L("Fecha: \(Date())"),
+            L("Fuente: \(fuente)"),
+            L("Duración: \(String(format: "%.2f", duracion)) s"),
+            L("Cuadros: \(r.cuadros)"),
+            L("Descartados: \(r.descartados)"),
+            L("Tamaño: \(formatoBytes(bytes))"),
         ]
-        if let error { lineas.append("Error al guardar: \(error)") }
-        if r.eventos == nil { lineas.append("Sin eventos: no llegó ningún cuadro de pantalla.") }
-        if let c = causaCaida { lineas.append("Aviso: \(textoRegistro(c))") }
-        lineas += avisos.map { "Aviso: \(textoRegistro($0))" }
+        if let error { lineas.append(L("Error al guardar: \(error)")) }
+        if r.eventos == nil { lineas.append(L("Sin eventos: no llegó ningún cuadro de pantalla.")) }
+        if let c = causaCaida { lineas.append(L("Aviso: \(textoRegistro(c))")) }
+        lineas += avisos.map { L("Aviso: \(textoRegistro($0))") }
         try? (lineas.joined(separator: "\n") + "\n").write(to: carpeta.appendingPathComponent("grabacion.log"),
                                                            atomically: true, encoding: .utf8)
     }
@@ -790,7 +790,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     /// Con el editor abierto, una "Grabación lista" sin faltas, silencio ni aviso de guardado cuenta como vista (decisión 14).
     private func mostrarTarjetaAlParar(_ grabacion: Grabacion?, motivoCaida: CausaCaida?, avisos: [Aviso], silencio: ResumenSilencio?,
                                       pistaMicrofono: Bool, abreEditor: Bool, noSeGuardoAhi: Bool) {
-        let detalle = [motivoCaida.map(textoRegistro), "No llegó ningún cuadro de la pantalla."].compactMap { $0 }.joined(separator: "\n")
+        let detalle = [motivoCaida.map(textoRegistro), L("No llegó ningún cuadro de la pantalla.")].compactMap { $0 }.joined(separator: "\n")
         let tarjeta = tarjetaAlParar(grabacion: grabacion, motivo: motivoCaida, avisos: avisos, silencio: silencio,
                                      pistaMicrofono: pistaMicrofono, noSeGuardoAhi: noSeGuardoAhi, detalle: detalle)
         modelo.tarjetas.mostrar(tarjeta, carpeta: grabacion?.carpeta,
@@ -822,7 +822,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             // El tipo de documento que declara la app (un paquete): el campo muestra el nombre con ".seer".
             panel.allowedContentTypes = [UTType(exportedAs: Grabaciones.tipoProyecto, conformingTo: .package)]
             panel.isExtensionHidden = false
-            panel.prompt = "Guardar"
+            panel.prompt = L("Guardar")
             panel.canCreateDirectories = true
             NSApp.activate(ignoringOtherApps: true)
             let respuesta = panel.runModal()
@@ -869,10 +869,10 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         case .failure(let e):
             let detalle: String
             switch e {
-            case .yaExiste: detalle = "ya hay algo con ese nombre y no se reemplaza"
+            case .yaExiste: detalle = L("ya hay algo con ese nombre y no se reemplaza")
             case .fallo(let texto): detalle = texto
             }
-            Principal.anotar(g.carpeta, "No pude guardar el proyecto en \(destino.path): \(detalle)")
+            Principal.anotar(g.carpeta, L("No pude guardar el proyecto en \(destino.path): \(detalle)"))
             alTerminar(g, true)
         }
     }

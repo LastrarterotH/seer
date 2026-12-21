@@ -28,7 +28,7 @@ struct PestanaEstilos: View {
         let actual = modelo.proyecto.estilo
         let enUso = estilos.enUso(actual)
         VStack(alignment: .leading, spacing: 0) {
-            AyudaEstilo(texto: "Aplicar un estilo cambia solo el aspecto: fondo, cursor y cámara. No toca los cortes, el zoom ni el audio.")
+            AyudaEstilo(texto: L("Aplicar un estilo cambia solo el aspecto: fondo, cursor y cámara. No toca los cortes, el zoom ni el audio."))
             VStack(spacing: 8) {
                 ForEach(Array(estilos.estilos.enumerated()), id: \.element.id) { i, g in
                     TarjetaEstilo(modelo: modelo, g: g, enUso: enUso.contains(g.id), paraNuevas: g.id == estilos.paraNuevas,
@@ -66,21 +66,21 @@ struct PestanaEstilos: View {
                 BotonGuardarAspecto { guardando = true }
                     .padding(.top, 12)
                 if enUso.isEmpty {
-                    AyudaEstilo(texto: "El aspecto actual todavía no está guardado en ningún estilo.")
+                    AyudaEstilo(texto: L("El aspecto actual todavía no está guardado en ningún estilo."))
                         .padding(.top, 8)
                 }
             }
         }
         // La pestaña se crea de nuevo en cada entrada: las miniaturas que fallaron se vuelven a intentar una vez por entrada.
         .onAppear { if !dibujada { MiniaturasEstilos.compartidas.reintentarFallidas() } }
-        .confirmationDialog(porBorrar.map { "¿Borrar el estilo \"\($0.nombre)\"?" } ?? "", isPresented: Binding(
+        .confirmationDialog(porBorrar.map { L("¿Borrar el estilo \"\($0.nombre)\"?") } ?? "", isPresented: Binding(
             get: { porBorrar != nil }, set: { if !$0 { porBorrar = nil } }), titleVisibility: .visible, presenting: porBorrar) { g in
-            Button("Borrar", role: .destructive) {
+            Button(L("Borrar"), role: .destructive) {
                 guardarCambio(.estiloBorrado(g.nombre)) { try estilos.borrar(g.id) }
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(L("Cancelar"), role: .cancel) {}
         } message: { _ in
-            Text("No se puede deshacer.")
+            Text(L("No se puede deshacer."))
         }
         .confirmationDialog(porActualizar.map { confirmacionActualizar(nombre: $0.nombre, esDeLasNuevas: $0.id == estilos.paraNuevas).titulo } ?? "",
                             isPresented: Binding(get: { porActualizar != nil }, set: { if !$0 { porActualizar = nil } }),
@@ -88,7 +88,7 @@ struct PestanaEstilos: View {
             Button(confirmacionActualizar(nombre: g.nombre, esDeLasNuevas: g.id == estilos.paraNuevas).boton) {
                 guardarCambio(.estiloActualizado(g.nombre)) { try estilos.actualizar(g.id, con: modelo.proyecto.estilo) }
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(L("Cancelar"), role: .cancel) {}
         } message: { g in
             Text(confirmacionActualizar(nombre: g.nombre, esDeLasNuevas: g.id == estilos.paraNuevas).mensaje)
         }
@@ -142,7 +142,7 @@ private struct TarjetaEstilo: View {
             VStack(alignment: .leading, spacing: 2) {
                 if renombrando {
                     // El mismo hueco que deja el nombre, para que el "…" no quede encima del campo.
-                    CajaTexto(valor: g.nombre, etiqueta: "Nuevo nombre", dibujada: dibujada, confirmar: terminarRenombrar,
+                    CajaTexto(valor: g.nombre, etiqueta: L("Nuevo nombre"), dibujada: dibujada, confirmar: terminarRenombrar,
                               cancelar: cancelarRenombrar, enter: nil)
                         .padding(.trailing, 26)
                 } else {
@@ -178,14 +178,14 @@ private struct TarjetaEstilo: View {
         .accessibilityAction(named: "Actualizar con el aspecto actual") { if !enUso { actualizar() } }
         .accessibilityAction(named: "Usar en las grabaciones nuevas") { if !paraNuevas { usarEnNuevas() } }
         .accessibilityActions {
-            if puedeSubir { Button("Subir") { mover(-1) } }
-            if puedeBajar { Button("Bajar") { mover(1) } }
+            if puedeSubir { Button(L("Subir")) { mover(-1) } }
+            if puedeBajar { Button(L("Bajar")) { mover(1) } }
         }
         .accessibilityAction(named: "Borrar") { if !paraNuevas { borrar() } }
     }
 
     private var accesible: String {
-        [resumenEstilo(g.estilo), enUso ? "En uso" : nil, paraNuevas ? "Grabaciones nuevas" : nil]
+        [resumenEstilo(g.estilo), enUso ? L("En uso") : nil, paraNuevas ? L("Grabaciones nuevas") : nil]
             .compactMap { $0 }.joined(separator: ". ")
     }
 
@@ -210,16 +210,16 @@ private struct TarjetaEstilo: View {
     /// `.marcas`: "En uso" o el botón Aplicar, y la insignia "Grabaciones nuevas"; si no caben juntos, bajan.
     private var marcas: some View {
         let primera = Group {
-            if enUso { Insignia(texto: "En uso", uso: true) } else { BotonChico(titulo: "Aplicar", accion: aplicar) }
+            if enUso { Insignia(texto: L("En uso"), uso: true) } else { BotonChico(titulo: L("Aplicar"), accion: aplicar) }
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 5) {
                 primera
-                if paraNuevas { Insignia(texto: "Grabaciones nuevas", uso: false) }
+                if paraNuevas { Insignia(texto: L("Grabaciones nuevas"), uso: false) }
             }
             VStack(alignment: .leading, spacing: 5) {
                 primera
-                if paraNuevas { Insignia(texto: "Grabaciones nuevas", uso: false) }
+                if paraNuevas { Insignia(texto: L("Grabaciones nuevas"), uso: false) }
             }
         }
     }
@@ -246,11 +246,11 @@ private struct TarjetaEstilo: View {
             Image(nsImage: Self.imagenPuntos).frame(width: 24, height: 24)
         } else {
             Menu {
-                Button("Renombrar", action: renombrar)
-                Button("Actualizar con el aspecto actual", action: actualizar).disabled(enUso)
-                Button("Usar en las grabaciones nuevas", action: usarEnNuevas).disabled(paraNuevas)
+                Button(L("Renombrar"), action: renombrar)
+                Button(L("Actualizar con el aspecto actual"), action: actualizar).disabled(enUso)
+                Button(L("Usar en las grabaciones nuevas"), action: usarEnNuevas).disabled(paraNuevas)
                 Divider()
-                Button("Borrar", role: .destructive, action: borrar).disabled(paraNuevas)
+                Button(L("Borrar"), role: .destructive, action: borrar).disabled(paraNuevas)
             } label: {
                 // La etiqueta de un `Menu` en macOS solo pinta texto o imágenes: los tres puntos van como imagen.
                 Image(nsImage: Self.imagenPuntos)
@@ -258,8 +258,8 @@ private struct TarjetaEstilo: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Más acciones")
-            .accessibilityLabel("Más acciones")
+            .help(L("Más acciones"))
+            .accessibilityLabel(L("Más acciones"))
         }
     }
 }
@@ -311,7 +311,7 @@ private struct Insignia: View {
             .frame(height: 18)
             .background(RoundedRectangle(cornerRadius: 5).fill(uso ? PaletaEditor.texto.color : PaletaEditor.suave.color))
             .overlay { if !uso { RoundedRectangle(cornerRadius: 5).strokeBorder(PaletaEditor.linea.color, lineWidth: 1) } }
-            .help(uso ? "" : "Las grabaciones nuevas empiezan con este estilo")
+            .help(uso ? "" : L("Las grabaciones nuevas empiezan con este estilo"))
             .accessibilityLabel(texto)
     }
 }
@@ -350,7 +350,7 @@ private struct BotonGuardarAspecto: View {
         Button(action: accion) {
             HStack(spacing: 6) {
                 Mas().stroke(PaletaEditor.texto.color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 14, height: 14)
-                Text("Guardar el aspecto actual como estilo…").font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                Text(L("Guardar el aspecto actual como estilo…")).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                     .foregroundStyle(PaletaEditor.texto.color)
             }
             .frame(maxWidth: .infinity)
@@ -361,7 +361,7 @@ private struct BotonGuardarAspecto: View {
         }
         .buttonStyle(.plain)
         .onHover { encima = $0 }
-        .accessibilityLabel("Guardar el aspecto actual como estilo")
+        .accessibilityLabel(L("Guardar el aspecto actual como estilo"))
     }
 
     private struct Mas: Shape {
@@ -382,27 +382,27 @@ private struct FormularioGuardar: View {
     let cancelar: () -> Void
     let guardar: (String) -> Void
     /// Lo último que confirmó el campo: el botón Guardar lo lee, porque un clic fuera del campo lo confirma antes.
-    @State private var nombre = "Mi estilo"
+    @State private var nombre = L("Mi estilo")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CajaTexto(valor: "Mi estilo", etiqueta: "Nombre del estilo", dibujada: dibujada,
+            CajaTexto(valor: L("Mi estilo"), etiqueta: L("Nombre del estilo"), dibujada: dibujada,
                       confirmar: { nombre = $0 }, cancelar: cancelar, enter: guardar)
-            Text("Guarda el fondo, el cursor y la cámara que ves ahora en la vista previa.")
+            Text(L("Guarda el fondo, el cursor y la cámara que ves ahora en la vista previa."))
                 .font(.system(size: 11.5)).foregroundStyle(PaletaEditor.gris.color)
                 .lineSpacing(11.5 * 1.35 - Diseno.altoLinea(11.5))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                BotonChico(titulo: "Cancelar", accion: cancelar)
-                BotonChico(titulo: "Guardar", principal: true) { guardar(nombre) }
+                BotonChico(titulo: L("Cancelar"), accion: cancelar)
+                BotonChico(titulo: L("Guardar"), principal: true) { guardar(nombre) }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(PaletaEditor.suave.color))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Guardar el aspecto actual como estilo")
+        .accessibilityLabel(L("Guardar el aspecto actual como estilo"))
     }
 }
 

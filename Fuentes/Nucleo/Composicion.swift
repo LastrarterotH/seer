@@ -23,22 +23,22 @@ func pistasDeAudio(eventos: Eventos, carpeta: URL, ajustes: AjustesAudio, avisos
         /// La falta en palabras y, aparte, el motivo técnico para el registro.
         func omitir(_ motivo: MotivoFalta, _ detalle: String) {
             avisos.append(.falta(Falta(pieza: pieza, motivo: motivo)))
-            avisos.append(.tecnico("Se exportó sin \(archivo): \(detalle)."))
+            avisos.append(.tecnico(L("Se exportó sin \(archivo): \(detalle).")))
         }
         guard existe || inicio != nil else { continue }
-        guard existe else { omitir(.noEstaEnLaGrabacion, "falta el archivo"); continue }
-        guard let inicio else { omitir(.noEstaEnLaGrabacion, "no sé cuándo empezó"); continue }
+        guard existe else { omitir(.noEstaEnLaGrabacion, L("falta el archivo")); continue }
+        guard let inicio else { omitir(.noEstaEnLaGrabacion, L("no sé cuándo empezó")); continue }
         do {
             let asset = AVURLAsset(url: url)
             guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-                omitir(.noEstaEnLaGrabacion, "el archivo no tiene audio"); continue
+                omitir(.noEstaEnLaGrabacion, L("el archivo no tiene audio")); continue
             }
             let rango = try esperarAsync { try await pista.load(.timeRange) }
-            guard rango.duration.seconds > 0 else { omitir(.noEstaEnLaGrabacion, "el archivo está vacío"); continue }
+            guard rango.duration.seconds > 0 else { omitir(.noEstaEnLaGrabacion, L("el archivo está vacío")); continue }
             let u = ubicarAudio(inicio: inicio, pantallaInicio: eventos.pantallaInicio)
             resultado.append(PistaAudio(asset: asset, pista: pista, rango: rango, volumen: volumen,
                                         enVideo: u.enVideo, recorte: u.recorte, pieza: pieza))
-        } catch { omitir(.noSeIncluyo, "no pude leer el archivo (\(error.localizedDescription))") }
+        } catch { omitir(.noSeIncluyo, L("no pude leer el archivo (\(error.localizedDescription))")) }
     }
     return resultado
 }
@@ -100,8 +100,8 @@ func origenDeVideo(_ pista: AVAssetTrack, de asset: AVAsset, avisos: inout [Avis
             }
         }
     }
-    let nombre = ((pista.asset ?? asset) as? AVURLAsset)?.url.lastPathComponent ?? "el video"
-    avisos.append(.tecnico("No pude leer el primer cuadro de \(nombre): el tiempo se mide desde el comienzo de la pista."))
+    let nombre = ((pista.asset ?? asset) as? AVURLAsset)?.url.lastPathComponent ?? L("el video")
+    avisos.append(.tecnico(L("No pude leer el primer cuadro de \(nombre): el tiempo se mide desde el comienzo de la pista.")))
     return (try? esperarAsync { try await pista.load(.timeRange) })?.start ?? .zero
 }
 
@@ -366,7 +366,7 @@ final class ComposicionEditada {
         self.mezclaAudio = Self.mezcla(de: composicion, pistas: deMezcla, audio: proyecto.audio, mapa: mapa,
                                        empalmes: empalmes, memoria: memoria,
                                        crearTapMusica: crearTapMusica, sinTapMusica: &sinTapMusica)
-        if sinTapMusica { avisos.append(.tecnico(textoExportadoSinMusica("no se pudo mezclar la música"))) }
+        if sinTapMusica { avisos.append(.tecnico(textoExportadoSinMusica(L("no se pudo mezclar la música")))) }
         self.pistaMusica = entro
         self.memoriaMusica = memoria
         self.pistaPantalla = pistaPantalla
@@ -422,7 +422,7 @@ final class ComposicionEditada {
         do {
             let asset = AVURLAsset(url: limpio)
             guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-                throw ErrorExportador.lectura("el archivo no tiene audio")
+                throw ErrorExportador.lectura(L("el archivo no tiene audio"))
             }
             let rango = try esperarAsync { try await pista.load(.timeRange) }
             let ids = try agregar(pista, de: asset, origen: rango.start, fin: rango.end, a: composicion, tipo: .audio,
@@ -430,7 +430,7 @@ final class ComposicionEditada {
             return ids.map { PistaDeMezcla(id: $0, carril: .voz, archivo: archivo, limpia: true, volumen: volumen) }
         } catch {
             for p in composicion.tracks(withMediaType: .audio) where !antes.contains(p.trackID) { composicion.removeTrack(p) }
-            avisos.append(.tecnico("No pude leer la voz limpia de \(archivo): suena la original (\(detalleTecnico(error)))."))
+            avisos.append(.tecnico(L("No pude leer la voz limpia de \(archivo): suena la original (\(detalleTecnico(error))).")))
             return []
         }
     }
@@ -444,10 +444,10 @@ final class ComposicionEditada {
         do {
             let asset = AVURLAsset(url: m.archivo)
             guard let pista = try esperarAsync({ try await asset.loadTracks(withMediaType: .audio).first }) else {
-                throw ErrorExportador.lectura("el archivo no tiene audio")
+                throw ErrorExportador.lectura(L("el archivo no tiene audio"))
             }
             let rango = try esperarAsync { try await pista.load(.timeRange) }
-            guard rango.duration.seconds > 0 else { throw ErrorExportador.lectura("el archivo está vacío") }
+            guard rango.duration.seconds > 0 else { throw ErrorExportador.lectura(L("el archivo está vacío")) }
             let largo = max(0, hasta)
             let partes = largo > 0 ? [Insercion(fuente: 0, duracion: largo, enFinal: 0, velocidad: 1)] : []
             let ids = try agregar(pista, de: asset, origen: rango.start, fin: rango.end, a: composicion, tipo: .audio,
@@ -458,7 +458,7 @@ final class ComposicionEditada {
         } catch {
             for p in composicion.tracks(withMediaType: .audio) where !antes.contains(p.trackID) { composicion.removeTrack(p) }
             NSLog("Seer: no pude leer la música \(m.archivo.lastPathComponent): \(detalleTecnico(error))")
-            avisos.append(.tecnico(textoExportadoSinMusica("no se pudo leer la música")))
+            avisos.append(.tecnico(textoExportadoSinMusica(L("no se pudo leer la música"))))
             return nil
         }
     }
@@ -563,7 +563,7 @@ final class ComposicionEditada {
         func destino(_ k: Int) throws -> AVMutableCompositionTrack {
             if let d = destinos.first(where: { $0.k == k }) { return d.pista }
             guard let d = composicion.addMutableTrack(withMediaType: tipo, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-                throw ErrorExportador.lectura("no pude armar la composición")
+                throw ErrorExportador.lectura(L("no pude armar la composición"))
             }
             destinos.append((k, d))
             return d

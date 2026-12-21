@@ -28,14 +28,14 @@ struct TransporteEditor: View {
             duraciones
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                BotonIconoEditor(glifo: .deshacer, activo: modelo.puedeDeshacer, ayuda: "Deshacer (⌘Z)", nombre: "Deshacer") { modelo.deshacer() }
-                BotonIconoEditor(glifo: .rehacer, activo: modelo.puedeRehacer, ayuda: "Rehacer (⇧⌘Z)", nombre: "Rehacer") { modelo.rehacer() }
+                BotonIconoEditor(glifo: .deshacer, activo: modelo.puedeDeshacer, ayuda: L("Deshacer (⌘Z)"), nombre: L("Deshacer")) { modelo.deshacer() }
+                BotonIconoEditor(glifo: .rehacer, activo: modelo.puedeRehacer, ayuda: L("Rehacer (⇧⌘Z)"), nombre: L("Rehacer")) { modelo.rehacer() }
             }
             separador
             HStack(spacing: 4) {
-                BotonIconoEditor(glifo: .alejar, ayuda: "Lupa de la línea de tiempo: ⌘−", nombre: "Alejar línea de tiempo") { modelo.lupa(-1) }
+                BotonIconoEditor(glifo: .alejar, ayuda: L("Lupa de la línea de tiempo: ⌘−"), nombre: L("Alejar línea de tiempo")) { modelo.lupa(-1) }
                 rotuloLupaVista
-                BotonIconoEditor(glifo: .acercar, ayuda: "Lupa de la línea de tiempo: ⌘+", nombre: "Acercar línea de tiempo") { modelo.lupa(1) }
+                BotonIconoEditor(glifo: .acercar, ayuda: L("Lupa de la línea de tiempo: ⌘+"), nombre: L("Acercar línea de tiempo")) { modelo.lupa(1) }
             }
             separador
             botonIman
@@ -60,7 +60,7 @@ struct TransporteEditor: View {
         .disabled(motivo != nil)
         .opacity(motivo == nil ? 1 : 0.4)
         .help(motivo.map { texto($0) } ?? "")
-        .accessibilityLabel(modelo.reproduciendo ? "Pausar" : "Reproducir")
+        .accessibilityLabel(modelo.reproduciendo ? L("Pausar") : L("Reproducir"))
     }
 
     /// `.reloj`: 42 pt semibold, centésimas en gris2, ancho mínimo 178. El cabezal en el video final: sobre una unión
@@ -70,7 +70,7 @@ struct TransporteEditor: View {
         let p = partesTiempo(final)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(p.minutosSegundos)
-            Text(",\(p.centesimas)").foregroundStyle(PaletaEditor.gris2.color)
+            Text("\(Idioma.coma)\(p.centesimas)").foregroundStyle(PaletaEditor.gris2.color)
         }
         .font(.system(size: 42, weight: .semibold))
         .tracking(-0.045 * 42)
@@ -132,7 +132,7 @@ struct TransporteEditor: View {
         Button { modelo.alternarIman() } label: {
             HStack(spacing: 6) {
                 GlifoEditorVista(glifo: .iman).frame(width: 16, height: 16)
-                Text("Imán").font(.system(size: 12.5, weight: .medium))
+                Text(L("Imán")).font(.system(size: 12.5, weight: .medium))
             }
             .padding(.leading, 9).padding(.trailing, 11)
             .frame(height: 30)
@@ -144,7 +144,7 @@ struct TransporteEditor: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Los bordes se pegan al cabezal, a los clics, a los cortes y a otros bloques")
+        .help(L("Los bordes se pegan al cabezal, a los clics, a los cortes y a otros bloques"))
         .accessibilityAddTraits(modelo.iman ? .isSelected : [])
     }
 }
