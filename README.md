@@ -13,7 +13,7 @@ Vive en la barra de menús. Su frase: "Ve lo que haces. Muestra lo que sabes."
 **Autoría.** Seer se escribió desde cero, sin ingeniería inversa de ningún otro programa.
 Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).
 
-**Se entrega tal cual, sin garantía.** Haz una grabación corta de prueba antes de usarla en algo importante.
+**Gratis y abierta.** Seer es gratis y su código está a la vista: cualquiera puede ver cómo funciona por dentro.
 
 ## Instalar
 
