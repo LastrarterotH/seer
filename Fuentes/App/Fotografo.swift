@@ -198,6 +198,18 @@ enum Fotografo {
         foto("2-elegido")
         guardar(Muestras.fotografo?(AnyView(HojaExportar(modelo: modelo, alCancelar: {}, alExportar: { _ in })
             .frame(width: 430).background(PaletaEditor.ventana.color))), "3-hoja-exportar")
+        // El estilo: el globo solo, y la vista previa con tres combinaciones.
+        guardar(Muestras.fotografo?(AnyView(EstiloSubtitulosVista(modelo: modelo).background(PaletaEditor.ventana.color))), "4-globo-estilo")
+        let combinaciones: [(String, (inout EstiloSubtitulos) -> Void)] = [
+            ("5-contorno-amarillo-arriba", { $0.fondo = .contorno; $0.color = EstiloSubtitulos.colores[1].color; $0.posicion = .arriba }),
+            ("6-clara-negro-medio-grande", { $0.fondo = .claro; $0.color = EstiloSubtitulos.colores[3].color; $0.posicion = .medio; $0.tamano = 1.4 }),
+            ("7-oscura-celeste-chica", { $0 = EstiloSubtitulos(); $0.color = EstiloSubtitulos.colores[2].color; $0.tamano = 0.7 }),
+        ]
+        for (nombre, cambio) in combinaciones {
+            modelo.cambiarEstilo { cambio(&$0.subtitulos) }
+            girar(2.5)
+            foto(nombre)
+        }
         return escritos
     }
 

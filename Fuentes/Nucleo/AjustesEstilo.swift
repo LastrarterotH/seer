@@ -63,6 +63,7 @@ struct RangoAjuste: Equatable {
 /// Los diez ajustes con deslizador del panel. El ángulo es solo de un degradado.
 enum AjusteEstilo: CaseIterable {
     case desenfoque, margen, esquinas, sombra, angulo, camaraTamano, camaraBorde, camaraSombra, cursorTamano, cursorSuavizado
+    case subtitulosTamano
 
     var rango: RangoAjuste {
         switch self {
@@ -73,6 +74,7 @@ enum AjusteEstilo: CaseIterable {
         case .camaraTamano: RangoAjuste(minimo: 10, maximo: 40, paso: 1, unidad: "%")
         case .camaraBorde: RangoAjuste(minimo: 0, maximo: 16, paso: 1, unidad: "px")
         case .cursorTamano: RangoAjuste(minimo: 0.5, maximo: 3, paso: 0.1, unidad: "×")
+        case .subtitulosTamano: RangoAjuste(minimo: 60, maximo: 180, paso: 5, unidad: "%")
         }
     }
 
@@ -83,7 +85,7 @@ enum AjusteEstilo: CaseIterable {
         case .esquinas: L("Esquinas")
         case .angulo: L("Ángulo")
         case .sombra, .camaraSombra: L("Sombra")
-        case .camaraTamano, .cursorTamano: L("Tamaño")
+        case .camaraTamano, .cursorTamano, .subtitulosTamano: L("Tamaño")
         case .camaraBorde: L("Borde")
         case .cursorSuavizado: L("Suavizado")
         }
@@ -106,6 +108,7 @@ enum AjusteEstilo: CaseIterable {
         case .camaraSombra: e.camara.sombra * 100
         case .cursorTamano: e.cursor.tamano
         case .cursorSuavizado: e.cursor.suavizado * 100
+        case .subtitulosTamano: e.subtitulos.tamano * 100
         }
     }
 
@@ -127,6 +130,7 @@ enum AjusteEstilo: CaseIterable {
         case .camaraSombra: e.camara.sombra = x / 100
         case .cursorTamano: e.cursor.tamano = x
         case .cursorSuavizado: e.cursor.suavizado = x / 100
+        case .subtitulosTamano: e.subtitulos.tamano = x / 100
         }
     }
 
@@ -166,6 +170,7 @@ extension Estilo {
         e.camara.sombra = acotar(camara.sombra, .camaraSombra, por: 100)
         e.cursor.tamano = acotar(cursor.tamano, .cursorTamano)
         e.cursor.suavizado = acotar(cursor.suavizado, .cursorSuavizado, por: 100)
+        e.subtitulos.tamano = acotar(subtitulos.tamano, .subtitulosTamano, por: 100)
         return e
     }
 }

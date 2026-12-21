@@ -153,7 +153,8 @@ final class Motor {
         tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty && $0.activo }.sorted { $0.inicio < $1.inicio }
         subtitulos = proyecto.dibujaSubtitulos ? proyecto.bloquesSubtitulos.sorted { $0.inicio < $1.inicio } : []
         // La letra va en proporción al lado corto: 45 px en un cuadro de 1080.
-        cacheSubtitulos = CacheSubtitulos(letra: (min(ancho, alto) * 0.042).rounded())
+        cacheSubtitulos = CacheSubtitulos(letra: (min(ancho, alto) * 0.042 * estilo.subtitulos.tamano).rounded(),
+                                          estilo: estilo.subtitulos)
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados
         let mapaFinal = mapa
@@ -343,13 +344,20 @@ final class Motor {
             }
         }
 
-        // 5. Subtítulo: centrado, con su borde de abajo a un 6 % del lado corto sobre el borde de abajo del área de la
-        // grabación (con la cámara abajo, la del reparto de este instante). Encima de todo.
+        // 5. Subtítulo: centrado a lo ancho y, a lo alto, a un 6 % del lado corto del borde de abajo (o del de arriba) del área
+        // de la grabación, o en su medio (con la cámara abajo, el área del reparto de este instante). Encima de todo.
         if let k = subtituloEn(subtitulos, t: t), let img = cacheSubtitulos.imagen(subtitulos[k].texto) {
             let area = reparto?.pantalla ?? areaContenido
-            let abajo = Double(lienzo.height) - Double(area.maxY) + min(Double(lienzo.width), Double(lienzo.height)) * 0.06
+            let margen = min(Double(lienzo.width), Double(lienzo.height)) * 0.06
+            let h = Double(img.extent.height), altoLienzo = Double(lienzo.height)
+            let y: Double                                         // el borde de abajo de la imagen, en coordenadas de Core Image
+            switch proyecto.estilo.subtitulos.posicion {
+            case .abajo: y = altoLienzo - Double(area.maxY) + margen
+            case .arriba: y = altoLienzo - Double(area.minY) - margen - h
+            case .medio: y = altoLienzo - Double(area.midY) - h / 2
+            }
             let x = ((Double(lienzo.width) - Double(img.extent.width)) / 2).rounded()
-            escena = img.transformed(by: CGAffineTransform(translationX: x, y: abajo.rounded())).composited(over: escena)
+            escena = img.transformed(by: CGAffineTransform(translationX: x, y: y.rounded())).composited(over: escena)
         }
         return escena.cropped(to: completo)
     }

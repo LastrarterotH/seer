@@ -12,6 +12,36 @@ struct Subtitulo: Codable, Equatable {
     var texto: String
 }
 
+/// El fondo de un subtítulo: una caja oscura o clara detrás del texto, o sin caja y con un contorno alrededor de las letras.
+enum FondoSubtitulo: String, Codable, CaseIterable { case oscuro, claro, contorno }
+/// Dónde va un subtítulo en el área de la grabación.
+enum PosicionSubtitulo: String, Codable, CaseIterable { case abajo, medio, arriba }
+
+/// Cómo se ven los subtítulos (1.5): va en el `Estilo`, así que se guarda en los estilos como el fondo y el cursor.
+struct EstiloSubtitulos: Codable, Equatable {
+    /// Veces el tamaño de entrada (4,2 % del lado corto): de 0,6 a 1,8.
+    var tamano = 1.0
+    var color = RGBA(r: 1, g: 1, b: 1, a: 1)
+    var fondo = FondoSubtitulo.oscuro
+    var posicion = PosicionSubtitulo.abajo
+    static let colores: [(color: RGBA, nombre: String)] = [
+        (RGBA(r: 1, g: 1, b: 1, a: 1), L("Blanco")), (RGBA(r: 1, g: 0xD6 / 255.0, b: 0x0A / 255.0, a: 1), L("Amarillo")),
+        (RGBA(r: 0x7F / 255.0, g: 0xD1 / 255.0, b: 1, a: 1), L("Celeste")), (RGBA(r: 0x11 / 255.0, g: 0x11 / 255.0, b: 0x13 / 255.0, a: 1), L("Negro")),
+    ]
+}
+
+extension EstiloSubtitulos {
+    /// Lo que falta o no se entiende toma el valor de entrada.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = EstiloSubtitulos()
+        tamano = (try? c.decodeIfPresent(Double.self, forKey: .tamano)) ?? d.tamano
+        color = (try? c.decodeIfPresent(RGBA.self, forKey: .color)) ?? d.color
+        fondo = (try? c.decodeIfPresent(FondoSubtitulo.self, forKey: .fondo)) ?? d.fondo
+        posicion = (try? c.decodeIfPresent(PosicionSubtitulo.self, forKey: .posicion)) ?? d.posicion
+    }
+}
+
 /// Una palabra de la transcripción con su tiempo (segundos de la grabación). El texto puede traer espacios a los lados.
 struct PalabraVoz: Equatable {
     var texto: String
@@ -168,6 +198,14 @@ let subtituloBarraSubtitulos = L("Desde tu voz")
 let textoGenerarSubtitulos = L("Generar subtítulos")
 let textoRegenerarSubtitulos = L("Generar de nuevo")
 let ayudaFilaSubtitulos = L("Corrige el texto aquí; en la barra, mueve o estira el bloque")
+let textoEstiloSubtitulos = L("Estilo")
+let ayudaEstiloSubtitulos = L("Tamaño, color, fondo y posición de los subtítulos")
+func nombreFondoSubtitulo(_ f: FondoSubtitulo) -> String {
+    switch f { case .oscuro: L("Caja oscura"); case .claro: L("Caja clara"); case .contorno: L("Contorno") }
+}
+func nombrePosicionSubtitulo(_ p: PosicionSubtitulo) -> String {
+    switch p { case .abajo: L("Abajo"); case .medio: L("Al medio"); case .arriba: L("Arriba") }
+}
 let ayudaGenerarSubtitulos = L("Transcribe tu voz en este Mac, sin internet. Después corriges lo que haga falta.")
 let ayudaSubtitulosSinMacOS26 = L("Los subtítulos necesitan macOS 26 o más nuevo")
 /// "Transcribiendo… 40 %".
@@ -175,19 +213,27 @@ func textoTranscribiendo(_ p: Double) -> String { L("Transcribiendo… \(Int((mi
 
 // MARK: El dibujo
 
-/// El arte de un subtítulo: texto blanco seminegrita, centrado, en una caja negra al 72 % con esquinas redondeadas.
+/// El arte de un subtítulo: texto seminegrita y centrado, del color del estilo, en una caja oscura (negra al 72 %) o clara
+/// (blanca al 88 %) con esquinas redondeadas, o sin caja y con un contorno que contrasta con el color del texto.
 /// `letra` es el tamaño en píxeles; la caja deja media letra a los lados y un tercio arriba y abajo.
 enum ArteSubtitulo {
-    static func imagen(_ lineas: [String], letra: CGFloat) -> CGImage? {
+    static func imagen(_ lineas: [String], letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos()) -> CGImage? {
         guard !lineas.isEmpty, letra > 1 else { return nil }
         let base = CTFontCreateUIFontForLanguage(.system, letra, nil) ?? CTFontCreateWithName("Helvetica" as CFString, letra, nil)
         let fuente = CTFontCreateCopyWithSymbolicTraits(base, letra, nil, .traitBold, .traitBold) ?? base
-        let blanco = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        let ctLineas = lineas.map { l -> CTLine in
-            let a = NSAttributedString(string: l, attributes: [kCTFontAttributeName as NSAttributedString.Key: fuente,
-                                                               kCTForegroundColorAttributeName as NSAttributedString.Key: blanco])
-            return CTLineCreateWithAttributedString(a)
-        }
+        let c = estilo.color
+        let tinta = CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
+        // El contorno contrasta con la tinta: negro con letras claras, blanco con letras oscuras.
+        let clara = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.5
+        let contorno = clara ? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let atributos: [NSAttributedString.Key: Any] = [kCTFontAttributeName as NSAttributedString.Key: fuente,
+                                                        kCTForegroundColorAttributeName as NSAttributedString.Key: tinta]
+        let ctLineas = lineas.map { CTLineCreateWithAttributedString(NSAttributedString(string: $0, attributes: atributos)) }
+        // El contorno se dibuja primero, solo el trazo (ancho positivo) y grueso, y la letra va encima: así queda por fuera.
+        let atributosContorno: [NSAttributedString.Key: Any] = [kCTFontAttributeName as NSAttributedString.Key: fuente,
+                                                                kCTStrokeColorAttributeName as NSAttributedString.Key: contorno,
+                                                                kCTStrokeWidthAttributeName as NSAttributedString.Key: 18.0]
+        let lineasContorno = lineas.map { CTLineCreateWithAttributedString(NSAttributedString(string: $0, attributes: atributosContorno)) }
         let anchos = ctLineas.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) }
         let alto = letra * 1.25
         let margenX = letra * 0.55, margenY = letra * 0.35
@@ -196,13 +242,23 @@ enum ArteSubtitulo {
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: espacio,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let radio = letra * 0.3
-        ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: radio, cornerHeight: radio, transform: nil))
-        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.72))
-        ctx.fillPath()
+        switch estilo.fondo {
+        case .oscuro, .claro:
+            ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: radio, cornerHeight: radio, transform: nil))
+            ctx.setFillColor(estilo.fondo == .oscuro ? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.72)
+                                                     : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.88))
+            ctx.fillPath()
+        case .contorno:
+            ctx.setLineJoin(.round)
+        }
         let descenso = CTFontGetDescent(fuente)
         for (k, l) in ctLineas.enumerated() {
             // De arriba a abajo; Core Graphics cuenta desde abajo.
             let yLinea = CGFloat(h) - margenY - alto * CGFloat(k + 1) + (alto - letra) / 2 + descenso
+            if estilo.fondo == .contorno {
+                ctx.textPosition = CGPoint(x: (CGFloat(w) - anchos[k]) / 2, y: yLinea)
+                CTLineDraw(lineasContorno[k], ctx)
+            }
             ctx.textPosition = CGPoint(x: (CGFloat(w) - anchos[k]) / 2, y: yLinea)
             CTLineDraw(l, ctx)
         }
@@ -215,13 +271,14 @@ final class CacheSubtitulos: @unchecked Sendable {
     private let candado = NSLock()
     private var imagenes: [String: CIImage] = [:]
     let letra: CGFloat
-    init(letra: CGFloat) { self.letra = letra }
+    let estilo: EstiloSubtitulos
+    init(letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos()) { self.letra = letra; self.estilo = estilo }
 
     func imagen(_ texto: String) -> CIImage? {
         candado.lock()
         if let i = imagenes[texto] { candado.unlock(); return i }
         candado.unlock()
-        guard let cg = ArteSubtitulo.imagen(lineasSubtitulo(texto), letra: letra) else { return nil }
+        guard let cg = ArteSubtitulo.imagen(lineasSubtitulo(texto), letra: letra, estilo: estilo) else { return nil }
         let i = CIImage(cgImage: cg)
         candado.lock()
         if imagenes.count > 64 { imagenes.removeAll() }

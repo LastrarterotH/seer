@@ -136,6 +136,8 @@ struct Estilo: Codable, Equatable {
     var proporcion = ProporcionCuadro.dieciseisNovenos    // el cuadro del video: 16:9, el de la grabación o uno de redes
     /// En 9:16 con cámara: la pantalla arriba y la cámara abajo, a lo ancho (`camaraAbajoAplica`).
     var camaraAbajo = false
+    /// Cómo se ven los subtítulos (Subtitulos.swift).
+    var subtitulos = EstiloSubtitulos()
 
     /// La sombra de la pantalla en un porcentaje (0…100): opacidad v/100 y radio 12 + 0,36·v.
     var sombraPorcentaje: Double {
@@ -200,6 +202,7 @@ extension Estilo {
         desenfoque = try c.decodeIfPresent(Double.self, forKey: .desenfoque) ?? d.desenfoque
         proporcion = (try? c.decodeIfPresent(ProporcionCuadro.self, forKey: .proporcion)) ?? d.proporcion
         camaraAbajo = (try? c.decodeIfPresent(Bool.self, forKey: .camaraAbajo)) ?? d.camaraAbajo
+        subtitulos = (try? c.decodeIfPresent(EstiloSubtitulos.self, forKey: .subtitulos)) ?? d.subtitulos
     }
 }
 

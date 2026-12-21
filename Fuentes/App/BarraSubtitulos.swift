@@ -172,14 +172,21 @@ extension ModeloEditor {
 final class CabeceraSubtitulos: NSView {
     private let modelo: ModeloEditor
     private let boton: BotonCabecera
+    /// "Estilo": abre el globo con el tamaño, el color, el fondo y la posición (`EstiloSubtitulosVista`).
+    private let botonEstilo: BotonCabecera
+    private var globo: NSPopover?
     private var transcribiendo: Double?
 
     init(modelo: ModeloEditor) {
         self.modelo = modelo
         boton = BotonCabecera(titulo: textoGenerarSubtitulos)
+        botonEstilo = BotonCabecera(titulo: textoEstiloSubtitulos)
         super.init(frame: .zero)
         addSubview(boton)
+        addSubview(botonEstilo)
         boton.alPulsar = { [weak self] in self?.generar() }
+        botonEstilo.toolTip = ayudaEstiloSubtitulos
+        botonEstilo.alPulsar = { [weak self] in self?.abrirEstilo() }
         refrescar()
         rastrear()
     }
@@ -212,6 +219,17 @@ final class CabeceraSubtitulos: NSView {
     override func layout() {
         super.layout()
         boton.frame = NSRect(x: 24, y: 28, width: boton.anchoJusto, height: BotonCabecera.alto)
+        botonEstilo.frame = NSRect(x: boton.frame.maxX + 6, y: 28, width: botonEstilo.anchoJusto, height: BotonCabecera.alto)
+    }
+
+    /// El globo a la derecha del botón, sobre la línea de tiempo. Se cierra al hacer clic afuera.
+    private func abrirEstilo() {
+        if let g = globo, g.isShown { g.close(); return }
+        let g = NSPopover()
+        g.behavior = .transient
+        g.contentViewController = NSHostingController(rootView: EstiloSubtitulosVista(modelo: modelo))
+        g.show(relativeTo: botonEstilo.bounds, of: botonEstilo, preferredEdge: .maxX)
+        globo = g
     }
 
     override func draw(_ r: NSRect) {
@@ -285,5 +303,57 @@ private func pintarSubtitulos(_ ctx: CGContext, size: CGSize, alto: CGFloat, mar
             ctx.restoreGState()
         }
         if elegido { marcoDeBloque(ctx, marco, radio: 6) }
+    }
+}
+
+// MARK: El estilo
+
+/// El globo de "Estilo": tamaño (con su deslizador y su caja, como los del panel), color del texto, fondo y posición. Cada
+/// cambio es un paso de deshacer; el deslizador, un gesto. Lo que se elige va en el estilo del proyecto.
+struct EstiloSubtitulosVista: View {
+    let modelo: ModeloEditor
+
+    var body: some View {
+        let e = modelo.proyecto.estilo.subtitulos
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("Estilo de los subtítulos")).font(.system(size: 13, weight: .semibold))
+            AjusteEnFila(modelo: modelo, ajuste: .subtitulosTamano)
+                .padding(.top, 8)
+            Text(L("Color")).font(.system(size: 12.5)).padding(.top, 10)
+            HStack(spacing: 10) {
+                ForEach(Array(EstiloSubtitulos.colores.enumerated()), id: \.offset) { _, c in
+                    let elegido = e.color == c.color
+                    Button { if !elegido { modelo.cambiarEstilo { $0.subtitulos.color = c.color } } } label: {
+                        Circle().fill(Color(.sRGB, red: c.color.r, green: c.color.g, blue: c.color.b))
+                            .frame(width: 24, height: 24)
+                            .overlay(Circle().strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
+                            .padding(3)
+                            .overlay(Circle().strokeBorder(elegido ? PaletaEditor.texto.color : .clear, lineWidth: 1.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(c.nombre)
+                    .accessibilityLabel(c.nombre)
+                    .accessibilityAddTraits(elegido ? .isSelected : [])
+                }
+            }
+            .padding(.top, 6)
+            Text(L("Fondo")).font(.system(size: 12.5)).padding(.top, 12)
+            Segmentos(opciones: FondoSubtitulo.allCases.map { f in
+                .init(titulo: nombreFondoSubtitulo(f), encendida: e.fondo == f) {
+                    if e.fondo != f { modelo.cambiarEstilo { $0.subtitulos.fondo = f } }
+                }
+            }, lleno: true)
+            .padding(.top, 5)
+            Text(L("Posición")).font(.system(size: 12.5)).padding(.top, 12)
+            Segmentos(opciones: PosicionSubtitulo.allCases.map { q in
+                .init(titulo: nombrePosicionSubtitulo(q), encendida: e.posicion == q) {
+                    if e.posicion != q { modelo.cambiarEstilo { $0.subtitulos.posicion = q } }
+                }
+            }, lleno: true)
+            .padding(.top, 5)
+        }
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
     }
 }

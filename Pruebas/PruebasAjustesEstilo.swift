@@ -17,6 +17,7 @@ func pruebasAjustesEstilo() {
             (.camaraSombra, RangoAjuste(minimo: 0, maximo: 100, paso: 5, unidad: "%"), "Sombra"),
             (.cursorTamano, RangoAjuste(minimo: 0.5, maximo: 3, paso: 0.1, unidad: "×"), "Tamaño"),
             (.cursorSuavizado, RangoAjuste(minimo: 0, maximo: 100, paso: 5, unidad: "%"), "Suavizado"),
+            (.subtitulosTamano, RangoAjuste(minimo: 60, maximo: 180, paso: 5, unidad: "%"), "Tamaño"),
         ]
         try igual(AjusteEstilo.allCases.count, esperados.count)
         for (k, (ajuste, rango, etiqueta)) in esperados.enumerated() {

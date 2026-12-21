@@ -85,8 +85,10 @@ func pruebasSubtitulos() {
         var p = Proyecto.inicial(eventos: ev)
         try igual(p.dibujaSubtitulos, true)
         try igual(p.escribeSubtitulos, false)
-        let json = String(data: try JSONEncoder().encode(p), encoding: .utf8) ?? ""
-        try esperar(!json.contains("subtitulos"), "se guardó la clave sin subtítulos")
+        // Sin subtítulos no se guarda su lista ni sus opciones de exportar (el estilo sí lleva cómo se verían).
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any] ?? [:]
+        try esperar(json["subtitulos"] == nil && json["subtitulosEnVideo"] == nil && json["subtitulosEnArchivo"] == nil,
+                    "se guardó una clave de subtítulos sin subtítulos")
         p.bloquesSubtitulos = [Subtitulo(inicio: 1, fin: 2, texto: "hola")]
         p.subtitulosEnArchivo = true
         let vuelta = try JSONDecoder().decode(Proyecto.self, from: JSONEncoder().encode(p))
@@ -131,5 +133,67 @@ func pruebasSubtitulos() {
         } }
         try esperar(distintos > 200 && arriba == 0, "distintos \(distintos), arriba \(arriba)")
         try esperar(ArteSubtitulo.imagen(["hola"], letra: 40) != nil)
+    }
+
+    prueba("el estilo de los subtítulos: tamaño, fondo y posición cambian lo que dibuja el motor") {
+        let ev = Eventos(anchoPixeles: 1600, altoPixeles: 1000, escala: 1, duracion: 20, pantallaInicio: 0, muestras: [], clics: [])
+        let pantalla = CIImage(color: CIColor(red: 0.2, green: 0.6, blue: 0.2)).cropped(to: CGRect(x: 0, y: 0, width: 1600, height: 1000))
+        func distintos(_ cambio: (inout EstiloSubtitulos) -> Void) throws -> (total: Int, arriba: Int, medio: Int, abajo: Int) {
+            func cuadro(_ t: Double) throws -> [UInt8] {
+                var p = Proyecto.inicial(eventos: ev)
+                p.zooms = []
+                p.estilo.cursor.oculto = true
+                p.estilo.margen = 0
+                p.estilo.proporcion = .grabacion
+                p.salida = Salida(ancho: 384, alto: 240, fps: 30, codec: .h264)
+                p.bloquesSubtitulos = [Subtitulo(inicio: 2, fin: 4, texto: "Un subtítulo de prueba")]
+                cambio(&p.estilo.subtitulos)
+                let m = try Motor(proyecto: p, eventos: ev, carpeta: URL(fileURLWithPath: NSTemporaryDirectory()))
+                let img = m.cuadro(en: t, pantalla: pantalla, camara: nil)
+                let w = Int(img.extent.width), h = Int(img.extent.height)
+                var px = [UInt8](repeating: 0, count: w * h * 4)
+                Motor.contexto().render(img, toBitmap: &px, rowBytes: w * 4, bounds: img.extent, format: .RGBA8,
+                                        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+                return px
+            }
+            let a = try cuadro(1), b = try cuadro(3)
+            let w = 384, h = a.count / 4 / w
+            var r = (total: 0, arriba: 0, medio: 0, abajo: 0)
+            for y in 0..<h { for x in 0..<w where a[(y * w + x) * 4] != b[(y * w + x) * 4] {
+                r.total += 1
+                if y < h / 3 { r.arriba += 1 } else if y < 2 * h / 3 { r.medio += 1 } else { r.abajo += 1 }
+            } }
+            return r
+        }
+        let base = try distintos { _ in }
+        try esperar(base.abajo > 0 && base.arriba == 0 && base.medio == 0, "\(base)")
+        let arriba = try distintos { $0.posicion = .arriba }
+        try esperar(arriba.arriba > 0 && arriba.abajo == 0, "\(arriba)")
+        let medio = try distintos { $0.posicion = .medio }
+        try esperar(medio.medio > 0 && medio.arriba == 0 && medio.abajo == 0, "\(medio)")
+        let grande = try distintos { $0.tamano = 1.6 }
+        try esperar(grande.total > base.total, "grande \(grande.total), de entrada \(base.total)")
+        let contorno = try distintos { $0.fondo = .contorno }
+        try esperar(contorno.total < base.total, "sin caja cambia menos: \(contorno.total) contra \(base.total)")
+        let claro = try distintos { $0.fondo = .claro; $0.color = EstiloSubtitulos.colores[3].color }
+        try esperar(claro.total > 0)
+    }
+
+    prueba("el estilo de los subtítulos se guarda con el estilo; uno viejo abre con el de entrada") {
+        var e = Estilo.porDefecto
+        try igual(e.subtitulos, EstiloSubtitulos())
+        e.subtitulos = EstiloSubtitulos(tamano: 1.4, color: EstiloSubtitulos.colores[1].color, fondo: .contorno, posicion: .arriba)
+        let vuelta = try JSONDecoder().decode(Estilo.self, from: JSONEncoder().encode(e))
+        try igual(vuelta.subtitulos, e.subtitulos)
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Estilo.porDefecto)) as! [String: Any]
+        json.removeValue(forKey: "subtitulos")
+        let viejo = try JSONDecoder().decode(Estilo.self, from: JSONSerialization.data(withJSONObject: json))
+        try igual(viejo.subtitulos, EstiloSubtitulos())
+        let raro = try JSONDecoder().decode(EstiloSubtitulos.self, from: Data(#"{"fondo":"neon","tamano":9}"#.utf8))
+        try igual(raro.fondo, .oscuro)
+        var acotado = Estilo.porDefecto
+        acotado.subtitulos.tamano = 9
+        try cerca(acotado.acotado.subtitulos.tamano, 1.8, 1e-9)
+        try igual(AjusteEstilo.subtitulosTamano.valor(en: e), 140)
     }
 }
