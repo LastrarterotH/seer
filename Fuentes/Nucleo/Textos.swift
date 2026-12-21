@@ -166,9 +166,9 @@ func contenido(_ n: Notificacion) -> (titulo: String, cuerpo: String) {
     }
 }
 
-/// "¿Mandar a la Papelera "Clase 1" (1,2 GB)?", con el nombre del proyecto (el del paquete).
+/// "¿Enviar a la Papelera "Clase 1" (1,2 GB)?", con el nombre del proyecto (el del paquete).
 func textoPapelera(_ g: Grabacion) -> String {
-    L("¿Mandar a la Papelera \"\(g.nombre)\" (\(formatoBytes(g.bytes)))?")
+    L("¿Enviar a la Papelera \"\(g.nombre)\" (\(formatoBytes(g.bytes)))?")
 }
 
 /// Textos de Ajustes que se repiten o que leen las tecnologías de asistencia.

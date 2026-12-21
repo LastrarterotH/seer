@@ -221,9 +221,9 @@ func pruebasTextos() {
     }
     prueba("textos: la Papelera nombra el proyecto") {
         let g = Grabacion(carpeta: URL(fileURLWithPath: "/tmp/Clase de álgebra.seer"), fecha: fecha(7, 22, 15), duracion: 83, bytes: 1_200_000_000)
-        try igual(textoPapelera(g), "¿Mandar a la Papelera \"Clase de álgebra\" (1,2 GB)?")
+        try igual(textoPapelera(g), "¿Enviar a la Papelera \"Clase de álgebra\" (1,2 GB)?")
         let fechado = Grabacion(carpeta: URL(fileURLWithPath: "/tmp/2026-12-07 22.15.seer"), fecha: fecha(7, 22, 15), duracion: 83, bytes: 350_000_000)
-        try igual(textoPapelera(fechado), "¿Mandar a la Papelera \"2026-12-07 22.15\" (350 MB)?")
+        try igual(textoPapelera(fechado), "¿Enviar a la Papelera \"2026-12-07 22.15\" (350 MB)?")
     }
     prueba("textos del editor: Audio (cabecera, campos y título del rango)") {
         try igual(nombreCarril(.voz), "Voz")

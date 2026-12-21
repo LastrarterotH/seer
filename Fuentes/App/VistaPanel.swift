@@ -1106,7 +1106,7 @@ enum MenuGrabacion {
         // Con "…": abre el panel de guardar (el botón de la tarjeta, que hace lo mismo, va sin él para caber).
         menu.addItem(Item(etiqueta(.exportar) + "…", activo: sinExportar == nil, motivo: sinExportar) { acciones.exportar(carpeta) })
         menu.addItem(Item(L("Mostrar en el Finder")) { acciones.mostrarEnFinder(carpeta) })
-        menu.addItem(Item(L("Mandar a la Papelera…"), activo: sinPapelera == nil, motivo: sinPapelera) { acciones.mandarALaPapelera(carpeta) })
+        menu.addItem(Item(L("Enviar a la Papelera…"), activo: sinPapelera == nil, motivo: sinPapelera) { acciones.mandarALaPapelera(carpeta) })
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }

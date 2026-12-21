@@ -224,7 +224,7 @@ final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     @objc func exportarDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { abrirHojaExportar() } }
     @objc func mostrarEnFinderDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { app.acciones.mostrarEnFinder(carpeta) } }
-    /// Lo mismo que "Mandar a la Papelera…" del panel: pide confirmación, cierra este editor y manda la grabación.
+    /// Lo mismo que "Enviar a la Papelera…" del panel: pide confirmación, cierra este editor y envía la grabación.
     @objc func papeleraDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { app.acciones.mandarALaPapelera(carpeta) } }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {

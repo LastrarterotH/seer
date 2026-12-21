@@ -261,7 +261,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
 // MARK: Menú principal
 
 /// El menú de la app mientras hay una ventana a la vista: Seer, Archivo, Edición, Ventana y Ayuda. Lo de Archivo que es de
-/// un proyecto (Exportar, Mostrar en el Finder, Mandar a la Papelera) lo atiende el editor al frente (`VentanaEditor`); con
+/// un proyecto (Exportar, Mostrar en el Finder, Enviar a la Papelera) lo atiende el editor al frente (`VentanaEditor`); con
 /// Ajustes o Grabaciones al frente queda apagado.
 @MainActor
 enum MenuPrincipal {
@@ -292,7 +292,7 @@ enum MenuPrincipal {
             item(L("Mostrar en el Finder"), #selector(VentanaEditor.mostrarEnFinderDesdeMenu(_:))),
             .separator(),
             // ⌘⌫, como en el Finder. Escribiendo en un campo queda apagado y la tecla borra hasta el comienzo de la línea.
-            item(L("Mandar a la Papelera…"), #selector(VentanaEditor.papeleraDesdeMenu(_:)), "\u{8}"),
+            item(L("Enviar a la Papelera…"), #selector(VentanaEditor.papeleraDesdeMenu(_:)), "\u{8}"),
             .separator(),
             item(L("Cerrar"), #selector(NSWindow.performClose(_:)), "w"),
         ]))

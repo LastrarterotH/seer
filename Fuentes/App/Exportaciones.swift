@@ -243,7 +243,7 @@ final class Exportaciones {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = textoPapelera(g)
-        a.addButton(withTitle: L("Mandar a la Papelera"))
+        a.addButton(withTitle: L("Enviar a la Papelera"))
         a.addButton(withTitle: L("Cancelar"))
         guard a.runModal() == .alertFirstButtonReturn else { return }
         // La persona pudo tardar en confirmar: se vuelve a comprobar.
@@ -253,7 +253,7 @@ final class Exportaciones {
             try FileManager.default.trashItem(at: carpeta, resultingItemURL: nil)
             modelo.tarjetas.quitar(carpeta: carpeta)
         } catch {
-            Principal.anotar(carpeta, L("No se pudo mandar la grabación a la Papelera: \(error.localizedDescription)"))
+            Principal.anotar(carpeta, L("No se pudo enviar la grabación a la Papelera: \(error.localizedDescription)"))
         }
         modelo.refrescarGrabaciones()
     }

@@ -75,7 +75,7 @@ final class PapeleraFondos {
                 try mandar(url)
                 mandadas.append(url)
             } catch {
-                NSLog("\(Marca.nombre): no pude mandar a la Papelera \(url.lastPathComponent): \(error.localizedDescription)")
+                NSLog("\(Marca.nombre): no pude enviar a la Papelera \(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
         return mandadas
