@@ -378,6 +378,9 @@ final class ModeloEditor {
 
     /// La elección de la hoja de Exportar: sin paso de deshacer (decisión 18).
     func fijarSalida(_ s: Salida) { estado.fijarSalida(s); reflejar() }
+    func fijarSubtitulosAlExportar(enVideo: Bool, enArchivo: Bool) {
+        estado.fijarSubtitulosAlExportar(enVideo: enVideo, enArchivo: enArchivo); reflejar()
+    }
 
     /// El video que acaba de exportarse queda anotado en el proyecto (sin paso de deshacer).
     func fijarUltimoVideo(_ video: URL) {

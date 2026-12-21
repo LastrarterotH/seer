@@ -1,0 +1,135 @@
+import Foundation
+import CoreGraphics
+import CoreImage
+
+// Subtítulos (Seer 1.5): armarlos desde las palabras, partirlos en líneas, el .srt en el tiempo del video final, editarlos,
+// guardarlos y dibujarlos.
+
+private func palabras(_ texto: String, desde t0: Double, cada paso: Double = 0.3) -> [PalabraVoz] {
+    texto.split(separator: " ").enumerated().map { k, p in
+        PalabraVoz(texto: " " + p, inicio: t0 + Double(k) * paso, fin: t0 + Double(k) * paso + paso * 0.9)
+    }
+}
+
+func pruebasSubtitulos() {
+    prueba("las palabras se juntan en subtítulos: por largo, por silencio, por duración y por punto") {
+        // Un silencio de 2 s parte.
+        let a = armarSubtitulos(palabras("hola a todos", desde: 1) + palabras("vamos a empezar", desde: 4))
+        try igual(a.map(\.texto), ["hola a todos", "vamos a empezar"])
+        try cerca(a[0].inicio, 1, 1e-9)
+        // Un texto largo se parte antes de pasar de dos líneas (84 caracteres) y de 6 s.
+        let largo = Array(repeating: "palabra", count: 30).joined(separator: " ")
+        let b = armarSubtitulos(palabras(largo, desde: 0, cada: 0.15))
+        try esperar(b.count >= 3, "\(b.count)")
+        try esperar(b.allSatisfy { $0.texto.count <= caracteresPorSubtitulo }, b.map(\.texto).description)
+        try esperar(b.allSatisfy { $0.fin - $0.inicio <= duracionMaximaSubtitulo + 0.3 })
+        // Tras un punto, si ya hay media línea, empieza otro.
+        let c = armarSubtitulos(palabras("esto es una frase que termina aquí. Y esta es otra", desde: 0))
+        try igual(c.map(\.texto), ["esto es una frase que termina aquí.", "Y esta es otra"])
+        // Uno muy corto se queda a la vista 1 s si el siguiente no empieza antes.
+        let d = armarSubtitulos([PalabraVoz(texto: "Sí.", inicio: 2, fin: 2.3)])
+        try cerca(d[0].fin, 3, 1e-9)
+        try igual(armarSubtitulos([]), [])
+        try igual(armarSubtitulos([PalabraVoz(texto: "  ", inicio: 0, fin: 1)]), [])
+    }
+
+    prueba("el texto en una o dos líneas, cortado cerca de la mitad") {
+        try igual(lineasSubtitulo("corto"), ["corto"])
+        let l = lineasSubtitulo("Vamos a hablar acerca de algo que es bastante abstracto, pero la idea es")
+        try igual(l.count, 2)
+        try esperar(abs(l[0].count - l[1].count) <= 12, l.description)
+        try igual(l.joined(separator: " "), "Vamos a hablar acerca de algo que es bastante abstracto, pero la idea es")
+        try igual(lineasSubtitulo("   "), [])
+    }
+
+    prueba("qué subtítulo se ve en cada instante") {
+        let s = [Subtitulo(inicio: 1, fin: 2, texto: "a"), Subtitulo(inicio: 2, fin: 3, texto: "b"), Subtitulo(inicio: 5, fin: 6, texto: " ")]
+        try igual(subtituloEn(s, t: 0.5), nil)
+        try igual(subtituloEn(s, t: 1), 0)
+        try igual(subtituloEn(s, t: 2), 1)
+        try igual(subtituloEn(s, t: 3.5), nil)
+        try igual(subtituloEn(s, t: 5.5), nil)                           // en blanco no se dibuja
+    }
+
+    prueba("el .srt va en el tiempo del video final: sin lo cortado y con lo acelerado") {
+        try igual(tiempoSRT(3723.5), "01:02:03,500")
+        let subs = [Subtitulo(inicio: 1, fin: 2, texto: "uno"), Subtitulo(inicio: 11, fin: 12, texto: "dos"),
+                    Subtitulo(inicio: 21, fin: 23, texto: "tres")]
+        let contenido = [Pedazo(inicio: 0, fin: 10), Pedazo(inicio: 10, fin: 20, cortado: true), Pedazo(inicio: 20, fin: 30, velocidad: 2)]
+        let srt = textoSRT(subs, mapa: MapaTiempo(contenido: contenido, duracion: 30))
+        try igual(srt, "1\n00:00:01,000 --> 00:00:02,000\nuno\n\n2\n00:00:10,500 --> 00:00:11,500\ntres\n\n")
+    }
+
+    prueba("mover, estirar, cambiar el texto y quitar un subtítulo") {
+        let ev = Eventos(anchoPixeles: 100, altoPixeles: 100, escala: 1, duracion: 30, pantallaInicio: 0, muestras: [], clics: [])
+        var p = Proyecto.inicial(eventos: ev)
+        try igual(p.subtitulos, nil)
+        p.bloquesSubtitulos = [Subtitulo(inicio: 1, fin: 3, texto: "a"), Subtitulo(inicio: 5, fin: 6, texto: "b")]
+        p.moverSubtitulo(0, aInicio: 4, duracion: 30)                // no pisa al siguiente
+        try cerca(p.bloquesSubtitulos[0].inicio, 3, 1e-9)
+        p.fijarBordeSubtitulo(1, inicio: false, a: 40, duracion: 30, fps: 30)
+        try cerca(p.bloquesSubtitulos[1].fin, 30, 1e-9)
+        p.fijarBordeSubtitulo(1, inicio: true, a: 2, duracion: 30, fps: 30)
+        try cerca(p.bloquesSubtitulos[1].inicio, 5, 1e-9)            // no antes del fin del anterior
+        p.cambiarTextoSubtitulo(0, "corregido")
+        try igual(p.bloquesSubtitulos[0].texto, "corregido")
+        p.quitarSubtitulo(0)
+        p.quitarSubtitulo(0)
+        try igual(p.subtitulos, nil)
+        try igual(ordenTecla(.quitar, seleccion: .subtitulo(2), rango: nil), .quitarSubtitulo(2))
+        try igual(ordenTecla(.moverElegido(-1), seleccion: .subtitulo(2), rango: nil), .moverSubtitulo(2, -1))
+    }
+
+    prueba("de entrada se dibujan en el video y no se escribe el .srt; un proyecto sin subtítulos no guarda nada nuevo") {
+        let ev = Eventos(anchoPixeles: 100, altoPixeles: 100, escala: 1, duracion: 30, pantallaInicio: 0, muestras: [], clics: [])
+        var p = Proyecto.inicial(eventos: ev)
+        try igual(p.dibujaSubtitulos, true)
+        try igual(p.escribeSubtitulos, false)
+        let json = String(data: try JSONEncoder().encode(p), encoding: .utf8) ?? ""
+        try esperar(!json.contains("subtitulos"), "se guardó la clave sin subtítulos")
+        p.bloquesSubtitulos = [Subtitulo(inicio: 1, fin: 2, texto: "hola")]
+        p.subtitulosEnArchivo = true
+        let vuelta = try JSONDecoder().decode(Proyecto.self, from: JSONEncoder().encode(p))
+        try igual(vuelta.bloquesSubtitulos, p.bloquesSubtitulos)
+        try igual(vuelta.escribeSubtitulos, true)
+    }
+
+    prueba("la barra Subtítulos está con voz grabada o con subtítulos") {
+        let ev = Eventos(anchoPixeles: 100, altoPixeles: 100, escala: 1, duracion: 30, pantallaInicio: 0, muestras: [], clics: [])
+        var p = Proyecto.inicial(eventos: ev)
+        try esperar(barrasDelEditor(eventos: ev, proyecto: p, carriles: [.voz]).contains(.subtitulos))
+        try esperar(!barrasDelEditor(eventos: ev, proyecto: p, carriles: [.apps]).contains(.subtitulos))
+        p.bloquesSubtitulos = [Subtitulo(inicio: 1, fin: 2, texto: "hola")]
+        try esperar(barrasDelEditor(eventos: ev, proyecto: p, carriles: []).contains(.subtitulos))
+    }
+
+    prueba("el motor dibuja el subtítulo solo mientras dura, y nada si no van en el video") {
+        let ev = Eventos(anchoPixeles: 1600, altoPixeles: 1000, escala: 1, duracion: 20, pantallaInicio: 0, muestras: [], clics: [])
+        let pantalla = CIImage(color: CIColor(red: 0.2, green: 0.6, blue: 0.2)).cropped(to: CGRect(x: 0, y: 0, width: 1600, height: 1000))
+        func cuadro(_ t: Double, enVideo: Bool = true) throws -> [UInt8] {
+            var p = Proyecto.inicial(eventos: ev)
+            p.zooms = []
+            p.estilo.cursor.oculto = true
+            p.salida = Salida(ancho: 384, alto: 216, fps: 30, codec: .h264)
+            p.bloquesSubtitulos = [Subtitulo(inicio: 2, fin: 4, texto: "Un subtítulo de prueba")]
+            p.subtitulosEnVideo = enVideo
+            let m = try Motor(proyecto: p, eventos: ev, carpeta: URL(fileURLWithPath: NSTemporaryDirectory()))
+            let img = m.cuadro(en: t, pantalla: pantalla, camara: nil)
+            var px = [UInt8](repeating: 0, count: 384 * 216 * 4)
+            Motor.contexto().render(img, toBitmap: &px, rowBytes: 384 * 4, bounds: img.extent, format: .RGBA8,
+                                    colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+            return px
+        }
+        let antes = try cuadro(1), durante = try cuadro(3), despues = try cuadro(5), apagado = try cuadro(3, enVideo: false)
+        try igual(antes, despues)
+        try esperar(durante != antes, "no se dibujó el subtítulo")
+        try igual(apagado, antes)
+        // Lo dibujado cae en el tercio de abajo y al centro.
+        var distintos = 0, arriba = 0
+        for y in 0..<216 { for x in 0..<384 where durante[(y * 384 + x) * 4] != antes[(y * 384 + x) * 4] {
+            distintos += 1; if y < 216 * 2 / 3 { arriba += 1 }
+        } }
+        try esperar(distintos > 200 && arriba == 0, "distintos \(distintos), arriba \(arriba)")
+        try esperar(ArteSubtitulo.imagen(["hola"], letra: 40) != nil)
+    }
+}

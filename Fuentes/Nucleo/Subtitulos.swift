@@ -1,0 +1,232 @@
+import Foundation
+import CoreText
+import CoreImage
+
+// Subtítulos (1.5): la voz se transcribe en el Mac (sin internet ni permisos nuevos, `TranscriptorVoz`) y las palabras, con
+// su tiempo, se juntan en subtítulos de hasta dos líneas. Se corrigen en su barra; al exportar se dibujan en el video, se
+// escriben en un .srt junto a él, o las dos cosas. Lógica pura, con pruebas.
+
+/// Un subtítulo: de `inicio` a `fin` (segundos de la grabación) y su texto.
+struct Subtitulo: Codable, Equatable {
+    var inicio, fin: Double
+    var texto: String
+}
+
+/// Una palabra de la transcripción con su tiempo (segundos de la grabación). El texto puede traer espacios a los lados.
+struct PalabraVoz: Equatable {
+    var texto: String
+    var inicio, fin: Double
+}
+
+/// Cuántos caracteres caben en una línea, y en un subtítulo (dos líneas).
+let caracteresPorLinea = 42
+let caracteresPorSubtitulo = 84
+/// Lo más largo que dura un subtítulo, y lo mínimo que se deja a la vista (si el siguiente no empieza antes).
+let duracionMaximaSubtitulo = 6.0
+let duracionMinimaSubtitulo = 1.0
+/// Un silencio entre dos palabras de al menos esto empieza otro subtítulo.
+let pausaEntreSubtitulos = 0.8
+
+/// Junta las palabras en subtítulos: uno nuevo empieza cuando el actual se pasaría de dos líneas o de 6 s, tras un silencio
+/// de 0,8 s, o tras un punto (o ?, !) si el actual ya tiene media línea. Un subtítulo corto se queda a la vista hasta 1 s
+/// si el siguiente no empieza antes.
+func armarSubtitulos(_ palabras: [PalabraVoz]) -> [Subtitulo] {
+    var r: [Subtitulo] = []
+    var actual: [PalabraVoz] = []
+    func cerrar() {
+        guard let a = actual.first, let z = actual.last else { return }
+        let texto = actual.map { $0.texto.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        if !texto.isEmpty { r.append(Subtitulo(inicio: a.inicio, fin: z.fin, texto: texto)) }
+        actual = []
+    }
+    for p in palabras.sorted(by: { $0.inicio < $1.inicio }) where p.fin >= p.inicio && p.inicio.isFinite && p.fin.isFinite {
+        let palabra = p.texto.trimmingCharacters(in: .whitespaces)
+        guard !palabra.isEmpty else { continue }
+        if let ultima = actual.last, let primera = actual.first {
+            let largo = actual.map { $0.texto.trimmingCharacters(in: .whitespaces).count + 1 }.reduce(0, +) + palabra.count
+            let finDeFrase = [".", "?", "!", "…"].contains { ultima.texto.trimmingCharacters(in: .whitespaces).hasSuffix($0) }
+            if largo > caracteresPorSubtitulo || p.fin - primera.inicio > duracionMaximaSubtitulo
+                || p.inicio - ultima.fin >= pausaEntreSubtitulos || (finDeFrase && largo - palabra.count > caracteresPorLinea / 2) {
+                cerrar()
+            }
+        }
+        actual.append(p)
+    }
+    cerrar()
+    for k in r.indices where r[k].fin - r[k].inicio < duracionMinimaSubtitulo {
+        let tope = k + 1 < r.count ? r[k + 1].inicio : .infinity
+        r[k].fin = max(r[k].fin, min(r[k].inicio + duracionMinimaSubtitulo, tope))
+    }
+    return r
+}
+
+/// El texto en una o dos líneas: si pasa de una línea, se corta en el espacio más cercano a la mitad.
+func lineasSubtitulo(_ texto: String) -> [String] {
+    let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard t.count > caracteresPorLinea else { return t.isEmpty ? [] : [t] }
+    let chars = Array(t)
+    let mitad = chars.count / 2
+    let espacios = chars.indices.filter { chars[$0] == " " }
+    guard let corte = espacios.min(by: { abs($0 - mitad) < abs($1 - mitad) }) else { return [t] }
+    return [String(chars[..<corte]), String(chars[(corte + 1)...])]
+}
+
+/// El subtítulo que se ve en `t` (segundos de la grabación): [inicio, fin).
+func subtituloEn(_ subs: [Subtitulo], t: Double) -> Int? {
+    var bajo = 0, alto = subs.count            // primero con inicio > t
+    while bajo < alto {
+        let m = (bajo + alto) / 2
+        if subs[m].inicio <= t { bajo = m + 1 } else { alto = m }
+    }
+    let i = bajo - 1
+    guard i >= 0, t < subs[i].fin, !subs[i].texto.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+    return i
+}
+
+/// "00:01:02,500".
+func tiempoSRT(_ s: Double) -> String {
+    let ms = Int((max(0, s) * 1000).rounded())
+    return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+}
+
+/// El archivo .srt en el tiempo del video final: cada subtítulo con sus tiempos pasados por `mapa` (lo cortado no sale; lo
+/// acelerado dura menos) y su texto en una o dos líneas. Un subtítulo que cae entero en un corte no va.
+func textoSRT(_ subs: [Subtitulo], mapa: MapaTiempo) -> String {
+    var r = "", n = 0
+    for s in subs {
+        let a = mapa.aFinal(s.inicio), b = mapa.aFinal(s.fin)
+        let lineas = lineasSubtitulo(s.texto)
+        guard b - a >= 0.05, !lineas.isEmpty else { continue }
+        n += 1
+        r += "\(n)\n\(tiempoSRT(a)) --> \(tiempoSRT(b))\n\(lineas.joined(separator: "\n"))\n\n"
+    }
+    return r
+}
+
+private let tolerancia = 1e-9
+private func limitar(_ x: Double, _ bajo: Double, _ alto: Double) -> Double { min(max(x, bajo), alto) }
+
+extension Proyecto {
+    var bloquesSubtitulos: [Subtitulo] {
+        get { subtitulos ?? [] }
+        set { subtitulos = newValue.isEmpty ? nil : newValue }
+    }
+    /// Si se dibujan en el video (y en la vista previa): de entrada, sí.
+    var dibujaSubtitulos: Bool { subtitulosEnVideo ?? true }
+    /// Si al exportar se escribe además un .srt: de entrada, no.
+    var escribeSubtitulos: Bool { subtitulosEnArchivo ?? false }
+
+    private func minimoSubtitulo(_ fps: Int) -> Double { Double(Proyecto.cuadrosMinimos) / Double(max(fps, 1)) }
+
+    mutating func quitarSubtitulo(_ i: Int) {
+        guard bloquesSubtitulos.indices.contains(i) else { return }
+        bloquesSubtitulos.remove(at: i)
+    }
+
+    mutating func cambiarTextoSubtitulo(_ i: Int, _ texto: String) {
+        guard bloquesSubtitulos.indices.contains(i) else { return }
+        bloquesSubtitulos[i].texto = texto
+    }
+
+    /// El subtítulo entero, sin pisar a sus vecinos ni salir de [0, duracion].
+    mutating func moverSubtitulo(_ i: Int, aInicio t: Double, duracion: Double) {
+        var b = bloquesSubtitulos
+        guard b.indices.contains(i), t.isFinite else { return }
+        let largo = b[i].fin - b[i].inicio
+        let bajo = i > 0 ? b[i - 1].fin : 0
+        let alto = (i + 1 < b.count ? b[i + 1].inicio : duracion) - largo
+        guard bajo <= alto + tolerancia else { return }
+        let inicio = limitar(t, bajo, max(bajo, alto))
+        guard inicio != b[i].inicio else { return }
+        b[i].inicio = inicio
+        b[i].fin = inicio + largo
+        bloquesSubtitulos = b
+    }
+
+    /// Un borde: queda a 6 cuadros o más del otro y sin pisar al vecino.
+    mutating func fijarBordeSubtitulo(_ i: Int, inicio: Bool, a t: Double, duracion: Double, fps: Int) {
+        var b = bloquesSubtitulos
+        guard b.indices.contains(i), t.isFinite else { return }
+        let m = minimoSubtitulo(fps)
+        if inicio {
+            let bajo = i > 0 ? b[i - 1].fin : 0, alto = b[i].fin - m
+            guard bajo <= alto + tolerancia else { return }
+            b[i].inicio = limitar(t, bajo, max(bajo, alto))
+        } else {
+            let bajo = b[i].inicio + m, alto = i + 1 < b.count ? b[i + 1].inicio : duracion
+            guard bajo <= alto + tolerancia else { return }
+            b[i].fin = limitar(t, bajo, max(bajo, alto))
+        }
+        bloquesSubtitulos = b
+    }
+}
+
+// MARK: Textos
+
+let tituloBarraSubtitulos = "Subtítulos"
+let subtituloBarraSubtitulos = "Desde tu voz"
+let textoGenerarSubtitulos = "Generar subtítulos"
+let textoRegenerarSubtitulos = "Generar de nuevo"
+let ayudaFilaSubtitulos = "Corrige el texto aquí; en la barra, mueve o estira el bloque"
+let ayudaGenerarSubtitulos = "Transcribe tu voz en este Mac, sin internet. Después corriges lo que haga falta."
+let ayudaSubtitulosSinMacOS26 = "Los subtítulos necesitan macOS 26 o más nuevo"
+/// "Transcribiendo… 40 %".
+func textoTranscribiendo(_ p: Double) -> String { "Transcribiendo… \(Int((min(max(p, 0), 1) * 100).rounded())) %" }
+
+// MARK: El dibujo
+
+/// El arte de un subtítulo: texto blanco seminegrita, centrado, en una caja negra al 72 % con esquinas redondeadas.
+/// `letra` es el tamaño en píxeles; la caja deja media letra a los lados y un tercio arriba y abajo.
+enum ArteSubtitulo {
+    static func imagen(_ lineas: [String], letra: CGFloat) -> CGImage? {
+        guard !lineas.isEmpty, letra > 1 else { return nil }
+        let base = CTFontCreateUIFontForLanguage(.system, letra, nil) ?? CTFontCreateWithName("Helvetica" as CFString, letra, nil)
+        let fuente = CTFontCreateCopyWithSymbolicTraits(base, letra, nil, .traitBold, .traitBold) ?? base
+        let blanco = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let ctLineas = lineas.map { l -> CTLine in
+            let a = NSAttributedString(string: l, attributes: [kCTFontAttributeName as NSAttributedString.Key: fuente,
+                                                               kCTForegroundColorAttributeName as NSAttributedString.Key: blanco])
+            return CTLineCreateWithAttributedString(a)
+        }
+        let anchos = ctLineas.map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) }
+        let alto = letra * 1.25
+        let margenX = letra * 0.55, margenY = letra * 0.35
+        let w = Int(((anchos.max() ?? 0) + 2 * margenX).rounded(.up)), h = Int((alto * CGFloat(lineas.count) + 2 * margenY).rounded(.up))
+        guard w > 0, h > 0, let espacio = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: espacio,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let radio = letra * 0.3
+        ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: radio, cornerHeight: radio, transform: nil))
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.72))
+        ctx.fillPath()
+        let descenso = CTFontGetDescent(fuente)
+        for (k, l) in ctLineas.enumerated() {
+            // De arriba a abajo; Core Graphics cuenta desde abajo.
+            let yLinea = CGFloat(h) - margenY - alto * CGFloat(k + 1) + (alto - letra) / 2 + descenso
+            ctx.textPosition = CGPoint(x: (CGFloat(w) - anchos[k]) / 2, y: yLinea)
+            CTLineDraw(l, ctx)
+        }
+        return ctx.makeImage()
+    }
+}
+
+/// Las imágenes de los subtítulos ya dibujadas, por texto. Las usan varios hilos: todo pasa bajo el candado.
+final class CacheSubtitulos: @unchecked Sendable {
+    private let candado = NSLock()
+    private var imagenes: [String: CIImage] = [:]
+    let letra: CGFloat
+    init(letra: CGFloat) { self.letra = letra }
+
+    func imagen(_ texto: String) -> CIImage? {
+        candado.lock()
+        if let i = imagenes[texto] { candado.unlock(); return i }
+        candado.unlock()
+        guard let cg = ArteSubtitulo.imagen(lineasSubtitulo(texto), letra: letra) else { return nil }
+        let i = CIImage(cgImage: cg)
+        candado.lock()
+        if imagenes.count > 64 { imagenes.removeAll() }
+        imagenes[texto] = i
+        candado.unlock()
+        return i
+    }
+}

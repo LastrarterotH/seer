@@ -9,7 +9,7 @@ func cuantosBloques(_ barra: BarraEditor, _ p: Proyecto) -> Int {
     switch barra {
     case .zoom: return p.zooms.count
     case .tapar: return p.bloquesTapar.count
-    case .contenido, .audio, .camara: return 0
+    case .contenido, .audio, .subtitulos, .camara: return 0
     }
 }
 
@@ -20,7 +20,7 @@ func seleccionDeGrupo(_ barra: BarraEditor, _ indices: [Int]) -> Seleccion? {
     switch barra {
     case .zoom: return u.count == 1 ? .zoom(primero) : .grupo(.zoom, u)
     case .tapar: return u.count == 1 ? .tapar(primero) : .grupo(.tapar, u)
-    case .contenido, .audio, .camara: return nil
+    case .contenido, .audio, .subtitulos, .camara: return nil
     }
 }
 
@@ -65,7 +65,7 @@ extension Proyecto {
             switch barra {
             case .zoom: zooms.remove(at: i)
             case .tapar: var t = bloquesTapar; t.remove(at: i); bloquesTapar = t
-            case .contenido, .audio, .camara: break
+            case .contenido, .audio, .subtitulos, .camara: break
             }
         }
         return validos.count
@@ -83,7 +83,7 @@ extension Proyecto {
             case .tapar:
                 var t = bloquesTapar
                 if t[i].activo != activo { t[i].activo = activo; cambiados += 1; bloquesTapar = t }
-            case .contenido, .audio, .camara: break
+            case .contenido, .audio, .subtitulos, .camara: break
             }
         }
         return cambiados
@@ -97,7 +97,7 @@ extension Proyecto {
         switch barra {
         case .zoom: return validos.allSatisfy { !zooms[$0].activo }
         case .tapar: return validos.allSatisfy { !bloquesTapar[$0].activo }
-        case .contenido, .audio, .camara: return false
+        case .contenido, .audio, .subtitulos, .camara: return false
         }
     }
 }

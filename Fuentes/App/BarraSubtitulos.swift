@@ -1,0 +1,289 @@
+import SwiftUI
+import AppKit
+
+// La barra Subtítulos (Seer 1.5): un bloque por subtítulo con su texto. Se elige con un clic (y el cabezal va a él para
+// verlo), se mueve y se estira con `ArrastreBloque`, y ⌫ lo quita. El texto se corrige en la fila de abajo. La cabecera
+// tiene "Generar subtítulos", que transcribe la voz en el Mac (`TranscriptorVoz`).
+
+private struct PinturaSubtitulos {
+    var subtitulos: [Subtitulo]
+    var vista: VistaLinea
+    var elegido: Int?
+    var dibujados: Bool
+}
+
+@MainActor
+final class BarraSubtitulos: BarraLinea {
+    let alto: CGFloat = 56
+    let titulo = tituloBarraSubtitulos, subtitulo = subtituloBarraSubtitulos
+    let tono = PaletaEditor.Tono.subtitulos.cg
+    let capa: CALayer = CapaDibujada()
+    let cabecera: NSView?
+
+    private var gesto: Gesto?
+    private let margenVertical: CGFloat = 8
+
+    init(modelo: ModeloEditor) {
+        cabecera = CabeceraSubtitulos(modelo: modelo)
+    }
+
+    func redibujar(_ c: ContextoLinea) {
+        guard let capa = capa as? CapaDibujada else { return }
+        let m = c.modelo
+        var elegido: Int?
+        if case .subtitulo(let i) = m.seleccion { elegido = i }
+        let pintura = PinturaSubtitulos(subtitulos: m.proyecto.bloquesSubtitulos, vista: c.vista, elegido: elegido,
+                                        dibujados: m.proyecto.dibujaSubtitulos)
+        capa.dibujar = { [alto, margenVertical] ctx, size in pintarSubtitulos(ctx, size: size, alto: alto, margen: margenVertical, pintura) }
+        capa.setNeedsDisplay()
+    }
+
+    // MARK: Mouse
+
+    private struct Gesto {
+        var golpe: GolpeBarra
+        var x0: CGFloat
+        var arrastre: ArrastreBloque?
+    }
+
+    func golpe(x: CGFloat, y: CGFloat, _ c: ContextoLinea) -> GolpeBarra {
+        golpeBloques(x: Double(x), bloques: c.modelo.proyecto.bloquesSubtitulos.map { ($0.inicio, $0.fin) }, vista: c.vista,
+                     umbral: 6, anchoMinimo: 8)
+    }
+
+    func ratonAbajo(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
+        let m = c.modelo
+        let g = golpe(x: p.x, y: p.y, c)
+        m.reproductor?.pausar()
+        switch g {
+        case .bloque(let i), .borde(let i, _):
+            m.seleccion = .subtitulo(i)
+            m.rango = nil
+        default: break
+        }
+        gesto = Gesto(golpe: g, x0: p.x)
+    }
+
+    private func gestoCerradoPorFuera(_ c: ContextoLinea) -> Bool {
+        guard let g = gesto, let arrastre = g.arrastre, !c.modelo.hayGesto else { return false }
+        arrastre.limpiar(c)
+        gesto = nil
+        return true
+    }
+
+    func ratonArrastrado(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
+        if gestoCerradoPorFuera(c) { return }
+        guard var g = gesto else { return }
+        let m = c.modelo
+        if g.arrastre == nil {
+            guard abs(p.x - g.x0) >= 3 else { return }
+            let i: Int
+            switch g.golpe {
+            case .bloque(let k), .borde(let k, _): i = k
+            default: return
+            }
+            guard m.proyecto.bloquesSubtitulos.indices.contains(i) else { return }
+            let s = m.proyecto.bloquesSubtitulos[i]
+            g.arrastre = ArrastreBloque(seleccion: .subtitulo(i), golpe: g.golpe, inicio: s.inicio, fin: s.fin, en: Double(g.x0), contexto: c)
+            gesto = g
+        }
+        guard let arrastre = g.arrastre else { return }
+        let golpe = g.golpe
+        arrastre.mover(x: Double(p.x), comando: e.modifierFlags.contains(.command), c) { inicio, fin in
+            switch golpe {
+            case .borde(let i, let alInicio):
+                m.enGesto { $0.fijarBordeSubtitulo(i, inicio: alInicio, a: alInicio ? inicio : fin, duracion: c.duracion, fps: c.fps) }
+            case .bloque(let i):
+                m.enGesto { $0.moverSubtitulo(i, aInicio: inicio, duracion: c.duracion) }
+            default: break
+            }
+        }
+    }
+
+    func ratonArriba(_ e: NSEvent, en p: CGPoint, _ c: ContextoLinea) {
+        if gestoCerradoPorFuera(c) { return }
+        guard let g = gesto else { return }
+        gesto = nil
+        let m = c.modelo
+        if let arrastre = g.arrastre {
+            arrastre.terminar(c)
+            return
+        }
+        // Un clic: sobre un subtítulo ya lo eligió `ratonAbajo` y el cabezal va a él (para verlo); en vacío suelta lo elegido.
+        var t = tiempoCabezalEn(x: min(max(Double(p.x), 0), c.vista.ancho), vista: c.vista, duracion: c.duracion, fps: c.fps)
+        switch g.golpe {
+        case .bloque(let i), .borde(let i, _):
+            if m.proyecto.bloquesSubtitulos.indices.contains(i) {
+                let s = m.proyecto.bloquesSubtitulos[i]
+                let f = Double(max(c.fps, 1))
+                t = (min(max(t, s.inicio), s.fin - 1 / f) * f).rounded(.down) / f
+            }
+        default:
+            m.seleccion = nil
+            m.rango = nil
+        }
+        if m.cabezal != t { m.cabezal = t }
+    }
+
+    func menu(en p: CGPoint, _ c: ContextoLinea) -> NSMenu? {
+        let m = c.modelo
+        switch golpe(x: p.x, y: p.y, c) {
+        case .bloque(let i), .borde(let i, _):
+            guard m.proyecto.bloquesSubtitulos.indices.contains(i) else { return nil }
+            m.seleccion = .subtitulo(i)
+            m.rango = nil
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(ItemAccion("Quitar subtítulo") { m.ejecutar(.quitarSubtitulo(i)) })
+            return menu
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: Edición
+
+extension ModeloEditor {
+    /// Un paso de deshacer; el mismo texto no hace nada.
+    func cambiarTextoSubtitulo(_ i: Int, _ texto: String) {
+        guard proyecto.bloquesSubtitulos.indices.contains(i), proyecto.bloquesSubtitulos[i].texto != texto else { return }
+        cambiar { $0.cambiarTextoSubtitulo(i, texto) }
+    }
+
+    func fijarInicioSubtitulo(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let duracion = eventos.duracion, fps = self.fps
+        cambiarDeCampo(enRafaga: enRafaga) { $0.fijarBordeSubtitulo(i, inicio: true, a: t, duracion: duracion, fps: fps) }
+        return proyecto.bloquesSubtitulos.indices.contains(i) ? proyecto.bloquesSubtitulos[i].inicio : t
+    }
+
+    func fijarFinSubtitulo(_ i: Int, _ t: Double, enRafaga: Bool) -> Double {
+        let duracion = eventos.duracion, fps = self.fps
+        cambiarDeCampo(enRafaga: enRafaga) { $0.fijarBordeSubtitulo(i, inicio: false, a: t, duracion: duracion, fps: fps) }
+        return proyecto.bloquesSubtitulos.indices.contains(i) ? proyecto.bloquesSubtitulos[i].fin : t
+    }
+}
+
+// MARK: Cabecera
+
+/// "Subtítulos" y el botón "Generar subtítulos" ("Generar de nuevo" si ya hay). Mientras transcribe, el botón dice
+/// "Transcribiendo… 40 %" y no se puede apretar. Sin macOS 26 queda apagado y su ayuda lo dice.
+@MainActor
+final class CabeceraSubtitulos: NSView {
+    private let modelo: ModeloEditor
+    private let boton: BotonCabecera
+    private var transcribiendo: Double?
+
+    init(modelo: ModeloEditor) {
+        self.modelo = modelo
+        boton = BotonCabecera(titulo: textoGenerarSubtitulos)
+        super.init(frame: .zero)
+        addSubview(boton)
+        boton.alPulsar = { [weak self] in self?.generar() }
+        refrescar()
+        rastrear()
+    }
+
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+    override var isFlipped: Bool { true }
+
+    private func rastrear() {
+        withObservationTracking({ _ = modelo.proyecto.subtitulos }, onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { guard let self else { return }; self.refrescar(); self.rastrear() } }
+        })
+    }
+
+    private func refrescar() {
+        if let p = transcribiendo {
+            boton.titulo = textoTranscribiendo(p)
+            boton.activo = false
+        } else if #available(macOS 26.0, *) {
+            boton.titulo = modelo.proyecto.bloquesSubtitulos.isEmpty ? textoGenerarSubtitulos : textoRegenerarSubtitulos
+            boton.activo = true
+            boton.toolTip = ayudaGenerarSubtitulos
+        } else {
+            boton.titulo = textoGenerarSubtitulos
+            boton.activo = false
+            boton.toolTip = ayudaSubtitulosSinMacOS26
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        boton.frame = NSRect(x: 24, y: 28, width: boton.anchoJusto, height: BotonCabecera.alto)
+    }
+
+    override func draw(_ r: NSRect) {
+        escribir(tituloBarraSubtitulos, x: 24, centroY: 15, NSFont.systemFont(ofSize: 13, weight: .semibold), PaletaEditor.texto.ns)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with e: NSEvent) { devolverTeclado(desde: self) }
+
+    private func generar() {
+        guard #available(macOS 26.0, *), transcribiendo == nil else { return }
+        let m = modelo
+        let carpeta = m.carpeta, eventos = m.eventos
+        transcribiendo = 0
+        refrescar()
+        Task { [weak self] in
+            do {
+                let palabras = try await TranscriptorVoz.palabras(carpeta: carpeta, eventos: eventos) { p in
+                    DispatchQueue.main.async { MainActor.assumeIsolated {
+                        guard let self, self.transcribiendo != nil else { return }
+                        self.transcribiendo = p
+                        self.refrescar()
+                    } }
+                }
+                let subs = armarSubtitulos(palabras)
+                self?.transcribiendo = nil
+                self?.refrescar()
+                if subs.isEmpty { m.avisar(.subtitulosSinVoz); return }
+                // Un paso de deshacer: si había, los reemplaza.
+                m.cambiar { $0.bloquesSubtitulos = subs }
+                if case .subtitulo = m.seleccion { m.seleccion = nil }
+                m.avisar(.subtitulosListos(subs.count))
+            } catch {
+                self?.transcribiendo = nil
+                self?.refrescar()
+                m.avisar(.subtitulosFallaron)
+                NSLog("\(Marca.nombre): no pude transcribir la voz: \(error)")
+            }
+        }
+    }
+}
+
+// MARK: Dibujo
+
+private func pintarSubtitulos(_ ctx: CGContext, size: CGSize, alto: CGFloat, margen: CGFloat, _ p: PinturaSubtitulos) {
+    rellenar(ctx, PaletaEditor.carril, CGRect(origin: .zero, size: size))
+    rellenar(ctx, PaletaEditor.linea, CGRect(x: 0, y: 0, width: size.width, height: 1))
+    let y0 = margen, h = alto - 2 * margen
+    let fuente = tipografia(11.5, .medium)
+    for (i, s) in p.subtitulos.enumerated() where p.vista.seVe(inicio: s.inicio, fin: s.fin) {
+        let xa = CGFloat(p.vista.x(s.inicio)), xb = CGFloat(p.vista.x(s.fin))
+        guard xb > 0, xa < size.width, xb - xa >= 1 else { continue }
+        let marco = CGRect(x: xa, y: y0, width: xb - xa, height: h)
+        if p.dibujados {
+            ctx.addPath(redondo(CGRect(x: xa + 0.5, y: y0 + 0.5, width: xb - xa - 1, height: h - 1), 6))
+            ctx.setFillColor(PaletaEditor.Subtitulos.f.cg)
+            ctx.setStrokeColor(PaletaEditor.Subtitulos.l.cg)
+            ctx.setLineWidth(1)
+            ctx.drawPath(using: .fillStroke)
+        } else {
+            bloqueDesactivado(ctx, marco, radio: 6)
+        }
+        let elegido = p.elegido == i
+        // El texto que cabe, recortado al bloque: se lee lo del comienzo.
+        let vx = max(xa, 0), vw = min(xb, size.width) - vx
+        if vw > 24 {
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: vx + 6, y: y0, width: vw - 12, height: h))
+            escribir(s.texto, x: vx + (elegido ? 12 : 8), centroY: y0 + h / 2 + 0.5, fuente,
+                     p.dibujados ? PaletaEditor.Subtitulos.t.ns : PaletaEditor.gris.ns)
+            ctx.restoreGState()
+        }
+        if elegido { marcoDeBloque(ctx, marco, radio: 6) }
+    }
+}

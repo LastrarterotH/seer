@@ -9,10 +9,12 @@ enum Carril: String, Codable, Equatable { case voz, apps, musica }
 /// `.musica` es la música entera (su entrada y su salida), que se elige en su cabecera o en los aros de sus puntas.
 /// `grupo`: dos o más zooms, o dos o más tapas (Varios.swift); los índices van ordenados y sin repetir. Uno solo es `.zoom` o
 /// `.tapar`, como siempre.
-enum Seleccion: Equatable { case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int), musica, tapar(Int), grupo(BarraEditor, [Int]) }
+enum Seleccion: Equatable {
+    case pedazo(Int), zoom(Int), camara(Int), tramo(Carril, Int), musica, tapar(Int), grupo(BarraEditor, [Int]), subtitulo(Int)
+}
 
 /// Las barras de la línea de tiempo.
-enum BarraEditor: Equatable { case contenido, audio(Carril), zoom, tapar, camara }
+enum BarraEditor: Equatable { case contenido, audio(Carril), zoom, tapar, subtitulos, camara }
 
 /// Contenido, un carril de Audio por cada carril con audio grabado, el de Música si la música de fondo está encendida,
 /// Zoom, Tapar (siempre, como Zoom: así se ve que se puede), y Cámara solo si `eventos.camaraInicio` existe y el proyecto
@@ -22,6 +24,8 @@ func barrasDelEditor(eventos: Eventos, proyecto: Proyecto, carriles: [Carril]) -
     if pistaMusicaVisible(proyecto) { b.append(.audio(.musica)) }
     b.append(.zoom)
     b.append(.tapar)
+    // Subtítulos: con voz grabada (de ahí salen), o si el proyecto ya los tiene.
+    if carriles.contains(.voz) || !proyecto.bloquesSubtitulos.isEmpty { b.append(.subtitulos) }
     if eventos.camaraInicio != nil, !proyecto.camara.isEmpty { b.append(.camara) }
     return b
 }
@@ -46,6 +50,7 @@ func seleccionValida(_ s: Seleccion?, proyecto: Proyecto) -> Seleccion? {
     case .musica:
         existe = proyecto.audio.musica?.encendida == true
     case .tapar(let i): existe = proyecto.bloquesTapar.indices.contains(i)
+    case .subtitulo(let i): existe = proyecto.bloquesSubtitulos.indices.contains(i)
     case .grupo(let b, let idx):
         // Los que siguen existiendo; si queda uno, pasa a ser la selección de ese bloque.
         let n = cuantosBloques(b, proyecto)
@@ -136,6 +141,7 @@ enum OrdenEditor: Equatable {
     case tramoEnRango(RangoMarcado)                                             // C sobre un rango de Música: su tramo al 100 %
     case quitarZoom(Int), quitarCamara(Int), velocidad(Int, Double), agregarTapar, quitarTapar(Int), moverTapar(Int, Int)
     case quitarVarios(BarraEditor, [Int]), activarVarios(BarraEditor, [Int], Bool)  // zooms o tapas elegidos juntos
+    case quitarSubtitulo(Int), moverSubtitulo(Int, Int)
     case moverPedazo(Int, Int), moverZoom(Int, Int), moverCamara(Int, Int)      // cuadros (±1)
     case silenciarRango(RangoMarcado), alternarSilencio(Carril, Int), quitarTramo(Carril, Int)
     case moverTramo(Carril, Int, Int)                                           // cuadros (±1)
@@ -171,13 +177,14 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .tramo(let c, let i): return .quitarTramo(c, i)
         case .tapar(let i): return .quitarTapar(i)
         case .grupo(let b, let idx): return .quitarVarios(b, idx)
+        case .subtitulo(let i): return .quitarSubtitulo(i)
         case .musica: return .aviso(.eligeAlgo)
         case nil:
             guard let r = rango else { return .aviso(.eligeAlgo) }
             switch r.barra {
             case .audio(.musica): return .aviso(.musicaNoSeCorta)     // la música no se corta: se silencia
             case .contenido, .audio: return .cortarRango(r)
-            case .zoom, .tapar, .camara: return .aviso(.eligeAlgo)
+            case .zoom, .tapar, .subtitulos, .camara: return .aviso(.eligeAlgo)
             }
         }
     case .zoom:
@@ -199,6 +206,7 @@ func ordenTecla(_ a: AccionTecla, seleccion: Seleccion?, rango: RangoMarcado?) -
         case .tramo(let c, let i): return .moverTramo(c, i, n)
         case .tapar(let i): return .moverTapar(i, n)
         case .grupo: return .aviso(.unoALaVez)
+        case .subtitulo(let i): return .moverSubtitulo(i, n)
         case .musica, nil: return .aviso(.eligeAlgo)
         }
     default:

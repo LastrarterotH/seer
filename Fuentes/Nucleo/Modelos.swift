@@ -413,6 +413,12 @@ struct Proyecto: Codable, Equatable {
     var marcadoresBorrados: [Int]? = nil
     /// Las tapas (Tapar.swift): zonas que no deben verse. Se leen y se escriben con `bloquesTapar`; sin tapas, la clave no va.
     var tapar: [BloqueTapar]? = nil
+    /// Los subtítulos (Subtitulos.swift), en segundos de la grabación; sin subtítulos, la clave no va. Se leen con
+    /// `bloquesSubtitulos`. `subtitulosEnVideo` (nil = sí) los dibuja en el video y en la vista previa; `subtitulosEnArchivo`
+    /// (nil = no) escribe además un .srt junto al video al exportar.
+    var subtitulos: [Subtitulo]? = nil
+    var subtitulosEnVideo: Bool? = nil
+    var subtitulosEnArchivo: Bool? = nil
 
     /// Lee v1 (y la migra) o v2; rechaza una versión mayor con `ErrorModelos.versionNueva`. Normaliza el contenido.
     static func cargar(_ url: URL, eventos: Eventos) throws -> Proyecto {

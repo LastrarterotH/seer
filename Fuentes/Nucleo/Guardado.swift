@@ -187,6 +187,17 @@ final class EstadoEdicion {
         guardado.pedir(proyecto)
     }
 
+    /// Cómo salen los subtítulos al exportar (dibujados, en un .srt): se eligen en la hoja de Exportar, como la salida, y
+    /// tampoco son un paso de deshacer.
+    func fijarSubtitulosAlExportar(enVideo: Bool, enArchivo: Bool) {
+        guard proyecto.dibujaSubtitulos != enVideo || proyecto.escribeSubtitulos != enArchivo else { return }
+        proyecto.subtitulosEnVideo = enVideo
+        proyecto.subtitulosEnArchivo = enArchivo
+        antes?.subtitulosEnVideo = enVideo
+        antes?.subtitulosEnArchivo = enArchivo
+        guardado.pedir(proyecto)
+    }
+
     /// El último video exportado: sin paso de deshacer, como la salida; guardado diferido. La huella de la 1.1 se borra
     /// (ver `Proyecto.guardar`). Un gesto abierto también lo recibe en su copia.
     func fijarUltimoVideo(_ ruta: String?) {

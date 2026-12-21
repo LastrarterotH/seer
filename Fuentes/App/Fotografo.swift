@@ -102,6 +102,11 @@ enum Fotografo {
             ventana.orderOut(nil)
             return escritos
         }
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "subtitulos" {
+            escritos += subtitulos(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
+            ventana.orderOut(nil)
+            return escritos
+        }
         if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "silencios" {
             escritos += silencios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
             ventana.orderOut(nil)
@@ -133,6 +138,66 @@ enum Fotografo {
         escritos += redes(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         escritos += varios(modelo, ventana: ventana, en: carpeta, pantalla: pantalla)
         ventana.orderOut(nil)
+        return escritos
+    }
+
+    /// Subtítulos (1.5): el botón de la cabecera transcribe la voz (espera hasta 4 min), un clic elige un subtítulo y la vista
+    /// previa lo muestra, y la hoja de Exportar trae su fila. Deja fotos `editor-real-subtitulos-…`. Necesita una copia con voz.
+    private static func subtitulos(_ modelo: ModeloEditor, ventana: NSWindow, en carpeta: URL, pantalla: NSScreen) -> [URL] {
+        func buscar<T: NSView>(_ v: NSView?, _ tipo: T.Type) -> T? {
+            guard let v else { return nil }
+            if let x = v as? T { return x }
+            for h in v.subviews { if let x = buscar(h, tipo) { return x } }
+            return nil
+        }
+        var escritos: [URL] = []
+        func guardar(_ img: CGImage?, _ nombre: String) {
+            guard let img else { return }
+            let url = carpeta.appendingPathComponent("editor-real-subtitulos-\(nombre).png")
+            guard let d = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(d, img, nil)
+            if CGImageDestinationFinalize(d) { escritos.append(url) }
+        }
+        func foto(_ nombre: String) { girar(0.8); guardar(fotografiar(ventana, escala: pantalla.backingScaleFactor), nombre) }
+        func clic(_ p: NSPoint) {
+            for tipo in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: tipo, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: ventana.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                              pressure: tipo == .leftMouseUp ? 0 : 1) { ventana.sendEvent(e) }
+                girar(0.1)
+            }
+            girar(0.4)
+        }
+        modelo.seleccion = nil
+        modelo.cambiar { $0.bloquesSubtitulos = [] }
+        girar(1)
+        guard let cab = buscar(ventana.contentView, CabeceraSubtitulos.self), let boton = buscar(cab, BotonCabecera.self),
+              let linea = buscar(ventana.contentView, LineaTiempo.self), let arriba = linea.arribaDe({ $0 is BarraSubtitulos }) else {
+            print("Subtítulos: no encontré la barra, su cabecera o su botón.")
+            return []
+        }
+        print("Botón: «\(boton.titulo)», activo \(boton.activo), ayuda \(boton.toolTip ?? "-")")
+        let inicio = Date()
+        clic(boton.convert(NSPoint(x: boton.bounds.midX, y: boton.bounds.midY), to: nil))
+        girar(2)
+        print("Al empezar: «\(boton.titulo)»")
+        foto("1-transcribiendo")
+        let tope = Date().addingTimeInterval(240)
+        while modelo.proyecto.bloquesSubtitulos.isEmpty && Date() < tope && !(modelo.aviso ?? "").contains("No se") { girar(1) }
+        let s = modelo.proyecto.bloquesSubtitulos
+        print(String(format: "Transcripción: %d subtítulos en %.0f s; aviso %@; botón «%@»", s.count, Date().timeIntervalSince(inicio),
+                     modelo.aviso ?? "ninguno", boton.titulo))
+        for x in s.prefix(6) { print(String(format: "  [%.2f–%.2f] %@", x.inicio, x.fin, x.texto)) }
+        guard s.count > 2 else { return escritos }
+        // Un clic sobre el tercer subtítulo: queda elegido y el cabezal va a él.
+        let k = 2
+        let xf = modelo.vista.xFinal(modelo.mapa.aFinal((s[k].inicio + s[k].fin) / 2))
+        clic(linea.convert(NSPoint(x: CGFloat(xf) + MedidasEditor.cabeceras, y: linea.bounds.height - 1 - (arriba + 28)), to: nil))
+        print(String(format: "Clic en el tercero: elegido %@, cabezal %.2f s", String(describing: modelo.seleccion), modelo.cabezal))
+        girar(2)
+        foto("2-elegido")
+        guardar(Muestras.fotografo?(AnyView(HojaExportar(modelo: modelo, alCancelar: {}, alExportar: { _ in })
+            .frame(width: 430).background(PaletaEditor.ventana.color))), "3-hoja-exportar")
         return escritos
     }
 

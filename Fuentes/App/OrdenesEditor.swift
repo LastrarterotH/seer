@@ -78,6 +78,15 @@ extension ModeloEditor {
             } else {
                 avisar(encima ? .yaHayTapar : .noCabeTapar)
             }
+        case .quitarSubtitulo(let i):
+            guard proyecto.bloquesSubtitulos.indices.contains(i) else { return }
+            cambiar { $0.quitarSubtitulo(i) }
+            seleccion = nil
+            avisar(.subtituloQuitado)
+        case .moverSubtitulo(let i, let n):
+            guard proyecto.bloquesSubtitulos.indices.contains(i) else { return }
+            let destino = proyecto.bloquesSubtitulos[i].inicio + Double(n) / Double(fps), duracion = eventos.duracion
+            cambiar { $0.moverSubtitulo(i, aInicio: destino, duracion: duracion) }
         case .quitarVarios(let barra, let idx):
             // Un solo paso de deshacer para todos; si ninguno existe, nada (ni un paso vacío).
             var prueba = proyecto
@@ -143,7 +152,7 @@ extension ModeloEditor {
     func cortarElRango(_ r: RangoMarcado) {
         switch r.barra {
         case .contenido, .audio: break
-        case .zoom, .tapar, .camara: return
+        case .zoom, .tapar, .subtitulos, .camara: return
         }
         cambiarConservandoElegido { $0.cortarRango(desde: r.inicio, hasta: r.fin, fps: fps) }
         rango = nil

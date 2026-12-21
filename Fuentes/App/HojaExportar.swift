@@ -24,6 +24,9 @@ struct HojaExportar: View {
     @State private var original: Bool
     @State private var fps: Int
     @State private var codec: Codec
+    /// Con subtítulos: dibujados en el video, en un .srt junto a él, las dos cosas o ninguna.
+    @State private var subtitulosEnVideo: Bool
+    @State private var subtitulosEnArchivo: Bool
 
     init(modelo: ModeloEditor, alCancelar: @escaping () -> Void, alExportar: @escaping (Salida) -> Void) {
         self.modelo = modelo
@@ -36,6 +39,8 @@ struct HojaExportar: View {
                               && abreEnOriginal(modelo.proyecto, eventos: modelo.eventos))
         _fps = State(initialValue: s.fps == 30 ? 30 : 60)
         _codec = State(initialValue: s.codec)
+        _subtitulosEnVideo = State(initialValue: modelo.proyecto.dibujaSubtitulos)
+        _subtitulosEnArchivo = State(initialValue: modelo.proyecto.escribeSubtitulos)
     }
 
     /// 1080p es 1920 × 1080; 1440p, 2560 × 1440, y Original, el alto de la grabación (o el doble, sin Retina).
@@ -101,6 +106,11 @@ struct HojaExportar: View {
                 fila("Resolución", opciones: opcionesResolucion(redes: proporcion.recortaLaGrabacion))
                 fila("Cuadros por segundo", opciones: [("60", fps == 60, { fps = 60 }), ("30", fps == 30, { fps = 30 })])
                 fila("Formato", opciones: [("H.264", codec == .h264, { codec = .h264 }), ("HEVC", codec == .hevc, { codec = .hevc })])
+                // Cada opción se prende y se apaga sola: se pueden las dos, una o ninguna.
+                if !modelo.proyecto.bloquesSubtitulos.isEmpty {
+                    fila("Subtítulos", opciones: [("En el video", subtitulosEnVideo, { subtitulosEnVideo.toggle() }),
+                                                  ("Archivo .srt", subtitulosEnArchivo, { subtitulosEnArchivo.toggle() })])
+                }
             }
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
@@ -139,7 +149,12 @@ struct HojaExportar: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
-                Button { alExportar(salida) } label: {
+                Button {
+                    if !modelo.proyecto.bloquesSubtitulos.isEmpty {
+                        modelo.fijarSubtitulosAlExportar(enVideo: subtitulosEnVideo, enArchivo: subtitulosEnArchivo)
+                    }
+                    alExportar(salida)
+                } label: {
                     Text("Exportar")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(PaletaEditor.ventana.color)

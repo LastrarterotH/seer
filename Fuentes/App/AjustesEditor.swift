@@ -344,6 +344,7 @@ struct FilaAjustesEditor: View {
         case .musica(let f): ("Música", f.estilo.isEmpty ? nil : f.estilo)
         case .tapar(let f): ("Tapar", f.duracion)
         case .grupo(let f): (f.titulo, nil)
+        case .subtitulo(let f): ("Subtítulo", f.duracion)
         }
         // Si la ayuda no cabe en la fila (ventana angosta), queda como ayuda emergente del título.
         let ayuda: String = switch c {
@@ -354,6 +355,7 @@ struct FilaAjustesEditor: View {
         case .musica(let f): f.ayuda
         case .tapar(let f): f.ayuda
         case .grupo(let f): f.ayuda
+        case .subtitulo(let f): f.ayuda
         case .rangoAudio(_, let carril): carril == .musica ? ayudaRangoMusica : ""
         case .atajos, .rango: ""
         }
@@ -434,6 +436,17 @@ struct FilaAjustesEditor: View {
                 .padding(.horizontal, 18)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
+            }
+        case .subtitulo(let f):
+            if case .subtitulo(let i) = modelo.seleccion, modelo.proyecto.bloquesSubtitulos.indices.contains(i) {
+                ViewThatFits(in: .horizontal) {
+                    FilaDeSubtitulo(modelo: modelo, f: f, i: i, ayuda: true, dibujada: dibujada)
+                    FilaDeSubtitulo(modelo: modelo, f: f, i: i, ayuda: false, dibujada: dibujada)
+                }
+                .padding(.horizontal, 18)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .id(i)                                   // otro subtítulo: el campo de texto empieza con su texto
             }
         case .grupo(let f):
             ViewThatFits(in: .horizontal) {

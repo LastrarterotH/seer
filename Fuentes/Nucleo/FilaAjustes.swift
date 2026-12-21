@@ -25,6 +25,8 @@ struct FilaTapar: Equatable {
     var duracion: String; var estilo: EstiloTapar; var zonas: Int; var ayuda: String
     var activo = true
 }
+/// Un subtítulo: su texto, cuánto dura y la ayuda.
+struct FilaSubtitulo: Equatable { var duracion: String; var texto: String; var ayuda: String }
 /// Varios zooms o varias tapas elegidos juntos (Varios.swift): "3 zooms elegidos", Activar o Desactivar, y Quitar.
 struct FilaGrupo: Equatable {
     var barra: BarraEditor; var indices: [Int]; var titulo: String; var todosDesactivados: Bool; var ayuda: String
@@ -46,6 +48,7 @@ struct FilaMusica: Equatable { var estilo: String; var entrada, salida: Double; 
 enum ContenidoFila: Equatable {
     case atajos, pedazo(FilaPedazo), rango(FilaRango), zoom(FilaZoom), camara(FilaCamara)
     case tramo(FilaTramo), rangoAudio(FilaRango, Carril), musica(FilaMusica), tapar(FilaTapar), grupo(FilaGrupo)
+    case subtitulo(FilaSubtitulo)
 }
 
 /// El rango gana; después lo elegido; sin nada (o con un bloque que ya no existe), `.atajos`. Los tiempos y las duraciones
@@ -121,6 +124,10 @@ func contenidoFila(proyecto: Proyecto, seleccion: Seleccion?, rango: RangoMarcad
         guard b.indices.contains(i) else { return .atajos }
         return .tapar(FilaTapar(duracion: dura(b[i].inicio, b[i].fin), estilo: b[i].estilo, zonas: b[i].zonas.count,
                                 ayuda: b[i].activo ? ayudaFilaTapar : textoActivados(.tapar, 1, false), activo: b[i].activo))
+    case .subtitulo(let i)?:
+        let s = proyecto.bloquesSubtitulos
+        guard s.indices.contains(i) else { return .atajos }
+        return .subtitulo(FilaSubtitulo(duracion: dura(s[i].inicio, s[i].fin), texto: s[i].texto, ayuda: ayudaFilaSubtitulos))
     case .grupo(let barra, let idx)?:
         let validos = idx.filter { $0 >= 0 && $0 < cuantosBloques(barra, proyecto) }
         guard validos.count >= 2 else { return .atajos }

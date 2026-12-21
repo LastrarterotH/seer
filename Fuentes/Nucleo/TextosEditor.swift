@@ -154,6 +154,8 @@ enum AvisoEditor: Equatable {
     case variosQuitados(BarraEditor, Int), activados(BarraEditor, Int, Bool), unoALaVez
     /// Acortar silencios: el texto ya armado (`avisoSilencios`).
     case silenciosAcortados(String)
+    /// Subtítulos: cuántos salieron, que no se oyó voz, o que la transcripción falló.
+    case subtitulosListos(Int), subtitulosSinVoz, subtitulosFallaron, subtituloQuitado
     case tramoSilenciado, tramoAlCien, tramoQuitado, eligeAudio, tramoCorto, pedazoCortado
     case tramoAl(Int), musicaNoSeCorta, musicaDividida(Double), musicaMuyCerca, tramoSeparado
     case limpiarVoz(Int), limpiarVozApagado, vozNoLimpia
@@ -279,6 +281,10 @@ func texto(_ a: AvisoEditor) -> String {
     case .activados(let b, let n, let activo): return textoActivados(b, n, activo)
     case .unoALaVez: return "Con varios elegidos, ⌫ los quita; para moverlos, elige uno"
     case .silenciosAcortados(let s): return s
+    case .subtitulosListos(let n): return n == 1 ? "1 subtítulo listo: revísalo en su barra" : "\(n) subtítulos listos: revísalos en su barra"
+    case .subtitulosSinVoz: return "No se oye voz para transcribir"
+    case .subtitulosFallaron: return "No se pudo transcribir la voz"
+    case .subtituloQuitado: return "Subtítulo quitado"
     case .unaZonaAlMenos: return "Una tapa necesita al menos una zona: para quitarla entera, usa ⌫"
     case .zonaAgregada: return "Zona agregada: muévela sobre lo que no debe verse"
     case .camaraDividida(let t): return "Cámara dividida en \(formatoTiempo(t))"

@@ -208,7 +208,7 @@ final class CabeceraContenido: NSView {
 @MainActor
 final class BotonCabecera: NSView {
     static let alto: CGFloat = 20
-    private let titulo: String
+    var titulo: String { didSet { if titulo != oldValue { setAccessibilityLabel(titulo); needsDisplay = true } } }
     var activo = true { didSet { needsDisplay = true } }
     var alPulsar: (() -> Void)?
     private var apretado = false { didSet { needsDisplay = true } }

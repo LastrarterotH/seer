@@ -135,6 +135,59 @@ struct FilaDeTapar: View {
     }
 }
 
+// MARK: Subtítulos
+
+/// `.ajustes` de un subtítulo: el texto (se confirma con Return o al salir del campo, en un paso de deshacer), Empieza,
+/// Termina y Quitar.
+struct FilaDeSubtitulo: View {
+    let modelo: ModeloEditor
+    let f: FilaSubtitulo
+    let i: Int
+    var ayuda = true
+    var dibujada = false
+    @State private var texto = ""
+    @FocusState private var escribiendo: Bool
+
+    var body: some View {
+        if modelo.proyecto.bloquesSubtitulos.indices.contains(i) { fila }
+    }
+
+    private func confirmar() {
+        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { texto = f.texto; return }
+        modelo.cambiarTextoSubtitulo(i, limpio)
+    }
+
+    @ViewBuilder private var fila: some View {
+        let duracion = modelo.eventos.duracion
+        HStack(spacing: 12) {
+            TextField("", text: $texto)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .padding(.horizontal, 8).frame(width: 420, height: 26)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
+                .focused($escribiendo)
+                .onSubmit { confirmar() }
+                .onChange(of: escribiendo) { _, ahora in if !ahora { confirmar() } }
+                .onAppear { texto = f.texto }
+                .onChange(of: f.texto) { _, nuevo in if !escribiendo { texto = nuevo } }
+                .accessibilityLabel("Texto del subtítulo")
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Empieza", valor: modelo.proyecto.bloquesSubtitulos[i].inicio,
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: false), dibujada: dibujada) { t, r in
+                modelo.fijarInicioSubtitulo(i, t, enRafaga: r)
+            }
+            CampoTiempoEditor(modelo: modelo, etiqueta: "Termina", valor: modelo.proyecto.bloquesSubtitulos[i].fin,
+                              activo: true, fps: modelo.fps, duracion: duracion, vuelta: .bloque(esFin: true), dibujada: dibujada) { t, r in
+                modelo.fijarFinSubtitulo(i, t, enRafaga: r)
+            }
+            BotonFila(titulo: "Quitar", tecla: "⌫") { modelo.ejecutar(.quitarSubtitulo(i)) }
+            if ayuda {
+                Text(f.ayuda).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).lineLimit(1)
+            }
+        }
+    }
+}
+
 // MARK: Varios
 
 /// Varios zooms o varias tapas elegidos juntos: Activar o Desactivar, Quitar (⌫) y la ayuda de cómo se eligen.

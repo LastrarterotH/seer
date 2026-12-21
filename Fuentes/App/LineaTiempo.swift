@@ -822,6 +822,7 @@ func barrasDeLaVentana(_ m: ModeloEditor, miniaturas: OrigenMiniaturas? = nil, c
         case .contenido: return BarraContenido(miniaturas: miniaturas ?? .cache(m.miniaturas), modelo: m)
         case .zoom: return BarraZoom(modelo: m)
         case .tapar: return BarraTapar(modelo: m)
+        case .subtitulos: return BarraSubtitulos(modelo: m)
         case .camara: return BarraCamara()
         case .audio(.musica):
             return BarraMusica(primera: carriles.isEmpty, modelo: m)

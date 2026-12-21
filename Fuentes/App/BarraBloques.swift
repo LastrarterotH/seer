@@ -30,6 +30,9 @@ func limitesDe(_ s: Seleccion, en p: Proyecto) -> (inicio: Double, fin: Double)?
         return tramos.indices.contains(i) ? (tramos[i].inicio, tramos[i].fin) : nil
     case .musica: return nil                     // la música entera no tiene bordes que arrastrar
     case .grupo: return nil                      // varios: se mueven de a uno
+    case .subtitulo(let i):
+        let s = p.bloquesSubtitulos
+        return s.indices.contains(i) ? (s[i].inicio, s[i].fin) : nil
     case .tapar(let i):
         let b = p.bloquesTapar
         return b.indices.contains(i) ? (b[i].inicio, b[i].fin) : nil

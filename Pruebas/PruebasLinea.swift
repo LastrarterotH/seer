@@ -220,7 +220,7 @@ func pruebasLinea() {
         try igual(barrasDelEditor(eventos: eventos(camara: false), proyecto: p, carriles: []), [.contenido, .zoom, .tapar])
         p.camara = camaraK
         try igual(barrasDelEditor(eventos: eventos(camara: true), proyecto: p, carriles: [.voz, .apps]),
-                  [.contenido, .audio(.voz), .audio(.apps), .zoom, .tapar, .camara])
+                  [.contenido, .audio(.voz), .audio(.apps), .zoom, .tapar, .subtitulos, .camara])
         // Sin cámara grabada, los bloques de cámara no dan barra.
         try igual(barrasDelEditor(eventos: eventos(camara: false), proyecto: p, carriles: []), [.contenido, .zoom, .tapar])
         // Con cámara grabada pero sin bloques, tampoco.

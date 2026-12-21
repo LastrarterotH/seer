@@ -42,6 +42,9 @@ final class Motor {
     private let bloquesCamara: [BloqueCamara]
     /// Las tapas con alguna zona, por inicio (Tapar.swift).
     private let tapas: [BloqueTapar]
+    /// Los subtítulos que se dibujan (ninguno si el proyecto no los quiere en el video) y sus imágenes.
+    private let subtitulos: [Subtitulo]
+    private let cacheSubtitulos: CacheSubtitulos
     private let camaraIniciosFinal: [Double], camaraFinesFinal: [Double]    // `mapa.aFinal` de cada bloque, una vez
     private let clicsFinal: [Clic]           // los clics fuera de cortes, con t en el video final
     private let cursores: [FormaCursor: (imagen: CIImage, punta: CGPoint)]
@@ -148,6 +151,9 @@ final class Motor {
         // Los zooms y las tapas desactivados no se aplican.
         encuadre = Encuadre(zooms: proyecto.zooms.filter(\.activo), pistaCamara: pistaZoom, tamanoPuntos: puntos, mapa: mapa)
         tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty && $0.activo }.sorted { $0.inicio < $1.inicio }
+        subtitulos = proyecto.dibujaSubtitulos ? proyecto.bloquesSubtitulos.sorted { $0.inicio < $1.inicio } : []
+        // La letra va en proporción al lado corto: 45 px en un cuadro de 1080.
+        cacheSubtitulos = CacheSubtitulos(letra: (min(ancho, alto) * 0.042).rounded())
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados
         let mapaFinal = mapa
@@ -335,6 +341,15 @@ final class Motor {
                                                iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal).rect == d.rect
                 escena = capaCamara(camara, d, quieta: quieta).composited(over: escena)
             }
+        }
+
+        // 5. Subtítulo: centrado, con su borde de abajo a un 6 % del lado corto sobre el borde de abajo del área de la
+        // grabación (con la cámara abajo, la del reparto de este instante). Encima de todo.
+        if let k = subtituloEn(subtitulos, t: t), let img = cacheSubtitulos.imagen(subtitulos[k].texto) {
+            let area = reparto?.pantalla ?? areaContenido
+            let abajo = Double(lienzo.height) - Double(area.maxY) + min(Double(lienzo.width), Double(lienzo.height)) * 0.06
+            let x = ((Double(lienzo.width) - Double(img.extent.width)) / 2).rounded()
+            escena = img.transformed(by: CGAffineTransform(translationX: x, y: abajo.rounded())).composited(over: escena)
         }
         return escena.cropped(to: completo)
     }

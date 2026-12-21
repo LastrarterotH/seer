@@ -486,7 +486,18 @@ final class Exportador {
     /// reemplaza solo al terminar bien (`Exportados.colocar`). El panel ya le preguntó a la persona si reemplazarlo.
     func exportar(a destino: URL, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
-        try autoreleasepool { try exportarInterno(a: destino, video: nil, ajustes: ajustes, control: control, progreso: progreso) }
+        let r = try autoreleasepool { try exportarInterno(a: destino, video: nil, ajustes: ajustes, control: control, progreso: progreso) }
+        escribirSubtitulos(junto: r.destino)
+        return r
+    }
+
+    /// Con "Archivo .srt" elegido y subtítulos, el .srt va junto al video, con su mismo nombre (si ya había uno, lo reemplaza:
+    /// es el de ese video). Un error al escribirlo no deshace el video.
+    func escribirSubtitulos(junto video: URL) {
+        guard proyecto.escribeSubtitulos, !proyecto.bloquesSubtitulos.isEmpty else { return }
+        let mapa = MapaTiempo(contenido: proyecto.contenido, duracion: eventos.duracion)
+        let srt = video.deletingPathExtension().appendingPathExtension("srt")
+        try? textoSRT(proyecto.bloquesSubtitulos, mapa: mapa).write(to: srt, atomically: true, encoding: .utf8)
     }
 
     /// Al video que Seer nombra solo: el primer nombre libre, sin reemplazar ni mandar a la Papelera nada, tampoco un
@@ -494,7 +505,9 @@ final class Exportador {
     func exportar(como video: VideoDelProyecto, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
         let destino = Exportados.destino(nombre: video.nombre, en: video.carpeta)
-        return try autoreleasepool { try exportarInterno(a: destino, video: video, ajustes: ajustes, control: control, progreso: progreso) }
+        let r = try autoreleasepool { try exportarInterno(a: destino, video: video, ajustes: ajustes, control: control, progreso: progreso) }
+        escribirSubtitulos(junto: r.destino)
+        return r
     }
 
     private func exportarInterno(a destino: URL, video: VideoDelProyecto?, ajustes: Salida?, control: ControlExportacion?, progreso: (Double) -> Void) throws -> ResultadoExportacion {
