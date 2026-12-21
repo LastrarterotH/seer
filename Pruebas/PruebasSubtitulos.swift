@@ -239,4 +239,14 @@ func pruebasSubtitulos() {
         let srt = textoSRT(subs, mapa: mapa, hasta: 10)
         try igual(srt, "1\n00:00:01,000 --> 00:00:03,000\nUno\n\n2\n00:00:08,000 --> 00:00:10,000\nDos\n\n")
     }
+
+    prueba("la puntuación que llega al comienzo de la palabra siguiente va con la anterior") {
+        let palabras = [PalabraVoz(texto: "Le", inicio: 18.0, fin: 18.3), PalabraVoz(texto: "escribo", inicio: 18.3, fin: 18.8),
+                        PalabraVoz(texto: ". Hola", inicio: 22.9, fin: 23.3), PalabraVoz(texto: "Enano", inicio: 23.3, fin: 23.8),
+                        PalabraVoz(texto: ".", inicio: 23.8, fin: 23.9), PalabraVoz(texto: "¿Cómo", inicio: 24.0, fin: 24.3),
+                        PalabraVoz(texto: "estás?", inicio: 24.3, fin: 24.8)]
+        let subs = armarSubtitulos(palabras)
+        try igual(subs.map(\.texto), ["Le escribo.", "Hola Enano. ¿Cómo estás?"])
+        try igual(subs.allSatisfy { !$0.texto.hasPrefix(".") }, true)
+    }
 }

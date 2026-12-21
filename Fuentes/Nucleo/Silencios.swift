@@ -10,8 +10,23 @@ enum AccionSilencios: String, Equatable, CaseIterable { case acelerar, cortar }
 let velocidadSilencios = 4.0
 /// El silencio que se deja a cada lado de una pausa: así no se come el final ni el comienzo de una palabra.
 let margenSilencios = 0.2
-/// Hasta dónde un pico cuenta como silencio: 2 de 255, unos −42 dBFS (el ruido de fondo de un micrófono anda por −60).
+/// El piso del umbral de silencio: 2 de 255, unos −42 dBFS. Cada grabación usa el suyo (`umbralDeSilencio`), que nunca
+/// baja de este.
 let umbralSilencios = 2.0 / 255
+/// Un ruido suelto dentro de una pausa (un golpe, una respiración) de hasta tantas centésimas no la corta: una palabra
+/// dura más de 10.
+let rafagaSueltaSilencios = 5
+
+/// El umbral de silencio de una grabación. Un micrófono de verdad en una pieza capta ruido: en la prueba del 2026-12-21
+/// (AirPods en una oficina) las pausas quedaban entre −41 y −37 dBFS y la voz cerca de −15, así que el umbral fijo de −42
+/// no encontraba ninguna. Va 10 dB sobre el ruido de fondo (el percentil 10 de los picos donde hay audio), sin pasar de
+/// 20 dB bajo la voz fuerte (el percentil 95) ni bajar de `umbralSilencios`.
+func umbralDeSilencio(_ alturas: [Double]) -> Double {
+    let conAudio = alturas.filter { $0 > 0 }.sorted()
+    guard conAudio.count >= 100 else { return umbralSilencios }
+    let piso = conAudio[conAudio.count / 10], fuerte = conAudio[conAudio.count * 95 / 100]
+    return max(umbralSilencios, min(piso * 3.162, fuerte * 0.1))
+}
 /// Las opciones de largo mínimo de una pausa, en segundos; la del medio es la de entrada.
 let largosSilencios = [1.0, 1.5, 3.0]
 /// Si la voz suena menos que esto (segundos) en toda la grabación, no se acorta nada: sin voz, todo sería una pausa.
@@ -25,21 +40,33 @@ struct PausasVoz: Equatable {
     var sinVoz: Bool { segundosConVoz < vozMinimaSilencios }
 }
 
-/// Las pausas de la voz: los tramos donde ningún archivo del carril pasa de `umbralSilencios` durante `minimo` segundos o
-/// más (donde no hay audio también es silencio), achicados en `margen` por cada lado. Va de a centésima de segundo, que es
-/// como vienen los picos (`CacheOndas`).
+/// Las pausas de la voz: los tramos donde ningún archivo del carril pasa del umbral de la grabación (`umbralDeSilencio`)
+/// durante `minimo` segundos o más (donde no hay audio también es silencio; un ruido de hasta `rafagaSueltaSilencios`
+/// centésimas no corta la pausa), achicados en `margen` por cada lado. Va de a centésima de segundo, que es como vienen los
+/// picos (`CacheOndas`).
 func pausasDeVoz(_ fuentes: [FuenteOnda], duracion: Double, minimo: Double, margen: Double = margenSilencios) -> PausasVoz {
     let paso = 1.0 / Double(CacheOndas.porSegundo)
     guard duracion.isFinite, duracion > 0, !fuentes.isEmpty else { return PausasVoz(pausas: [], segundosConVoz: 0) }
     let n = Int((duracion / paso).rounded(.up))
     let alturas = columnasOnda(fuentes, desde: 0, paso: paso, columnas: n)
+    let umbral = umbralDeSilencio(alturas)
+    var calla = alturas.map { $0 <= umbral }
+    // Una ráfaga corta con silencio a los dos lados es ruido, no voz.
+    var i = 0
+    while i < n {
+        guard !calla[i] else { i += 1; continue }
+        var j = i
+        while j < n && !calla[j] { j += 1 }
+        if j - i <= rafagaSueltaSilencios, i > 0, j < n { for x in i..<j { calla[x] = true } }
+        i = j
+    }
     var pausas: [ClosedRange<Double>] = []
     var conVoz = 0
     var k = 0
     while k < n {
-        guard alturas[k] <= umbralSilencios else { conVoz += 1; k += 1; continue }
+        guard calla[k] else { conVoz += 1; k += 1; continue }
         var j = k
-        while j < n && alturas[j] <= umbralSilencios { j += 1 }
+        while j < n && calla[j] { j += 1 }
         let a = Double(k) * paso, b = min(Double(j) * paso, duracion)
         if b - a >= minimo - 1e-9, b - a > 2 * margen { pausas.append((a + margen)...(b - margen)) }
         k = j

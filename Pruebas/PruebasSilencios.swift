@@ -17,7 +17,33 @@ private func cerca(_ r: ClosedRange<Double>, _ a: Double, _ b: Double, linea: In
     try cerca(r.upperBound, b, 0.011, linea: linea)
 }
 
+/// Como un micrófono en una pieza: ruido de fondo de 3/255 (unos −39 dBFS) con golpecitos de 2 centésimas a 15/255 cada
+/// medio segundo, y la voz a 180 donde se habla.
+private func vozConRuido(_ duracion: Double, hablando: [ClosedRange<Double>]) -> FuenteOnda {
+    let n = Int(duracion * 100)
+    let picos = (0..<n).map { k -> UInt8 in
+        let t = Double(k) / 100
+        if hablando.contains(where: { $0.contains(t) }) { return 180 }
+        return k % 50 < 2 ? 15 : 3
+    }
+    return FuenteOnda(picos: picos, enVideo: 0, recorte: 0)
+}
+
 func pruebasSilencios() {
+    prueba("con el ruido de una pieza las pausas se encuentran igual, y un golpecito no las corta") {
+        let f = vozConRuido(30, hablando: [0...5, 7...10, 10.8...20])
+        let v = pausasDeVoz([f], duracion: 30, minimo: 1.5)
+        try igual(v.pausas.count, 2)
+        try cerca(v.pausas[0], 5.21, 6.79)
+        try cerca(v.pausas[1], 20.21, 29.8)
+        try igual(v.sinVoz, false)
+        // El umbral queda entre el ruido y la voz.
+        let u = umbralDeSilencio(columnasOnda([f], desde: 0, paso: 0.01, columnas: 3000))
+        try esperar(u > 15.0 / 255 * 0.5 && u < 180.0 / 255 * 0.2, "umbral \(u * 255)")
+        // Sin el umbral de cada grabación (el fijo de −42 dBFS) no había ninguna pausa: el ruido de 3/255 ya lo pasaba.
+        try esperar(3.0 / 255 > umbralSilencios)
+    }
+
     prueba("las pausas de la voz, con su margen, desde el largo pedido") {
         // Habla de 0 a 5, de 7 a 10 y de 10,8 a 20; calla de 5 a 7 (2 s), de 10 a 10,8 (0,8 s) y de 20 a 30 (10 s).
         let f = vozDePrueba(30, hablando: [0...5, 7...10, 10.8...20])

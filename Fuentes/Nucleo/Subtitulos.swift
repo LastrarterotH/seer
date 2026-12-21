@@ -69,9 +69,21 @@ func armarSubtitulos(_ palabras: [PalabraVoz]) -> [Subtitulo] {
         if !texto.isEmpty { r.append(Subtitulo(inicio: a.inicio, fin: z.fin, texto: texto)) }
         actual = []
     }
+    // La transcripción a veces entrega la puntuación de cierre al comienzo de la palabra siguiente (". Hola", o un "."
+    // suelto): va pegada a la palabra anterior, y el subtítulo que sigue no empieza con un punto.
+    let cierre = CharacterSet(charactersIn: ".,;:?!…")
+    var limpias: [PalabraVoz] = []
     for p in palabras.sorted(by: { $0.inicio < $1.inicio }) where p.fin >= p.inicio && p.inicio.isFinite && p.fin.isFinite {
-        let palabra = p.texto.trimmingCharacters(in: .whitespaces)
-        guard !palabra.isEmpty else { continue }
+        var t = p.texto.trimmingCharacters(in: .whitespaces)
+        var prefijo = String.UnicodeScalarView()
+        while let c = t.unicodeScalars.first, cierre.contains(c) { prefijo.append(c); t.unicodeScalars.removeFirst() }
+        t = t.trimmingCharacters(in: .whitespaces)
+        if !prefijo.isEmpty, !limpias.isEmpty { limpias[limpias.count - 1].texto += String(prefijo) }
+        guard !t.isEmpty else { continue }
+        limpias.append(PalabraVoz(texto: t, inicio: p.inicio, fin: p.fin))
+    }
+    for p in limpias {
+        let palabra = p.texto
         if let ultima = actual.last, let primera = actual.first {
             let largo = actual.map { $0.texto.trimmingCharacters(in: .whitespaces).count + 1 }.reduce(0, +) + palabra.count
             let finDeFrase = [".", "?", "!", "…"].contains { ultima.texto.trimmingCharacters(in: .whitespaces).hasSuffix($0) }
