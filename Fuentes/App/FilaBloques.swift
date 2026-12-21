@@ -152,11 +152,14 @@ struct FilaDeSubtitulo: View {
         if modelo.proyecto.bloquesSubtitulos.indices.contains(i) { fila }
     }
 
-    private func confirmar() {
-        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !limpio.isEmpty else { texto = f.texto; return }
-        modelo.cambiarTextoSubtitulo(i, limpio)
+    /// Lo escrito va al proyecto letra por letra, en una ráfaga que deja un solo paso de deshacer: así no se pierde nada aunque
+    /// se haga clic en otro subtítulo sin apretar Return. Return o salir del campo cierran la ráfaga.
+    private func escribir(_ nuevo: String) {
+        guard modelo.proyecto.bloquesSubtitulos.indices.contains(i), modelo.proyecto.bloquesSubtitulos[i].texto != nuevo else { return }
+        modelo.cambiarDeCampo(enRafaga: true) { $0.cambiarTextoSubtitulo(i, nuevo) }
     }
+
+    private func confirmar() { modelo.cerrarCampo(cancelando: false) }
 
     @ViewBuilder private var fila: some View {
         let duracion = modelo.eventos.duracion
@@ -169,6 +172,7 @@ struct FilaDeSubtitulo: View {
                 .focused($escribiendo)
                 .onSubmit { confirmar() }
                 .onChange(of: escribiendo) { _, ahora in if !ahora { confirmar() } }
+                .onChange(of: texto) { _, nuevo in if escribiendo { escribir(nuevo) } }
                 .onAppear { texto = f.texto }
                 .onChange(of: f.texto) { _, nuevo in if !escribiendo { texto = nuevo } }
                 .accessibilityLabel(L("Texto del subtítulo"))

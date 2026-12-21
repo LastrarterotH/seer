@@ -125,6 +125,11 @@ final class ModeloEditor {
     @ObservationIgnored private var medicion: MedicionVoz?
     /// El editor se cerró: no se mide más.
     @ObservationIgnored private var cerrado = false
+    /// El editor ya se cerró: lo que llegue tarde (una transcripción) no toca el proyecto.
+    var estaCerrado: Bool { cerrado }
+    /// Cuánto va la transcripción de los subtítulos (0…1); nil si no transcribe. Vive aquí y no en la cabecera: la línea de
+    /// tiempo se puede rearmar a mitad de camino (al encender la música) y la cabecera nueva lo sigue mostrando.
+    var transcribiendoSubtitulos: Double?
     /// Ya se revisó (y calculó lo que faltaba) o falló en esta apertura: no se vuelve a intentar hasta reabrir el editor.
     @ObservationIgnored private var vozLimpiaRevisada = false
     /// Quién es este editor para el preparador de la música.

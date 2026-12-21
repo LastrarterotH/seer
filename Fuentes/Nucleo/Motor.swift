@@ -31,7 +31,7 @@ final class Motor {
     private let areaCI: CGRect
     /// Redes: el recorte tiene la forma del área y sigue al mouse (`recorteBase`). Con la cámara abajo el área cambia con
     /// la cámara (`repartoAbajo`); si no, es `areaContenido` y su recorte, `baseFija`.
-    private let recorta: Bool
+    let recorta: Bool
     private let abajo: Bool
     private let baseFija: CGSize
     private let encuadre: Encuadre
@@ -153,8 +153,9 @@ final class Motor {
         tapas = proyecto.bloquesTapar.filter { !$0.zonas.isEmpty && $0.activo }.sorted { $0.inicio < $1.inicio }
         subtitulos = proyecto.dibujaSubtitulos ? proyecto.bloquesSubtitulos.sorted { $0.inicio < $1.inicio } : []
         // La letra va en proporción al lado corto: 45 px en un cuadro de 1080.
+        // La caja no pasa del 92 % del ancho del área de la grabación (con la cámara abajo, del cuadro entero).
         cacheSubtitulos = CacheSubtitulos(letra: (min(ancho, alto) * 0.042 * estilo.subtitulos.tamano).rounded(),
-                                          estilo: estilo.subtitulos)
+                                          estilo: estilo.subtitulos, anchoMaximo: (abajo ? ancho : w) * 0.92)
         let ordenados = proyecto.camara.sorted { $0.inicio < $1.inicio }
         bloquesCamara = ordenados
         let mapaFinal = mapa

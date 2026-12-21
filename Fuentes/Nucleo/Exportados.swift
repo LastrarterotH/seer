@@ -2,7 +2,8 @@ import Foundation
 
 /// Dónde quedan los videos exportados: una carpeta aparte, fuera de los paquetes `.seer`.
 enum Exportados {
-    static let nombreCarpeta = L("Videos exportados")
+    /// El nombre en el disco: fijo, en cualquier idioma (si cambiara, los videos nuevos irían a otra carpeta).
+    static let nombreCarpeta = "Videos exportados"
 
     /// La carpeta elegida en Ajustes, o "Videos exportados" dentro de la carpeta de Seer.
     static func carpeta(elegida: String?, raiz: URL) -> URL {

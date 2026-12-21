@@ -183,7 +183,7 @@ enum Fotografo {
         print("Al empezar: «\(boton.titulo)»")
         foto("1-transcribiendo")
         let tope = Date().addingTimeInterval(240)
-        while modelo.proyecto.bloquesSubtitulos.isEmpty && Date() < tope && !(modelo.aviso ?? "").contains("No se") { girar(1) }
+        while modelo.proyecto.bloquesSubtitulos.isEmpty && Date() < tope && !(modelo.aviso ?? "").contains(L("No se pudo transcribir la voz")) && !(modelo.aviso ?? "").contains(L("No se oye voz para transcribir")) { girar(1) }
         let s = modelo.proyecto.bloquesSubtitulos
         print(String(format: "Transcripción: %d subtítulos en %.0f s; aviso %@; botón «%@»", s.count, Date().timeIntervalSince(inicio),
                      modelo.aviso ?? "ninguno", boton.titulo))
@@ -774,7 +774,7 @@ enum Fotografo {
         var y = MedidasLinea.regla + 3
         while y < linea.bounds.height - 2 {
             if let e = evento(.rightMouseDown, enVentana(x: xLibre, y: y)), let menu = linea.menu(for: e),
-               menu.items.contains(where: { $0.title == "Agregar zoom aquí" }) { filas.append(y) }
+               menu.items.contains(where: { $0.title == L("Agregar zoom aquí") }) { filas.append(y) }
             y += 3
         }
         modelo.seleccion = nil
@@ -1355,12 +1355,12 @@ enum Fotografo {
                        let menu = linea.menu(for: e) {
                         let titulos = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
                         if vistos.last != titulos { vistos.append(titulos) }
-                        if agregar == nil, titulos.contains("Agregar zoom aquí") { agregar = menu }
+                        if agregar == nil, titulos.contains(L("Agregar zoom aquí")) { agregar = menu }
                     }
                     y += 6
                 }
                 print("Menús de clic derecho en el segundo \(libre), de arriba a abajo: \(vistos)")
-                if let agregar, let indice = agregar.items.firstIndex(where: { $0.title == "Agregar zoom aquí" }) {
+                if let agregar, let indice = agregar.items.firstIndex(where: { $0.title == L("Agregar zoom aquí") }) {
                     let antes = modelo.proyecto.zooms.count
                     agregar.performActionForItem(at: indice)
                     girar(0.4)

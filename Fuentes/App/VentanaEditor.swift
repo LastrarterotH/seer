@@ -23,7 +23,7 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         // Un paquete que se está moviendo a otro disco se borra al terminar la copia: su editor se abre después.
         guard !estaGuardandose(carpeta, entre: modelo.guardandose) else { NSSound.beep(); return }
-        PoliticaApp.fijar(.regular, motivo: L("abrir el editor"))
+        PoliticaApp.fijar(.regular, motivo: "abrir el editor")
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         if let v = ventana(de: carpeta) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
@@ -112,7 +112,7 @@ enum PoliticaApp {
             MainActor.assumeIsolated {
                 let alguna = Principal.ajustesVivos?.estaVisible == true || Principal.grabacionesVivas?.estaVisible == true
                     || Principal.editoresVivos?.hayAlaVista == true
-                PoliticaApp.fijar(alguna ? .regular : .accessory, motivo: L("se cerró una ventana"))
+                PoliticaApp.fijar(alguna ? .regular : .accessory, motivo: "se cerró una ventana")
             }
         }
     }

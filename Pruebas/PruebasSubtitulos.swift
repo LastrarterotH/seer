@@ -196,4 +196,39 @@ func pruebasSubtitulos() {
         try cerca(acotado.acotado.subtitulos.tamano, 1.8, 1e-9)
         try igual(AjusteEstilo.subtitulosTamano.valor(en: e), 140)
     }
+
+    prueba("un subtítulo largo se parte para caber a lo ancho, también en 9:16") {
+        // Con un ancho por letra de 10: 42 letras miden 420.
+        let medir: (String) -> Double = { Double($0.count) * 10 }
+        let texto = "Comprende ya cómo funciona un mapa un mapa conceptual desde el punto de vista de"
+        try igual(lineasParaAncho(texto, anchoMaximo: 1000, medir: medir), lineasSubtitulo(texto))
+        let angostas = lineasParaAncho(texto, anchoMaximo: 300, medir: medir)
+        try esperar(angostas.count >= 3 && angostas.allSatisfy { medir($0) <= 300 }, angostas.description)
+        try igual(angostas.joined(separator: " "), texto)
+        try igual(lineasParaAncho("palabraenormesinespacios", anchoMaximo: 50, medir: medir), ["palabraenormesinespacios"])
+        // En el motor: en 9:16, con letra grande, nada del subtítulo toca los bordes del cuadro.
+        let ev = Eventos(anchoPixeles: 1600, altoPixeles: 1000, escala: 1, duracion: 20, pantallaInicio: 0, muestras: [], clics: [])
+        let pantalla = CIImage(color: CIColor(red: 0.2, green: 0.6, blue: 0.2)).cropped(to: CGRect(x: 0, y: 0, width: 1600, height: 1000))
+        func cuadro(_ t: Double) throws -> [UInt8] {
+            var p = Proyecto.inicial(eventos: ev)
+            p.zooms = []
+            p.estilo.cursor.oculto = true
+            p.estilo.proporcion = .nueveDieciseis
+            p.estilo.subtitulos.tamano = 1.8
+            p.salida = Salida(ancho: 384, alto: 216, fps: 30, codec: .h264)
+            p.bloquesSubtitulos = [Subtitulo(inicio: 2, fin: 4, texto: texto)]
+            let m = try Motor(proyecto: p, eventos: ev, carpeta: URL(fileURLWithPath: NSTemporaryDirectory()))
+            let img = m.cuadro(en: t, pantalla: pantalla, camara: nil)
+            var px = [UInt8](repeating: 0, count: 216 * 384 * 4)
+            Motor.contexto().render(img, toBitmap: &px, rowBytes: 216 * 4, bounds: img.extent, format: .RGBA8,
+                                    colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+            return px
+        }
+        let a = try cuadro(1), b = try cuadro(3)
+        var orillas = 0, dentro = 0
+        for y in 0..<384 { for x in 0..<216 where a[(y * 216 + x) * 4] != b[(y * 216 + x) * 4] {
+            if x < 3 || x > 212 { orillas += 1 } else { dentro += 1 }
+        } }
+        try esperar(dentro > 0 && orillas == 0, "dentro \(dentro), en las orillas \(orillas)")
+    }
 }

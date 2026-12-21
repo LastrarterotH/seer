@@ -121,7 +121,15 @@ enum Principal {
             delegadoVivo = delegado
             app.delegate = delegado
         }
-        if let modelo = modeloVivo { recuperarPendientes(modelo) }
+        if let modelo = modeloVivo {
+            recuperarPendientes(modelo)
+            // El aviso de versión nueva: aquí, cuando el modelo ya existe (antes de `modeloVivo` no arrancaba nunca).
+            MainActor.assumeIsolated {
+                let buscador = BuscadorVersiones(modelo: modelo)
+                buscador.empezar()
+                buscadorVersionesVivo = buscador
+            }
+        }
         // La bienvenida va primero. Primer uso: el panel se abre solo hasta tocar "Entendido", cuando la bienvenida ya se cerró.
         // La barra tarda un momento en dar el lugar del ícono.
         MainActor.assumeIsolated {
@@ -151,11 +159,6 @@ enum Principal {
             enLaLista: { Set(BibliotecaFondos.compartida.recientes.map { URL(fileURLWithPath: $0.ruta).lastPathComponent }) },
             mandar: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
         papeleraDeFondosViva = papelera
-        if let modelo = modeloVivo {
-            let buscador = BuscadorVersiones(modelo: modelo)
-            buscador.empezar()
-            buscadorVersionesVivo = buscador
-        }
         BibliotecaFondos.compartida.alSalirDeLaLista = { salieron in
             // La biblioteca avisa en el hilo principal.
             let candidatas = papelera.candidatas(salieron)

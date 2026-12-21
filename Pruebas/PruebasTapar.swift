@@ -198,12 +198,14 @@ func pruebasTapar() {
         try igual(rotuloTapar(tapa(1, 2)), "Desenfocar")
     }
 
-    prueba("solo se dibujan las tapas del instante, sin solaparse en la unión") {
+    prueba("solo se dibujan las tapas del instante, con su último instante incluido") {
         let b = [tapa(10, 12), tapa(12, 14, [zonaTaparNueva], .solido)]
         try igual(tapasActivas(b, en: 9.99).count, 0)
         try igual(tapasActivas(b, en: 10).map(\.estilo), [.desenfocar])
-        try igual(tapasActivas(b, en: 12).map(\.estilo), [.solido])
-        try igual(tapasActivas(b, en: 14).count, 0)
+        try igual(tapasActivas(b, en: 11).map(\.estilo), [.desenfocar])
+        try igual(tapasActivas(b, en: 12).map(\.estilo), [.desenfocar, .solido])     // en la unión, las dos
+        try igual(tapasActivas(b, en: 14).map(\.estilo), [.solido])                   // el fin también se tapa
+        try igual(tapasActivas(b, en: 14.01).count, 0)
     }
 
     // MARK: Motor

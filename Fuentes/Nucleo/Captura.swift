@@ -389,7 +389,7 @@ func elegirDispositivo(_ d: Dispositivo, disponibles: [String], predeterminado: 
 /// Evalúa el espacio libre (bytes): error si quedan menos de 2 GB, aviso si menos de 5 GB.
 func evaluarEspacio(bytesLibres: Int64) -> (error: ErrorCaptura?, aviso: Aviso?) {
     let gb = Double(bytesLibres) / 1_000_000_000
-    let texto = String(format: "%.1f", locale: Locale(identifier: "es"), gb)
+    let texto = String(format: "%.1f", locale: Locale(identifier: Idioma.ingles ? "en" : "es"), gb)
     if gb < 2 { return (ErrorCaptura.sinEspacio(texto), nil) }
     if gb < 5 { return (nil, .tecnico(L("Queda poco espacio en el disco (\(texto) GB): la grabación podría cortarse."))) }
     return (nil, nil)
@@ -597,7 +597,7 @@ final class Captura {
         // El audio se detiene después de la pantalla (así cubre hasta el final del video).
         if let e = await detenerAudio() { avisos.append(.tecnico(L("Al parar el audio: \(e)"))) }
         if let e = salidaPantalla?.reescalado {
-            let texto = String(format: "%.4f", locale: Locale(identifier: "es"), e)
+            let texto = String(format: "%.4f", locale: Locale(identifier: Idioma.ingles ? "en" : "es"), e)
             avisos.append(.tecnico(L("El sistema entregó la imagen de la pantalla reescalada (\(texto)): el video puede verse menos nítido.")))
         }
         // El mouse se detiene DESPUÉS de la pantalla para que sus muestras cubran hasta `horaDeParada`.

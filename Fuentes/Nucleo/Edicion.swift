@@ -76,6 +76,16 @@ extension Proyecto {
         sobreRango(desde: a, hasta: b, fps: fps) { $0.velocidad = v }
     }
 
+    /// Acortar silencios: deja el rango a `v` como mínimo. Lo cortado sigue cortado y sin tocar (si se recupera, vuelve a
+    /// su velocidad), y lo que ya iba más rápido queda como estaba.
+    mutating func acelerarRango(desde a: Double, hasta b: Double, aLoMenos v: Double, fps: Int) {
+        guard v.isFinite else { return }
+        let v = min(max(v, Pedazo.velocidadMinima), Pedazo.velocidadMaxima)
+        sobreRango(desde: a, hasta: b, fps: fps) { p in
+            if !p.cortado && p.velocidad < v { p.velocidad = v }
+        }
+    }
+
     /// Mueve el borde entre i e i+1; cada vecino conserva `minimo`.
     mutating func moverLimite(_ i: Int, a t: Double, fps: Int) {
         guard t.isFinite, i >= 0, i + 1 < contenido.count else { return }

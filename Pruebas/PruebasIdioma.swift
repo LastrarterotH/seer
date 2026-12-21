@@ -8,6 +8,8 @@ func pruebasIdioma() {
         try igual(Idioma.detectar(["es"]), .es)
         try igual(Idioma.detectar(["en-US", "es-CL"]), .en)
         try igual(Idioma.detectar(["fr-FR"]), .en)
+        try igual(Idioma.detectar(["fr-FR", "es-CL"]), .es)                // como elige macOS la carpeta del paquete
+        try igual(Idioma.detectar(["de-DE", "en-GB", "es-ES"]), .en)
         try igual(Idioma.detectar([]), .es)
     }
 

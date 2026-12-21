@@ -101,6 +101,20 @@ func lineasSubtitulo(_ texto: String) -> [String] {
     return [String(chars[..<corte]), String(chars[(corte + 1)...])]
 }
 
+/// Las líneas que caben en `anchoMaximo` (en la unidad de `medir`): las de `lineasSubtitulo` si caben; si no, palabra por
+/// palabra, las que hagan falta. Una palabra sola más ancha que todo queda en su línea (quien dibuja achica la letra).
+func lineasParaAncho(_ texto: String, anchoMaximo: Double, medir: (String) -> Double) -> [String] {
+    let preferidas = lineasSubtitulo(texto)
+    if preferidas.allSatisfy({ medir($0) <= anchoMaximo }) { return preferidas }
+    var lineas: [String] = [], actual = ""
+    for p in texto.split(separator: " ").map(String.init) where !p.isEmpty {
+        let prueba = actual.isEmpty ? p : actual + " " + p
+        if actual.isEmpty || medir(prueba) <= anchoMaximo { actual = prueba } else { lineas.append(actual); actual = p }
+    }
+    if !actual.isEmpty { lineas.append(actual) }
+    return lineas
+}
+
 /// El subtítulo que se ve en `t` (segundos de la grabación): [inicio, fin).
 func subtituloEn(_ subs: [Subtitulo], t: Double) -> Int? {
     var bajo = 0, alto = subs.count            // primero con inicio > t
@@ -217,10 +231,33 @@ func textoTranscribiendo(_ p: Double) -> String { L("Transcribiendo… \(Int((mi
 /// (blanca al 88 %) con esquinas redondeadas, o sin caja y con un contorno que contrasta con el color del texto.
 /// `letra` es el tamaño en píxeles; la caja deja media letra a los lados y un tercio arriba y abajo.
 enum ArteSubtitulo {
+    private static func fuente(_ letra: CGFloat) -> CTFont {
+        let base = CTFontCreateUIFontForLanguage(.system, letra, nil) ?? CTFontCreateWithName("Helvetica" as CFString, letra, nil)
+        return CTFontCreateCopyWithSymbolicTraits(base, letra, nil, .traitBold, .traitBold) ?? base
+    }
+
+    /// El texto partido para que la caja quepa en `anchoMaximo` píxeles (lo que mide de ancho el cuadro, menos un margen): las
+    /// líneas de `lineasParaAncho` y, si aun así una palabra no cabe, la letra más chica (hasta la mitad).
+    static func imagen(texto: String, letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos(), anchoMaximo: CGFloat) -> CGImage? {
+        var letra = letra
+        for _ in 0..<2 {
+            let f = fuente(letra)
+            let medir: (String) -> Double = { s in
+                let a = NSAttributedString(string: s, attributes: [kCTFontAttributeName as NSAttributedString.Key: f])
+                return Double(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(a), nil, nil, nil))
+            }
+            let util = Double(anchoMaximo - 2 * letra * 0.55)
+            let lineas = lineasParaAncho(texto, anchoMaximo: util, medir: medir)
+            let mas = lineas.map(medir).max() ?? 0
+            if mas <= util + 0.5 || letra <= 2 { return imagen(lineas, letra: letra, estilo: estilo) }
+            letra = max(letra / 2, (letra * CGFloat(util / mas)).rounded(.down))
+        }
+        return imagen(lineasParaAncho(texto, anchoMaximo: .infinity, medir: { _ in 0 }), letra: letra, estilo: estilo)
+    }
+
     static func imagen(_ lineas: [String], letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos()) -> CGImage? {
         guard !lineas.isEmpty, letra > 1 else { return nil }
-        let base = CTFontCreateUIFontForLanguage(.system, letra, nil) ?? CTFontCreateWithName("Helvetica" as CFString, letra, nil)
-        let fuente = CTFontCreateCopyWithSymbolicTraits(base, letra, nil, .traitBold, .traitBold) ?? base
+        let fuente = fuente(letra)
         let c = estilo.color
         let tinta = CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
         // El contorno contrasta con la tinta: negro con letras claras, blanco con letras oscuras.
@@ -272,13 +309,17 @@ final class CacheSubtitulos: @unchecked Sendable {
     private var imagenes: [String: CIImage] = [:]
     let letra: CGFloat
     let estilo: EstiloSubtitulos
-    init(letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos()) { self.letra = letra; self.estilo = estilo }
+    /// Lo más ancha que puede salir la caja, en píxeles.
+    let anchoMaximo: CGFloat
+    init(letra: CGFloat, estilo: EstiloSubtitulos = EstiloSubtitulos(), anchoMaximo: CGFloat = .greatestFiniteMagnitude) {
+        self.letra = letra; self.estilo = estilo; self.anchoMaximo = anchoMaximo
+    }
 
     func imagen(_ texto: String) -> CIImage? {
         candado.lock()
         if let i = imagenes[texto] { candado.unlock(); return i }
         candado.unlock()
-        guard let cg = ArteSubtitulo.imagen(lineasSubtitulo(texto), letra: letra, estilo: estilo) else { return nil }
+        guard let cg = ArteSubtitulo.imagen(texto: texto, letra: letra, estilo: estilo, anchoMaximo: anchoMaximo) else { return nil }
         let i = CIImage(cgImage: cg)
         candado.lock()
         if imagenes.count > 64 { imagenes.removeAll() }

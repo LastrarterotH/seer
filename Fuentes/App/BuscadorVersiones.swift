@@ -33,7 +33,7 @@ final class BuscadorVersiones {
               tocaBuscarVersion(encendido: p.buscarVersiones, grabando: modelo.grabando, ultima: p.ultimaBusquedaVersion, ahora: ahora)
         else { return }
         // Sin respuesta (sin internet), no más de un intento por hora.
-        if let u = ultimoIntento, ahora.timeIntervalSince(u) < 60 * 60 - 5 { return }
+        if let u = ultimoIntento, ahora.timeIntervalSince(u) < 30 * 60 { return }
         ultimoIntento = ahora
         preguntando = true
         sesion.dataTask(with: urlUltimaVersion) { [weak self] datos, respuesta, _ in

@@ -93,9 +93,11 @@ func taparContiene(_ b: BloqueTapar, t: Double, fps: Int) -> Bool {
     return t >= b.inicio - medio && t <= b.fin + medio
 }
 
-/// Las tapas que se dibujan en `t`: [inicio, fin), sin tolerancia, para que dos tapas seguidas no se pisen en el cuadro de la unión.
+/// Las tapas que se dibujan en `t`: [inicio, fin], con el fin incluido. Por privacidad sobra un cuadro antes que faltar uno:
+/// con el borde pegado al cabezal (el imán lo lleva ahí), el cuadro del cabezal también queda tapado. En la unión de dos
+/// tapas seguidas se dibujan las dos.
 func tapasActivas(_ bloques: [BloqueTapar], en t: Double) -> [BloqueTapar] {
-    bloques.filter { t >= $0.inicio && t < $0.fin && !$0.zonas.isEmpty && $0.activo }
+    bloques.filter { t >= $0.inicio - 1e-9 && t <= $0.fin + 1e-9 && !$0.zonas.isEmpty && $0.activo }
 }
 
 private let tolerancia = 1e-9

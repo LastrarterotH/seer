@@ -279,7 +279,9 @@ func lienzoSalida(_ s: Salida, proporcion: ProporcionCuadro, grabacion: CGSize) 
     case .dieciseisNovenos:
         return CGSize(width: Double(s.ancho), height: Double(s.alto))
     case .nueveDieciseis, .cuatroQuintos:
-        let corto = max(2, (Double(min(s.ancho, s.alto)) / 2).rounded(.down) * 2)
+        // Hasta 1440 de ancho, lo más que ofrece la hoja: una salida "Original" guardada de antes (por ejemplo 3228 × 1816)
+        // daría un video de medidas que el codificador puede rechazar.
+        let corto = max(2, (Double(min(s.ancho, s.alto, 1440)) / 2).rounded(.down) * 2)
         let alto = max(2, (corto * proporcion.altoPorAncho / 2).rounded() * 2)
         return CGSize(width: corto, height: alto)
     case .grabacion:

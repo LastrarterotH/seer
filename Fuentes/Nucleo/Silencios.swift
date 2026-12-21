@@ -48,11 +48,12 @@ func pausasDeVoz(_ fuentes: [FuenteOnda], duracion: Double, minimo: Double, marg
 }
 
 extension Proyecto {
-    /// Acelera ×4 o corta cada pausa. Lo que ya estaba cortado sigue cortado (`velocidadRango` no lo toca).
+    /// Acelera ×4 o corta cada pausa. Lo que ya estaba cortado sigue cortado, y lo que iba más rápido que ×4 no se frena
+    /// (`acelerarRango`).
     mutating func acortarSilencios(_ pausas: [ClosedRange<Double>], _ accion: AccionSilencios, fps: Int) {
         for p in pausas {
             switch accion {
-            case .acelerar: velocidadRango(desde: p.lowerBound, hasta: p.upperBound, velocidadSilencios, fps: fps)
+            case .acelerar: acelerarRango(desde: p.lowerBound, hasta: p.upperBound, aLoMenos: velocidadSilencios, fps: fps)
             case .cortar: cortarRango(desde: p.lowerBound, hasta: p.upperBound, fps: fps)
             }
         }
@@ -98,11 +99,16 @@ func nombreAccionSilencios(_ a: AccionSilencios) -> String { a == .acelerar ? L(
 /// "1 s", "1,5 s", "3 s".
 func nombreLargoSilencios(_ s: Double) -> String { "\(formatoNumero(s)) s" }
 
+/// Cortar dejaría el video sin nada (toda la voz quedó en lo ya cortado): no se ofrece.
+func silenciosVaciarian(_ p: PrevisionSilencios) -> Bool { p.despues < 0.5 }
+
 /// La línea de la hoja con lo que va a pasar.
-func lineaPrevisionSilencios(_ v: PausasVoz?, _ p: PrevisionSilencios?, minimo: Double) -> String {
+func lineaPrevisionSilencios(_ v: PausasVoz?, _ p: PrevisionSilencios?, minimo: Double, incompleta: Bool = false) -> String {
+    if incompleta { return L("No pude medir toda tu voz todavía. Cierra esta hoja y vuelve a abrirla en un momento.") }
     guard let v, let p else { return L("Midiendo tu voz…") }
     if v.sinVoz { return L("Tu voz casi no se oye en esta grabación: no hay pausas que acortar.") }
     if p.pausas == 0 { return L("No hay pausas de más de \(nombreLargoSilencios(minimo)) en lo que sale en el video.") }
+    if silenciosVaciarian(p) { return L("Cortar las pausas dejaría el video vacío: mejor acelerarlas.") }
     let pausas = p.pausas == 1 ? L("1 pausa") : L("\(p.pausas) pausas")
     return L("\(pausas), \(formatoDuracion(p.enPausas)) en total. El video pasa de \(formatoDuracion(p.antes)) a \(formatoDuracion(p.despues)).")
 }

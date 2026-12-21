@@ -94,4 +94,25 @@ func pruebasSilencios() {
         try igual(avisoSilencios(PrevisionSilencios(pausas: 1, enPausas: 3, antes: 60, despues: 57), .cortar),
                   "1 pausa cortada: el video pasa de 1:00 a 0:57")
     }
+
+    prueba("acelerar no frena lo que ya iba más rápido ni toca lo cortado; cortar no puede dejar el video vacío") {
+        let ev = Eventos(anchoPixeles: 100, altoPixeles: 100, escala: 1, duracion: 30, pantallaInicio: 0, muestras: [], clics: [])
+        var p = Proyecto.inicial(eventos: ev)
+        p.velocidadRango(desde: 10, hasta: 20, 8, fps: 30)            // un tramo a ×8
+        p.cortarRango(desde: 22, hasta: 26, fps: 30)                   // y uno cortado
+        p.acortarSilencios([5...28], .acelerar, fps: 30)
+        try esperar(p.contenido.contains { $0.inicio <= 10.01 && $0.fin >= 19.99 && $0.velocidad == 8 }, "el ×8 se frenó")
+        try esperar(p.contenido.contains { $0.cortado && $0.velocidad == 1 && $0.inicio <= 22.01 }, "lo cortado cambió de velocidad")
+        try esperar(p.contenido.contains { $0.inicio <= 5.01 && $0.fin >= 9.99 && $0.velocidad == 4 })
+        // Si toda la voz quedó en lo cortado, cortar las pausas dejaría el video vacío: no se ofrece.
+        var q = Proyecto.inicial(eventos: ev)
+        q.cortarRango(desde: 0, hasta: 10, fps: 30)
+        let v = PausasVoz(pausas: [10...30], segundosConVoz: 10)
+        let pr = previsionSilencios(q, v, .cortar, duracion: 30, fps: 30)
+        try igual(silenciosVaciarian(pr), true)
+        try igual(lineaPrevisionSilencios(v, pr, minimo: 1.5), "Cortar las pausas dejaría el video vacío: mejor acelerarlas.")
+        try igual(silenciosVaciarian(previsionSilencios(q, v, .acelerar, duracion: 30, fps: 30)), false)
+        try igual(lineaPrevisionSilencios(nil, nil, minimo: 1.5, incompleta: true),
+                  "No pude medir toda tu voz todavía. Cierra esta hoja y vuelve a abrirla en un momento.")
+    }
 }

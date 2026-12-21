@@ -18,8 +18,13 @@ enum Idioma: Equatable {
         }
     }()
 
+    /// Como macOS elige la carpeta de idioma del paquete: el primero de los preferidos que Seer tiene (español o inglés). Así la
+    /// app y los paneles del sistema van en el mismo idioma (con francés y después español, los dos en español). Si no hay
+    /// ninguno de los dos, inglés.
     static func detectar(_ preferidos: [String] = Locale.preferredLanguages) -> Idioma {
-        (preferidos.first ?? "es").lowercased().hasPrefix("es") ? .es : .en
+        guard !preferidos.isEmpty else { return .es }
+        let elegido = Bundle.preferredLocalizations(from: ["es", "en"], forPreferences: preferidos).first ?? "en"
+        return elegido.hasPrefix("es") ? .es : .en
     }
 
     static var ingles: Bool { actual == .en }

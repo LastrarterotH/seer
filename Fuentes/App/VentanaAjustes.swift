@@ -99,7 +99,7 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
 
     /// Abre la ventana (o la trae al frente). Con `enAtajo`, deja el grabador de teclas esperando.
     func mostrar(enAtajo: Bool = false) {
-        PoliticaApp.fijar(.regular, motivo: L("abrir Ajustes"))
+        PoliticaApp.fijar(.regular, motivo: "abrir Ajustes")
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: self)
         estado.leer()
         estado.mensajeAtajo = nil

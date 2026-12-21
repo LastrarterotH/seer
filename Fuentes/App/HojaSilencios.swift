@@ -9,9 +9,11 @@ import Observation
 @MainActor @Observable
 final class MedicionSilencios {
     private(set) var porLargo: [Double: PausasVoz]?
+    /// Algún archivo de la voz no se alcanzó a leer: lo que falta se tomaría por silencio, así que no se acorta nada.
+    private(set) var incompleta = false
 
     func medir(_ m: ModeloEditor) {
-        let ondas = m.ondas, eventos = m.eventos, duracion = m.eventos.duracion
+        let ondas = m.ondas, eventos = m.eventos, duracion = m.eventos.duracion, carpeta = m.carpeta
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let archivos = archivosDeCarril(.voz, eventos: eventos).map(\.archivo)
             // Los que falten se piden; lo que no se pueda leer no avisa nunca, por eso la espera tiene tope.
@@ -23,11 +25,14 @@ final class MedicionSilencios {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 60) { una.correr() }
             }
             grupo.wait()
+            let faltan = archivos.contains { a in
+                ondas.picos(a) == nil && FileManager.default.fileExists(atPath: carpeta.appendingPathComponent(a).path)
+            }
             let fuentes = fuentesDeOnda(.voz, eventos: eventos, picosDe: ondas.picos)
             var r: [Double: PausasVoz] = [:]
             for l in largosSilencios { r[l] = pausasDeVoz(fuentes, duracion: duracion, minimo: l) }
             let listo = r
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.porLargo = listo } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.incompleta = faltan; self?.porLargo = listo } }
         }
     }
 }
@@ -62,7 +67,8 @@ struct HojaSilencios: View {
 
     var body: some View {
         let prevision = prevision
-        let sePuede = (pausas.map { !$0.sinVoz } ?? false) && (prevision?.pausas ?? 0) > 0
+        let vaciaria = accion == .cortar && prevision.map(silenciosVaciarian) == true
+        let sePuede = !medicion.incompleta && (pausas.map { !$0.sinVoz } ?? false) && (prevision?.pausas ?? 0) > 0 && !vaciaria
         VStack(alignment: .leading, spacing: 0) {
             Text(tituloSilencios).font(.system(size: 17, weight: .semibold)).tracking(-0.015 * 17)
             Text(subtituloSilencios).font(.system(size: 12.5)).foregroundStyle(PaletaEditor.gris.color).padding(.top, 2)
@@ -76,9 +82,11 @@ struct HojaSilencios: View {
             }
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
-            Text(lineaPrevisionSilencios(pausas, prevision, minimo: minimo))
+            // Lugar para dos líneas desde el comienzo: la hoja se mide una vez, con "Midiendo tu voz…".
+            Text(lineaPrevisionSilencios(pausas, prevision, minimo: minimo, incompleta: medicion.incompleta))
                 .font(.system(size: 12.5).monospacedDigit())
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 36, alignment: .topLeading)
                 .padding(.top, 12)
             Text(notaSilencios)
                 .font(.system(size: 11.5)).foregroundStyle(PaletaEditor.gris.color)
@@ -126,7 +134,8 @@ struct HojaSilencios: View {
 
     /// Un solo paso de deshacer. Lo elegido se suelta: los pedazos cambian de número.
     private func acortar() {
-        guard let pausas, let prevision, !pausas.sinVoz, prevision.pausas > 0 else { return }
+        guard let pausas, let prevision, !pausas.sinVoz, prevision.pausas > 0, !medicion.incompleta,
+              !(accion == .cortar && silenciosVaciarian(prevision)) else { return }
         let fps = modelo.fps, accion = accion
         modelo.cambiar { $0.acortarSilencios(pausas.pausas, accion, fps: fps) }
         modelo.seleccion = nil

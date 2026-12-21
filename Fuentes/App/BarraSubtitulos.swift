@@ -175,7 +175,6 @@ final class CabeceraSubtitulos: NSView {
     /// "Estilo": abre el globo con el tamaño, el color, el fondo y la posición (`EstiloSubtitulosVista`).
     private let botonEstilo: BotonCabecera
     private var globo: NSPopover?
-    private var transcribiendo: Double?
 
     init(modelo: ModeloEditor) {
         self.modelo = modelo
@@ -195,13 +194,13 @@ final class CabeceraSubtitulos: NSView {
     override var isFlipped: Bool { true }
 
     private func rastrear() {
-        withObservationTracking({ _ = modelo.proyecto.subtitulos }, onChange: { [weak self] in
+        withObservationTracking({ _ = modelo.proyecto.subtitulos; _ = modelo.transcribiendoSubtitulos }, onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { guard let self else { return }; self.refrescar(); self.rastrear() } }
         })
     }
 
     private func refrescar() {
-        if let p = transcribiendo {
+        if let p = modelo.transcribiendoSubtitulos {
             boton.titulo = textoTranscribiendo(p)
             boton.activo = false
         } else if #available(macOS 26.0, *) {
@@ -240,31 +239,32 @@ final class CabeceraSubtitulos: NSView {
     override func mouseDown(with e: NSEvent) { devolverTeclado(desde: self) }
 
     private func generar() {
-        guard #available(macOS 26.0, *), transcribiendo == nil else { return }
+        guard #available(macOS 26.0, *), modelo.transcribiendoSubtitulos == nil else { return }
         let m = modelo
         let carpeta = m.carpeta, eventos = m.eventos
-        transcribiendo = 0
-        refrescar()
-        Task { [weak self] in
+        m.transcribiendoSubtitulos = 0
+        Task { [weak m] in
             do {
                 let palabras = try await TranscriptorVoz.palabras(carpeta: carpeta, eventos: eventos) { p in
                     DispatchQueue.main.async { MainActor.assumeIsolated {
-                        guard let self, self.transcribiendo != nil else { return }
-                        self.transcribiendo = p
-                        self.refrescar()
+                        guard let m, m.transcribiendoSubtitulos != nil else { return }
+                        m.transcribiendoSubtitulos = p
                     } }
                 }
+                guard let m else { return }
                 let subs = armarSubtitulos(palabras)
-                self?.transcribiendo = nil
-                self?.refrescar()
+                m.transcribiendoSubtitulos = nil
+                // Si el editor se cerró mientras transcribía, no se toca el proyecto: se guardaría sobre lo editado después.
+                guard !m.estaCerrado else { return }
                 if subs.isEmpty { m.avisar(.subtitulosSinVoz); return }
                 // Un paso de deshacer: si había, los reemplaza.
                 m.cambiar { $0.bloquesSubtitulos = subs }
                 if case .subtitulo = m.seleccion { m.seleccion = nil }
                 m.avisar(.subtitulosListos(subs.count))
             } catch {
-                self?.transcribiendo = nil
-                self?.refrescar()
+                guard let m else { return }
+                m.transcribiendoSubtitulos = nil
+                guard !m.estaCerrado else { return }
                 m.avisar(.subtitulosFallaron)
                 NSLog("\(Marca.nombre): no pude transcribir la voz: \(error)")
             }

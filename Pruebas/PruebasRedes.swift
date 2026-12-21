@@ -64,6 +64,8 @@ func pruebasRedes() {
         try igual(lienzoSalida(Salida(ancho: 540, alto: 960), proporcion: .nueveDieciseis, grabacion: g), CGSize(width: 540, height: 960))
         try igual(lienzoSalida(Salida(ancho: 600, alto: 750), proporcion: .cuatroQuintos, grabacion: g), CGSize(width: 600, height: 750))
         try igual(salidaReal(Salida(ancho: 1920, alto: 1080), proporcion: .nueveDieciseis, grabacion: g).ancho, 1080)
+        // Una salida "Original" guardada de antes no pasa de 1440 de ancho.
+        try igual(lienzoSalida(Salida(ancho: 3228, alto: 1816), proporcion: .nueveDieciseis, grabacion: g), CGSize(width: 1440, height: 2560))
         try igual(salidaReal(Salida(ancho: 1920, alto: 1080), proporcion: .nueveDieciseis, grabacion: g).alto, 1920)
     }
 

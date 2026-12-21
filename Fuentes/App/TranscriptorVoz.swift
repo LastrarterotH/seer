@@ -11,7 +11,12 @@ enum TranscriptorVoz {
 
     /// `avance` va de 0 a 1 (en el hilo que sea).
     static func palabras(carpeta: URL, eventos: Eventos, avance: @escaping @Sendable (Double) -> Void) async throws -> [PalabraVoz] {
-        var elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
+        // El idioma en que se usa el Mac (el primero de los preferidos); si no hay modelo para él, el de la región.
+        var elegido: Locale? = nil
+        if let primero = Locale.preferredLanguages.first {
+            elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: primero))
+        }
+        if elegido == nil { elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) }
         if elegido == nil { elegido = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "es_CL")) }
         guard let idioma = elegido else { throw Falla.sinIdioma }
         let archivos = archivosDeCarril(.voz, eventos: eventos).filter {

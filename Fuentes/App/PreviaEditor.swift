@@ -47,7 +47,9 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         pendiente = nil
         let g = generadoresAbiertos()
         let maximo = CGSize(width: p.motor.lienzo.width * 2, height: p.motor.lienzo.height * 2)
-        g.pantalla.maximumSize = maximo
+        // En 9:16 y 4:5 se ve solo una franja de la grabación (un tercio del ancho, o menos con zoom): achicada al doble del
+        // cuadro, esa franja se estiraba y el cuadro quieto se veía blando. Ahí la pantalla se lee entera.
+        g.pantalla.maximumSize = p.motor.recorta ? .zero : maximo
         g.camara?.maximumSize = maximo
         ocupado = true
         let enPantalla = (origenes["pantalla.mov"] ?? .zero) + CMTime(seconds: p.t, preferredTimescale: 48_000)
