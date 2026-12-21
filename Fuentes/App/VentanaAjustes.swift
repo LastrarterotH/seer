@@ -260,7 +260,9 @@ final class VentanaAjustes: NSObject, NSWindowDelegate {
 
 // MARK: Menú principal
 
-/// El menú de la app mientras Ajustes está abierta: Seer, Edición, Ventana y Ayuda.
+/// El menú de la app mientras hay una ventana a la vista: Seer, Archivo, Edición, Ventana y Ayuda. Lo de Archivo que es de
+/// un proyecto (Exportar, Mostrar en el Finder, Mandar a la Papelera) lo atiende el editor al frente (`VentanaEditor`); con
+/// Ajustes o Grabaciones al frente queda apagado.
 @MainActor
 enum MenuPrincipal {
     static func construir(ajustes: VentanaAjustes) -> NSMenu {
@@ -285,6 +287,15 @@ enum MenuPrincipal {
             .separator(),
             item(L("Salir de \(Marca.nombre)"), #selector(NSApplication.terminate(_:)), "q", destino: NSApp),
         ]))
+        barra.addItem(tema(L("Archivo"), [
+            item(L("Exportar…"), #selector(VentanaEditor.exportarDesdeMenu(_:)), "e"),
+            item(L("Mostrar en el Finder"), #selector(VentanaEditor.mostrarEnFinderDesdeMenu(_:))),
+            .separator(),
+            // ⌘⌫, como en el Finder. Escribiendo en un campo queda apagado y la tecla borra hasta el comienzo de la línea.
+            item(L("Mandar a la Papelera…"), #selector(VentanaEditor.papeleraDesdeMenu(_:)), "\u{8}"),
+            .separator(),
+            item(L("Cerrar"), #selector(NSWindow.performClose(_:)), "w"),
+        ]))
         barra.addItem(tema(L("Edición"), [
             item(TitulosEdicion.deshacer, Selector(("undo:")), "z"),
             item(TitulosEdicion.rehacer, Selector(("redo:")), "z", [.command, .shift]),
@@ -296,7 +307,6 @@ enum MenuPrincipal {
         ]))
         barra.addItem(tema(L("Ventana"), [
             item(L("Minimizar"), #selector(NSWindow.performMiniaturize(_:)), "m"),
-            item(L("Cerrar"), #selector(NSWindow.performClose(_:)), "w"),
         ]))
         let ayuda = tema(L("Ayuda"), [])
         barra.addItem(ayuda)

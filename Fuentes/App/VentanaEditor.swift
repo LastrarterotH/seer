@@ -202,7 +202,7 @@ final class CargaEditor {
 /// Una ventana del editor: titulada, con `.fullSizeContentView` y barra transparente; la barra de título es la de la
 /// maqueta, dibujada en SwiftUI, con el semáforo del sistema centrado en ella.
 @MainActor
-final class VentanaEditor: NSObject, NSWindowDelegate {
+final class VentanaEditor: NSObject, NSWindowDelegate, NSMenuItemValidation {
     /// Dónde está hoy el paquete: el usuario puede renombrarlo o moverlo con el editor abierto.
     let ubicacion: UbicacionPaquete
     var carpeta: URL { ubicacion.url }
@@ -219,6 +219,28 @@ final class VentanaEditor: NSObject, NSWindowDelegate {
 
     var modelo: ModeloEditor? { carga.modelo }
     var aLaVista: Bool { ventana.map { $0.isVisible || $0.isMiniaturized } ?? false }
+
+    // MARK: Menú Archivo (llega aquí porque el editor es el delegado de su ventana)
+
+    @objc func exportarDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { abrirHojaExportar() } }
+    @objc func mostrarEnFinderDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { app.acciones.mostrarEnFinder(carpeta) } }
+    /// Lo mismo que "Mandar a la Papelera…" del panel: pide confirmación, cierra este editor y manda la grabación.
+    @objc func papeleraDesdeMenu(_ sender: Any?) { MainActor.assumeIsolated { app.acciones.mandarALaPapelera(carpeta) } }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        MainActor.assumeIsolated {
+            guard let w = ventana, w.attachedSheet == nil else { return false }
+            switch item.action {
+            case #selector(exportarDesdeMenu(_:)):
+                return modelo.map { $0.motivoSinExportar == nil } == true && app.motivoSinExportar() == nil
+            case #selector(papeleraDesdeMenu(_:)):
+                // Escribiendo en un campo, ⌘⌫ es del campo.
+                return !(w.firstResponder is NSTextView) && app.motivoSinPapelera(carpeta) == nil
+            default:
+                return true
+            }
+        }
+    }
 
     init(carpeta: URL, app: ModeloApp, grabacion: Grabacion?, exportar: @escaping (VentanaEditor, Salida) -> Void,
          alCerrar: @escaping (VentanaEditor) -> Void) {
