@@ -21,12 +21,13 @@ func radioCamara(_ forma: FormaCamara, rect: CGRect) -> Double {
     }
 }
 
-/// El lado con que se miden la cámara y su margen: el alto en un cuadro apaisado y el ancho en uno vertical (9:16 o 4:5).
-/// Así la cámara ocupa en un cuadro vertical lo mismo que en uno de 16:9 del mismo ancho corto.
-func ladoDeReferencia(_ lienzo: CGSize) -> Double { Double(min(lienzo.width, lienzo.height)) }
+/// El lado con que se miden la cámara, su margen, las esquinas y la sombra: el alto, como en la 1.4; en los formatos para
+/// redes (9:16 y 4:5, `vertical`), el ancho, para que la cámara ocupe lo mismo que en un 16:9 del mismo ancho corto. En
+/// "Como la grabación" sigue siendo el alto aunque la grabación sea más alta que ancha: así se ve igual que en la 1.4.
+func ladoDeReferencia(_ lienzo: CGSize, vertical: Bool) -> Double { Double(vertical ? lienzo.width : lienzo.height) }
 
-private func rectBase(_ p: PosicionCamara, estilo: EstiloCamara, lienzo: CGSize) -> CGRect? {
-    let lado = ladoDeReferencia(lienzo)
+private func rectBase(_ p: PosicionCamara, estilo: EstiloCamara, lienzo: CGSize, vertical: Bool) -> CGRect? {
+    let lado = ladoDeReferencia(lienzo, vertical: vertical)
     let alto = estilo.tamano * lado
     let ancho = alto * aspectoCamara(estilo.forma)
     let margen = 32 * lado / 1080
@@ -45,17 +46,19 @@ private func rectBase(_ p: PosicionCamara, estilo: EstiloCamara, lienzo: CGSize)
 }
 
 /// Conveniencia con el tiempo de la grabación y el mapa identidad: `disposicionCamara(en: Instante(grabacion: t, final: t), …)`.
-func disposicionCamara(en t: Double, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize) -> Disposicion {
-    disposicionCamara(en: Instante(grabacion: t, final: t), bloques: bloques, estilo: estilo, lienzo: lienzo, mapa: nil)
+func disposicionCamara(en t: Double, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize,
+                       vertical: Bool = false) -> Disposicion {
+    disposicionCamara(en: Instante(grabacion: t, final: t), bloques: bloques, estilo: estilo, lienzo: lienzo, mapa: nil,
+                      vertical: vertical)
 }
 
 /// `bloques` debe estar ordenado por `inicio` (la búsqueda es binaria, O(log n) más los `.oculta` consecutivos).
 /// El bloque activo sale del tiempo de la grabación; la mezcla con el anterior dura `transicion` segundos del
 /// video final (acortada si el bloque dura menos allí). `mapa` nil: identidad (aFinal(t) = t).
 func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize,
-                       mapa: MapaTiempo? = nil) -> Disposicion {
+                       mapa: MapaTiempo? = nil, vertical: Bool = false) -> Disposicion {
     func aFinal(_ x: Double) -> Double { mapa?.aFinal(x) ?? x }
-    return disposicionCamara(en: instante, bloques: bloques, estilo: estilo, lienzo: lienzo,
+    return disposicionCamara(en: instante, bloques: bloques, estilo: estilo, lienzo: lienzo, vertical: vertical,
                              inicioFinal: { aFinal(bloques[$0].inicio) }, finFinal: { aFinal(bloques[$0].fin) })
 }
 
@@ -63,8 +66,8 @@ func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: E
 /// `mapa.aFinal` de `bloques[k].inicio` y `.fin`): el Motor los calcula una vez y no por cuadro. La transición sigue
 /// acortada como siempre, a lo que dura el bloque en el video final.
 func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize,
-                       iniciosFinal: [Double], finesFinal: [Double]) -> Disposicion {
-    disposicionCamara(en: instante, bloques: bloques, estilo: estilo, lienzo: lienzo,
+                       iniciosFinal: [Double], finesFinal: [Double], vertical: Bool = false) -> Disposicion {
+    disposicionCamara(en: instante, bloques: bloques, estilo: estilo, lienzo: lienzo, vertical: vertical,
                       inicioFinal: { iniciosFinal[$0] }, finFinal: { finesFinal[$0] })
 }
 
@@ -95,14 +98,14 @@ func mezclaRect(_ a: CGRect, _ b: CGRect, _ e: Double) -> CGRect {
 }
 
 private func disposicionCamara(en instante: Instante, bloques: [BloqueCamara], estilo: EstiloCamara, lienzo: CGSize,
-                               inicioFinal: (Int) -> Double, finFinal: (Int) -> Double) -> Disposicion {
-    let porDefecto = rectBase(.esquina(.inferiorDerecha), estilo: estilo, lienzo: lienzo)!
+                               vertical: Bool, inicioFinal: (Int) -> Double, finFinal: (Int) -> Double) -> Disposicion {
+    let porDefecto = rectBase(.esquina(.inferiorDerecha), estilo: estilo, lienzo: lienzo, vertical: vertical)!
 
     // Disposición del bloque k: `.oculta` conserva el rect del anterior con opacidad 0.
     func disposicion(_ k: Int) -> Disposicion {
         var j = k
         while j >= 0 {
-            if let r = rectBase(bloques[j].posicion, estilo: estilo, lienzo: lienzo) {
+            if let r = rectBase(bloques[j].posicion, estilo: estilo, lienzo: lienzo, vertical: vertical) {
                 return Disposicion(rect: r, opacidad: bloques[k].posicion == .oculta ? 0 : 1)
             }
             j -= 1

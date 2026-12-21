@@ -187,10 +187,10 @@ func pruebasRedes() {
     prueba("la cámara en 9:16 se mide con el ancho") {
         let l = CGSize(width: 216, height: 384)
         let ec = Estilo.porDefecto.camara
-        let r = disposicionCamara(en: 1, bloques: [BloqueCamara(inicio: 0, fin: 5, posicion: .esquina(.inferiorDerecha))], estilo: ec, lienzo: l).rect
+        let r = disposicionCamara(en: 1, bloques: [BloqueCamara(inicio: 0, fin: 5, posicion: .esquina(.inferiorDerecha))], estilo: ec, lienzo: l, vertical: true).rect
         try cerca(Double(r.height), ec.tamano * 216, 1e-9)
         try cerca(Double(r.maxX), 216 - 32 * 216.0 / 1080, 1e-9)
-        let g = disposicionCamara(en: 1, bloques: [BloqueCamara(inicio: 0, fin: 5, posicion: .grande)], estilo: ec, lienzo: l).rect
+        let g = disposicionCamara(en: 1, bloques: [BloqueCamara(inicio: 0, fin: 5, posicion: .grande)], estilo: ec, lienzo: l, vertical: true).rect
         try cerca(Double(g.width), 0.8 * 216, 1e-9)                    // grande cabe a lo ancho
         // En 16:9, como siempre.
         let h = disposicionCamara(en: 1, bloques: [BloqueCamara(inicio: 0, fin: 5, posicion: .grande)], estilo: ec,
@@ -293,5 +293,17 @@ func pruebasRedes() {
         guard case .camara(let g) = contenidoFila(proyecto: p, seleccion: .camara(0), rango: nil, mapa: MapaTiempo(contenido: [], duracion: 20))
         else { throw Falla(description: "no es la fila de cámara") }
         try igual(g.ayuda, "También puedes arrastrar la cámara en la vista previa")
+    }
+
+    prueba("la cámara se mide con el alto, como en la 1.4; solo en 9:16 y 4:5 con el ancho") {
+        let alta = CGSize(width: 800, height: 1200)                       // "Como la grabación" de una ventana alta
+        let estilo = Estilo.porDefecto.camara
+        let bloque = [BloqueCamara(inicio: 0, fin: 1, posicion: .esquina(.inferiorDerecha))]
+        let comoAntes = disposicionCamara(en: 0.5, bloques: bloque, estilo: estilo, lienzo: alta).rect
+        try cerca(Double(comoAntes.height), estilo.tamano * 1200, 1e-6)
+        let vertical = disposicionCamara(en: 0.5, bloques: bloque, estilo: estilo, lienzo: alta, vertical: true).rect
+        try cerca(Double(vertical.height), estilo.tamano * 800, 1e-6)
+        try igual(ladoDeReferencia(CGSize(width: 1920, height: 1080), vertical: false), 1080)
+        try igual(ladoDeReferencia(CGSize(width: 1080, height: 1920), vertical: true), 1080)
     }
 }

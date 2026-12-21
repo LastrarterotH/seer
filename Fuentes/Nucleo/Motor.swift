@@ -14,6 +14,8 @@ import CoreVideo
 /// tienen origen arriba-izquierda; Core Image tiene origen abajo-izquierda: el volteo vive solo aquí.
 final class Motor {
     let lienzo: CGSize
+    /// La proporción con que se armó (en la vista previa puede no ser la del proyecto: con un zoom elegido, la de la grabación).
+    var proporcion: ProporcionCuadro { proyecto.estilo.proporcion }
     /// Píxeles del lienzo, origen arriba-izquierda.
     let areaContenido: CGRect
     /// Traduce entre el tiempo de la grabación y el del video final.
@@ -97,8 +99,8 @@ final class Motor {
         let estilo = proyecto.estilo
         lienzo = lienzoSalida(proyecto.salida, proporcion: estilo.proporcion, grabacion: eventos.tamanoPuntos)
         let ancho = Double(lienzo.width), alto = Double(lienzo.height)
-        // Las medidas fijas (esquinas, sombra) van en proporción al lado corto: el alto en 16:9, el ancho en un cuadro vertical.
-        let escalaAlto = min(ancho, alto) / 1080
+        // Las medidas fijas (esquinas, sombra) van en proporción al alto, como en la 1.4; en 9:16 y 4:5, al ancho.
+        let escalaAlto = ladoDeReferencia(lienzo, vertical: estilo.proporcion.recortaLaGrabacion) / 1080
 
         // Área de contenido: aspecto de la pantalla dentro del lienzo menos el margen, centrada (`areaGrabacion`).
         let puntos = eventos.tamanoPuntos
@@ -189,7 +191,7 @@ final class Motor {
     func camara(en instante: Instante) -> Disposicion? {
         guard eventos.camaraInicio != nil, !bloquesCamara.isEmpty, !abajo else { return nil }
         return disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
-                                 iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
+                                 iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal, vertical: recorta)
     }
 
     // MARK: Piezas fijas
@@ -335,12 +337,12 @@ final class Motor {
             }
         } else if let camara = camara {
             let d = disposicionCamara(en: instante, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
-                                     iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal)
+                                     iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal, vertical: recorta)
             if d.opacidad > 0.001 {
                 // Quieta si un instante después sigue en el mismo rect: fuera de las transiciones de posición.
                 let despues = Instante(grabacion: t, final: instante.final + 0.001)
                 let quieta = disposicionCamara(en: despues, bloques: bloquesCamara, estilo: proyecto.estilo.camara, lienzo: lienzo,
-                                               iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal).rect == d.rect
+                                               iniciosFinal: camaraIniciosFinal, finesFinal: camaraFinesFinal, vertical: recorta).rect == d.rect
                 escena = capaCamara(camara, d, quieta: quieta).composited(over: escena)
             }
         }
@@ -423,7 +425,7 @@ final class Motor {
         if estilo.espejo { fuente = camara.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: e.minX + e.maxX, ty: 0)) }
         let imagen = Reescalador.aplicar(fuente, recorte: recorte, destino: rect)
 
-        let borde = estilo.borde * ladoDeReferencia(lienzo) / 1080
+        let borde = estilo.borde * ladoDeReferencia(lienzo, vertical: recorta) / 1080
         let c = estilo.colorBorde
         let aro = CIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a, colorSpace: Motor.sRGB)!
         let forma: (CGRect, CIColor) -> CIImage

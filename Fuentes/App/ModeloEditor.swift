@@ -383,6 +383,16 @@ final class ModeloEditor {
 
     /// La elección de la hoja de Exportar: sin paso de deshacer (decisión 18).
     func fijarSalida(_ s: Salida) { estado.fijarSalida(s); reflejar() }
+    /// Lo que eligió la hoja de Exportar para los subtítulos, a la espera del panel de guardar: se fija recién al elegir el
+    /// destino (`aplicarSubtitulosElegidos`); si se cancela el panel, el proyecto no cambia.
+    @ObservationIgnored var subtitulosElegidos: (enVideo: Bool, enArchivo: Bool)?
+
+    func aplicarSubtitulosElegidos() {
+        guard let s = subtitulosElegidos else { return }
+        subtitulosElegidos = nil
+        fijarSubtitulosAlExportar(enVideo: s.enVideo, enArchivo: s.enArchivo)
+    }
+
     func fijarSubtitulosAlExportar(enVideo: Bool, enArchivo: Bool) {
         estado.fijarSubtitulosAlExportar(enVideo: enVideo, enArchivo: enArchivo); reflejar()
     }

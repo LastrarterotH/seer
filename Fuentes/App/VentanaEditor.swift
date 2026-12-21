@@ -85,6 +85,7 @@ final class Editores {
             // Lo que pasó mientras el panel estaba abierto (una grabación, otra exportación) puede impedirlo ahora.
             guard let self, let ventana, let m = ventana.modelo, m.motivoSinExportar == nil else { return }
             m.fijarSalida(salida)
+            m.aplicarSubtitulosElegidos()
             self.exportaciones.exportar(ventana.carpeta, a: destino, proyecto: m.proyecto, salida: salida)
         }
     }

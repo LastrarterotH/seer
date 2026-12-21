@@ -105,12 +105,45 @@ func pruebasProyecto() {
         let dir = try carpetaProyecto()
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("proyecto.json")
-        try Data(#"{"version":3}"#.utf8).write(to: url)
-        do { _ = try Proyecto.cargar(url, eventos: eventosDe(duracion: 5)); throw Falla(description: "debía rechazar versión 3") }
+        try Data(#"{"version":4}"#.utf8).write(to: url)
+        do { _ = try Proyecto.cargar(url, eventos: eventosDe(duracion: 5)); throw Falla(description: "debía rechazar versión 4") }
         catch let err as ErrorModelos {
-            try igual(err, ErrorModelos.versionNueva(3))
-            try igual(err.errorDescription, "Esta grabación es de una versión más nueva de Seer (versión 3). Actualiza la app para abrirla.")
+            try igual(err, ErrorModelos.versionNueva(4))
+            try igual(err.errorDescription, "Esta grabación es de una versión más nueva de Seer (versión 4). Actualiza la app para abrirla.")
         }
+    }
+
+    prueba("se guarda como versión 3 solo lo que la 1.4 perdería, y la 1.5 lo vuelve a leer") {
+        let dir = try carpetaProyecto()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("proyecto.json")
+        let ev = eventosDe(duracion: 20)
+        func versionEnDisco(_ p: Proyecto) throws -> Int {
+            try p.guardar(url)
+            struct V: Decodable { var version: Int }
+            let v = try JSONDecoder().decode(V.self, from: Data(contentsOf: url)).version
+            try igual(try Proyecto.cargar(url, eventos: ev).necesitaVersion3, v == 3)
+            return v
+        }
+        let base = Proyecto.inicial(eventos: ev)
+        try igual(try versionEnDisco(base), 2)
+        var conTapa = base; conTapa.bloquesTapar = [BloqueTapar(inicio: 1, fin: 2, zonas: [zonaTaparNueva])]
+        try igual(try versionEnDisco(conTapa), 3)
+        var conSubs = base; conSubs.bloquesSubtitulos = [Subtitulo(inicio: 1, fin: 2, texto: "Hola")]
+        try igual(try versionEnDisco(conSubs), 3)
+        var vertical = base; vertical.estilo.proporcion = .nueveDieciseis
+        try igual(try versionEnDisco(vertical), 3)
+        var cuatroQuintos = base; cuatroQuintos.estilo.proporcion = .cuatroQuintos
+        try igual(try versionEnDisco(cuatroQuintos), 3)
+        var grabacion = base; grabacion.estilo.proporcion = .grabacion
+        try igual(try versionEnDisco(grabacion), 2)
+        var apagado = base; apagado.zooms = [BloqueZoom(inicio: 1, fin: 3, nivel: 2, modo: .sigueMouse, activo: false)]
+        try igual(try versionEnDisco(apagado), 3)
+        var prendido = base; prendido.zooms = [BloqueZoom(inicio: 1, fin: 3, nivel: 2, modo: .sigueMouse)]
+        try igual(try versionEnDisco(prendido), 2)
+        // Al quitar lo nuevo vuelve a 2: la 1.4 lo abre otra vez.
+        conTapa.bloquesTapar = []
+        try igual(try versionEnDisco(conTapa), 2)
     }
 
     prueba("proyecto v2 ida y vuelta") {

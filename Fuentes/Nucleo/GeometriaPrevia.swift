@@ -106,7 +106,7 @@ func tocaCamara(_ p: CGPoint, disposicion d: Disposicion, forma: FormaCamara) ->
 }
 
 /// El tamaño de la cámara en una esquina (el de la silueta del arrastre), el mismo que dibuja el Motor.
-func tamanoCamaraEsquina(estilo: EstiloCamara, lienzo: CGSize) -> CGSize {
+func tamanoCamaraEsquina(estilo: EstiloCamara, lienzo: CGSize, vertical: Bool = false) -> CGSize {
     disposicionCamara(en: 0.5, bloques: [BloqueCamara(inicio: 0, fin: 1, posicion: .esquina(.superiorIzquierda))],
-                      estilo: estilo, lienzo: lienzo).rect.size
+                      estilo: estilo, lienzo: lienzo, vertical: vertical).rect.size
 }

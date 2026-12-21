@@ -150,9 +150,8 @@ struct HojaExportar: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 Button {
-                    if !modelo.proyecto.bloquesSubtitulos.isEmpty {
-                        modelo.fijarSubtitulosAlExportar(enVideo: subtitulosEnVideo, enArchivo: subtitulosEnArchivo)
-                    }
+                    modelo.subtitulosElegidos = modelo.proyecto.bloquesSubtitulos.isEmpty
+                        ? nil : (subtitulosEnVideo, subtitulosEnArchivo)
                     alExportar(salida)
                 } label: {
                     Text(L("Exportar"))

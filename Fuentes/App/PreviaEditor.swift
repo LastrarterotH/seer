@@ -663,8 +663,11 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
                               reproduciendo: reproduciendo, mapa: modelo.mapa)
         if pedido != nil, elegidoDeVista(modelo) != pedidoElegido { rearmar() }   // cambió qué zoom o qué tapa está elegida, o se pasó a otra cosa
         guard let vista else { return }
-        let proporcion = proporcionParaVistaPrevia(modelo.proyecto, seleccion: modelo.seleccion)
-        let lienzo = lienzoSalida(salida, proporcion: proporcion, grabacion: modelo.eventos.tamanoPuntos)
+        // La forma de la vista es la del motor armado, el que hizo la imagen que está en pantalla. Al cambiar de proporción
+        // (elegir un zoom o una tapa en 9:16, o cambiarla en el panel) el armado nuevo tarda un momento: hasta que llega, la
+        // vista conserva la forma anterior en vez de estirar los cuadros viejos a la nueva. `rearmar` vuelve a llamar aquí.
+        let proporcion = armado?.motor.proporcion ?? proporcionParaVistaPrevia(modelo.proyecto, seleccion: modelo.seleccion)
+        let lienzo = armado?.motor.lienzo ?? lienzoSalida(salida, proporcion: proporcion, grabacion: modelo.eventos.tamanoPuntos)
         vista.aspecto = Double(lienzo.width) / Double(max(lienzo.height, 1))
         vista.proporcion = proporcion
         vista.grabacion = modelo.eventos.tamanoPuntos
@@ -698,7 +701,7 @@ private struct Envio<T>: @unchecked Sendable { let valor: T }
         }
         let estilo = a.proyecto.estilo.camara
         vista.capa.geometria = (a.motor.lienzo, a.motor.areaContenido)
-        vista.capa.tamanoSilueta = tamanoCamaraEsquina(estilo: estilo, lienzo: a.motor.lienzo)
+        vista.capa.tamanoSilueta = tamanoCamaraEsquina(estilo: estilo, lienzo: a.motor.lienzo, vertical: a.motor.recorta)
         vista.capa.camara = (d, estilo.forma)
     }
 

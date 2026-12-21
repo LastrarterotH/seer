@@ -395,8 +395,11 @@ struct AudioProyecto: Codable, Equatable {
 }
 
 struct Proyecto: Codable, Equatable {
-    static let versionActual = 2
-    var version = Proyecto.versionActual
+    /// La más nueva que esta app lee. Al guardar se escribe 2, o 3 si el proyecto usa algo que la 1.4 perdería sin avisar
+    /// (`necesitaVersion3`): así la 1.4 se niega a abrirlo en vez de borrar las tapas o volverlo a 16:9 al guardar.
+    static let versionActual = 3
+    static let versionBase = 2
+    var version = Proyecto.versionBase
     var estilo: Estilo
     var contenido: [Pedazo] = []            // vacío = toda la grabación a ×1 (lo normaliza quien lo usa)
     var zooms: [BloqueZoom]
@@ -493,7 +496,16 @@ extension Proyecto: GuardableEnJSON {    // la carga es `cargar(_:eventos:)`
     func guardar(_ url: URL) throws {
         var p = self
         p.olvidarHuellaDelVideo()
+        p.version = p.necesitaVersion3 ? 3 : Proyecto.versionBase
         try p.escribirJSON(url)
+    }
+
+    /// Usa algo que la 1.4 no conoce y que, al abrirlo y guardarlo allá, se perdería: tapas, subtítulos, un formato vertical
+    /// (la 1.4 lo leería como 16:9), la cámara abajo o un zoom desactivado (volvería a aplicarse).
+    var necesitaVersion3: Bool {
+        !bloquesTapar.isEmpty || !bloquesSubtitulos.isEmpty
+            || estilo.proporcion == .nueveDieciseis || estilo.proporcion == .cuatroQuintos
+            || estilo.camaraAbajo || zooms.contains { !$0.activo }
     }
 
     mutating func olvidarHuellaDelVideo() {

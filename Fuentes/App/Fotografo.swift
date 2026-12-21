@@ -511,6 +511,8 @@ enum Fotografo {
         // instante y no el del cabezal. Con el mouse de verdad, al ir a la vista previa sale de la línea y esto se suelta.
         modelo.recorrido = nil
         modelo.seleccion = .zoom(0)
+        // Cada 20 ms durante el cambio: la forma de la vista no debe cambiar antes de que llegue la imagen nueva.
+        for k in 0..<8 { girar(0.02); print("  a los \((k + 1) * 20) ms: \(estado().prefix(110))") }
         let desde = Date()
         while capa.recuadro == nil && Date().timeIntervalSince(desde) < 8 { girar(0.1) }
         print(String(format: "El recuadro tardó %.1f s en aparecer", Date().timeIntervalSince(desde)))
