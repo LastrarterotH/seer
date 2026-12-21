@@ -506,8 +506,15 @@ enum Fotografo {
         // 3. Un zoom elegido: la vista previa pasa a la grabación entera y el recuadro tiene la forma del recorte.
         let t = modelo.cabezal
         modelo.cambiar { $0.zooms = [BloqueZoom(inicio: t - 2, fin: t + 2, nivel: 2, modo: .sigueMouse)] }
+        print("Antes de elegir el zoom: recorrido \(String(describing: modelo.recorrido)), cabezal \(modelo.cabezal)")
+        // El mouse simulado de los recorridos anteriores puede haber quedado "sobre" la línea de tiempo: la vista mostraría ese
+        // instante y no el del cabezal. Con el mouse de verdad, al ir a la vista previa sale de la línea y esto se suelta.
+        modelo.recorrido = nil
         modelo.seleccion = .zoom(0)
-        girar(2)
+        let desde = Date()
+        while capa.recuadro == nil && Date().timeIntervalSince(desde) < 8 { girar(0.1) }
+        print(String(format: "El recuadro tardó %.1f s en aparecer", Date().timeIntervalSince(desde)))
+        girar(0.5)
         print("Zoom elegido: \(estado())")
         foto("4-zoom-elegido")
         // 4. Arrastrar el recuadro de lado (queda fijo en otro centro) y estirar su esquina de abajo a la derecha.

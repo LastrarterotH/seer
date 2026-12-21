@@ -231,4 +231,12 @@ func pruebasSubtitulos() {
         } }
         try esperar(dentro > 0 && orillas == 0, "dentro \(dentro), en las orillas \(orillas)")
     }
+
+    prueba("el .srt no pasa del final del video exportado") {
+        let subs = [Subtitulo(inicio: 1, fin: 3, texto: "Uno"), Subtitulo(inicio: 8, fin: 11, texto: "Dos"),
+                    Subtitulo(inicio: 12, fin: 14, texto: "Tres")]
+        let mapa = MapaTiempo(contenido: [Pedazo(inicio: 0, fin: 20)], duracion: 20)
+        let srt = textoSRT(subs, mapa: mapa, hasta: 10)
+        try igual(srt, "1\n00:00:01,000 --> 00:00:03,000\nUno\n\n2\n00:00:08,000 --> 00:00:10,000\nDos\n\n")
+    }
 }

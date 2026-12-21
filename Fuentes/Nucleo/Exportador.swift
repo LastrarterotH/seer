@@ -487,17 +487,17 @@ final class Exportador {
     func exportar(a destino: URL, ajustes: Salida? = nil, control: ControlExportacion? = nil,
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
         let r = try autoreleasepool { try exportarInterno(a: destino, video: nil, ajustes: ajustes, control: control, progreso: progreso) }
-        escribirSubtitulos(junto: r.destino)
+        escribirSubtitulos(junto: r.destino, duracionVideo: r.duracionVideo)
         return r
     }
 
     /// Con "Archivo .srt" elegido y subtítulos, el .srt va junto al video, con su mismo nombre (si ya había uno, lo reemplaza:
     /// es el de ese video). Un error al escribirlo no deshace el video.
-    func escribirSubtitulos(junto video: URL) {
+    func escribirSubtitulos(junto video: URL, duracionVideo: Double) {
         guard proyecto.escribeSubtitulos, !proyecto.bloquesSubtitulos.isEmpty else { return }
         let mapa = MapaTiempo(contenido: proyecto.contenido, duracion: eventos.duracion)
         let srt = video.deletingPathExtension().appendingPathExtension("srt")
-        try? textoSRT(proyecto.bloquesSubtitulos, mapa: mapa).write(to: srt, atomically: true, encoding: .utf8)
+        try? textoSRT(proyecto.bloquesSubtitulos, mapa: mapa, hasta: duracionVideo).write(to: srt, atomically: true, encoding: .utf8)
     }
 
     /// Al video que Seer nombra solo: el primer nombre libre, sin reemplazar ni mandar a la Papelera nada, tampoco un
@@ -506,7 +506,7 @@ final class Exportador {
                   progreso: (Double) -> Void = { _ in }) throws -> ResultadoExportacion {
         let destino = Exportados.destino(nombre: video.nombre, en: video.carpeta)
         let r = try autoreleasepool { try exportarInterno(a: destino, video: video, ajustes: ajustes, control: control, progreso: progreso) }
-        escribirSubtitulos(junto: r.destino)
+        escribirSubtitulos(junto: r.destino, duracionVideo: r.duracionVideo)
         return r
     }
 

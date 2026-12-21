@@ -135,10 +135,12 @@ func tiempoSRT(_ s: Double) -> String {
 
 /// El archivo .srt en el tiempo del video final: cada subtítulo con sus tiempos pasados por `mapa` (lo cortado no sale; lo
 /// acelerado dura menos) y su texto en una o dos líneas. Un subtítulo que cae entero en un corte no va.
-func textoSRT(_ subs: [Subtitulo], mapa: MapaTiempo) -> String {
+/// `hasta`: lo que dura el video exportado (si la pantalla terminó antes que la grabación, el video es más corto y lo que
+/// cae después no va en el .srt).
+func textoSRT(_ subs: [Subtitulo], mapa: MapaTiempo, hasta: Double = .infinity) -> String {
     var r = "", n = 0
     for s in subs {
-        let a = mapa.aFinal(s.inicio), b = mapa.aFinal(s.fin)
+        let a = mapa.aFinal(s.inicio), b = min(mapa.aFinal(s.fin), hasta)
         let lineas = lineasSubtitulo(s.texto)
         guard b - a >= 0.05, !lineas.isEmpty else { continue }
         n += 1
