@@ -22,8 +22,8 @@ final class VentanaGrabaciones: NSObject, NSWindowDelegate {
 
     /// Abre la ventana (o la trae al frente) y relee la carpeta. Quien llama cierra el panel antes.
     func mostrar() {
+        NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)    // antes del cambio de modo (ver el editor)
         PoliticaApp.fijar(.regular, motivo: "abrir Grabaciones")
-        NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
         modelo.refrescarGrabaciones()
         let w = ventana ?? crear()
         ventana = w

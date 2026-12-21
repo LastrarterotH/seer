@@ -23,8 +23,9 @@ final class Editores {
     func abrir(_ carpeta: URL) {
         // Un paquete que se está moviendo a otro disco se borra al terminar la copia: su editor se abre después.
         guard !estaGuardandose(carpeta, entre: modelo.guardandose) else { NSSound.beep(); return }
-        PoliticaApp.fijar(.regular, motivo: "abrir el editor")
+        // Los menús van antes del cambio de modo: macOS reparte la barra al volverse app normal.
         NSApp.mainMenu = MenuPrincipal.construir(ajustes: ajustes)
+        PoliticaApp.fijar(.regular, motivo: "abrir el editor")
         if let v = ventana(de: carpeta) { v.alFrente(); return }
         let v = VentanaEditor(carpeta: carpeta, app: modelo, grabacion: grabacion(de: carpeta),
                               exportar: { [weak self] ventana, salida in self?.exportar(ventana, salida) },
@@ -124,8 +125,43 @@ enum PoliticaApp {
         guard NSApp.activationPolicy() != p else { return }
         RegistroActividad.anotar("Pasa a app \(p == .regular ? "normal" : "de fondo") (\(motivo)). Antes: \(RegistroActividad.estado())")
         NSApp.setActivationPolicy(p)
+        if p == .regular { asegurarBarra(intento: 0) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             MainActor.assumeIsolated { RegistroActividad.anotar("0,3 s después: \(RegistroActividad.estado())") }
+        }
+    }
+
+    /// Si Seer ya estaba activa al volverse app normal (se acababa de hacer clic en su panel), macOS le deja la barra de menús
+    /// a la app de antes: se ven los menús de Seer, pero no responden (registro del 2026-12-21, 14:21; reproducido a las
+    /// 14:37). Se le pide la barra otra vez, y si no basta, Seer pasa un instante por el Dock y vuelve. Sin foco no hace
+    /// falta: la barra le llega sola al activarse.
+    @MainActor private static func asegurarBarra(intento: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            MainActor.assumeIsolated {
+                guard NSApp.activationPolicy() == .regular else { return }
+                guard NSApp.isActive else {
+                    if intento > 0 { RegistroActividad.anotar("Seer quedó sin el foco al pedir la barra. \(RegistroActividad.estado())") }
+                    return
+                }
+                guard NSWorkspace.shared.menuBarOwningApplication?.processIdentifier != getpid() else {
+                    if intento > 0 { RegistroActividad.anotar("La barra de menús ya es de Seer (intento \(intento)).") }
+                    return
+                }
+                switch intento {
+                case 0:
+                    RegistroActividad.anotar("La barra de menús quedó con otra app: Seer la pide otra vez. \(RegistroActividad.estado())")
+                    NSApp.activate(ignoringOtherApps: true)
+                case 1:
+                    // Pasar un instante por el Dock y volver: al activarse de nuevo, macOS le reparte la barra.
+                    RegistroActividad.anotar("Sigue con otra app: Seer pasa un instante por el Dock y vuelve.")
+                    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.activate()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { NSApp.activate(ignoringOtherApps: true) }
+                default:
+                    RegistroActividad.anotar("La barra de menús sigue con otra app después de dos intentos. \(RegistroActividad.estado())")
+                    return
+                }
+                asegurarBarra(intento: intento + 1)
+            }
         }
     }
 }

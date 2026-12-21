@@ -20,6 +20,54 @@ import SwiftUI
 /// `open -n -W -a Seer.app --args --fotografiar <carpeta>` para que el permiso sea el de la app.
 @MainActor
 enum Fotografo {
+    /// SEER_FOTOS=barra: la falla de la barra de menús del 2026-12-21 (registro de actividad, 14:21). Seer, de fondo, está
+    /// activa (se hizo clic en su panel) y abre una ventana que la vuelve app normal: macOS dejaba la barra con la app de
+    /// antes, que se veía con los menús de Seer pero no respondía. Toma el frente unos 3 s y se lo devuelve a quien lo tenía.
+    private static func probarBarra() -> Never {
+        let antes = NSWorkspace.shared.frontmostApplication
+        let yo = NSRunningApplication.current.processIdentifier
+        func duena() -> String {
+            let a = NSWorkspace.shared.menuBarOwningApplication
+            return a?.processIdentifier == yo ? "esta Seer" : (a?.bundleIdentifier ?? "nadie")
+        }
+        // macOS no deja que una app se active sola: la activa un clic de verdad, como el que se hace en el panel.
+        let señal = NSWindow(contentRect: NSRect(x: 200, y: 400, width: 320, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        señal.isReleasedWhenClosed = false
+        señal.title = "Prueba de la barra: haz clic aquí"
+        señal.level = .floating
+        señal.orderFrontRegardless()
+        // Aquí sí se reparten los eventos: `girar` solo hace girar el ciclo, y la ventana no recibiría el clic.
+        func atender(_ segundos: Double) {
+            let fin = Date().addingTimeInterval(segundos)
+            while Date() < fin {
+                if let e = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) {
+                    NSApp.sendEvent(e)
+                }
+            }
+        }
+        let tope = Date().addingTimeInterval(600)
+        while !NSApp.isActive && Date() < tope { atender(0.1) }
+        guard NSApp.isActive else { print("Nadie hizo clic: no se probó."); exit(4) }
+        atender(0.5)
+        print("De fondo y activa: activa \(NSApp.isActive), barra de \(duena())")
+        let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.makeKeyAndOrderFront(nil)
+        señal.orderOut(nil)
+        let menu = NSMenu(), app = NSMenuItem()
+        app.submenu = NSMenu(title: "Seer")
+        menu.addItem(app)
+        NSApp.mainMenu = menu                          // como el editor: el menú antes del cambio de modo
+        PoliticaApp.fijar(.regular, motivo: "prueba de la barra")
+        atender(1.5)
+        print("Ya normal: activa \(NSApp.isActive), barra de \(duena())")
+        w.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+        antes?.activate()
+        girar(0.5)
+        exit(0)
+    }
+
     static func correr(_ a: [String]) -> Never {
         setlinebuf(stdout)                            // si algo se cae a mitad de camino, lo impreso hasta ahí queda
         var a = a
@@ -40,6 +88,7 @@ enum Fotografo {
         let app = NSApplication.shared
         app.setActivationPolicy(conPuntero ? .regular : .accessory)
         app.finishLaunching()
+        if ProcessInfo.processInfo.environment["SEER_FOTOS"] == "barra" { probarBarra() }
         // macOS solo le da el frente a una app recién lanzada (o a la que el usuario eligió): se pide desde el arranque.
         if conPuntero { app.activate(ignoringOtherApps: true) }
         guard let pantalla = NSScreen.screens.first else { print("Sin pantalla."); exit(1) }
