@@ -21,7 +21,7 @@ Dirección del software: Luis Lastra. Desarrollo: Claude (Anthropic).
 
 Necesitas un Mac con chip de Apple (M1 o posterior) y macOS 15.2 o posterior. Para revisarlo: menú Apple > Acerca de esta Mac.
 
-1. Descarga **[Seer.zip](https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip)**, la última versión (unos 12 MB).
+1. Descarga **[Seer.zip](https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip)**, la última versión (unos 13 MB).
 2. Abre el archivo descargado: se descomprime solo y aparece **Seer**.
 3. Arrastra **Seer** a la carpeta **Aplicaciones**.
 4. Ábrela con doble clic. La primera vez, macOS la bloquea con un aviso que dice que Apple no pudo verificarla. Aprieta **"Listo"** (no la mandes a la Papelera).
@@ -75,6 +75,7 @@ Seer pide solo lo que usa:
 - **Cámara:** solo si grabas tu cámara.
 
 **Nunca pide** Accesibilidad ni Monitoreo de entrada. El atajo global y el registro del mouse funcionan sin ellos.
+**Internet:** una vez al día Seer le pregunta a GitHub cuál es su última versión, para avisarte si hay una nueva. No envía ningún dato tuyo ni descarga nada por su cuenta. Se apaga en Ajustes > General > "Buscar versiones nuevas". Todo lo demás, subtítulos incluidos, funciona sin internet.
 Los permisos están en Ajustes del Sistema > Privacidad y seguridad, y el panel de Seer tiene atajos para llegar ahí.
 
 ## Dónde quedan las grabaciones
@@ -90,14 +91,17 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 ## El editor
 
 - **Contenido:** cortar, dividir, quitar tramos y cambiar la velocidad, de ×0,5 a ×16, para un pedazo o para un rango marcado. La línea de tiempo muestra el video final: lo cortado desaparece y deja una marca; con un clic la seleccionas y con el clic derecho eliges "Recuperar corte". Las teclas de la fila de abajo también se pueden tocar.
-- **Fondo:** colores, degradados, una biblioteca de fondos o una imagen tuya. El video sale en 16:9 o con la forma de tu pantalla, y la grabación ocupa del 50 al 100 % del cuadro: al 100 %, sin fondo a la vista.
+- **Acortar silencios:** acelera ×4 o corta de una vez las pausas de tu voz de más de 1, 1,5 o 3 segundos. Cada pausa queda como un pedazo que puedes recuperar.
+- **Fondo y proporción:** colores, degradados, una biblioteca de fondos o una imagen tuya. El video sale en 16:9, en 9:16 o 4:5 para redes, o con la forma de tu pantalla. En 16:9 la grabación ocupa del 50 al 100 % del cuadro; en 9:16 y 4:5 llena el cuadro y el recorte sigue al mouse, y en 9:16 con cámara puedes dejar la pantalla arriba y la cámara abajo.
 - **Cursor:** tamaño, forma, efecto de clic, suavizado, ocultarlo o volverlo al punto de partida al final.
 - **Cámara:** su lugar y su forma sobre la pantalla.
-- **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics. Con el clic derecho en la fila de zoom, "Agregar zoom aquí".
+- **Zoom:** bloques de zoom que siguen al mouse, con zooms automáticos alrededor de los clics. Con el clic derecho en la fila de zoom, "Agregar zoom aquí". Arrastra un recuadro en la barra o usa ⇧ + clic para elegir varios y quitarlos o desactivarlos juntos.
+- **Tapar:** oculta lo que no debe verse (un correo, una contraseña) con desenfoque, pixelado o color liso. Arrastra de lado en la barra Tapar o presiona `T`, y pon el recuadro encima.
+- **Subtítulos:** "Generar subtítulos" transcribe tu voz en el Mac, sin internet (necesita macOS 26). Los corriges, eliges su estilo y al exportar decides si van en el video, en un archivo .srt o en los dos.
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional, con seis estilos. La música tiene su propia pista: tira de su línea para subirle o bajarle el volumen, divídela con `C` para cambiar solo una parte y decide cuánto tarda en entrar y en salir.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
 - **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos.
-- **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo. Si grabaste en una pantalla sin Retina, Original exporta al doble: el texto se ve nítido aunque el reproductor agrande el video, a cambio de un archivo más pesado. El deslizador de Tamaño (pestaña Fondo) tiene una marca de tamaño real: con el Tamaño ahí, la hoja de Exportar abre en 1080p (o en 1440p si la grabación no cabe) y la grabación sale sin agrandarse ni achicarse, que es como mejor se lee el texto a pantalla completa. La hoja dice cuánto puede pesar el video como mucho ("hasta"): una pantalla con texto quieto suele pesar bastante menos. Al exportar, Seer te pregunta el nombre y la carpeta cada vez. macOS pregunta antes de reemplazar un archivo que ya existe, y Seer nunca lo hace por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
+- **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo; en 9:16, 1080 × 1920 o 1440 × 2560. También desde el menú Archivo (⌘E), que trae además Mostrar en el Finder y Enviar a la Papelera. Si grabaste en una pantalla sin Retina, Original exporta al doble: el texto se ve nítido aunque el reproductor agrande el video, a cambio de un archivo más pesado. El deslizador de Tamaño (pestaña Fondo) tiene una marca de tamaño real: con el Tamaño ahí, la hoja de Exportar abre en 1080p (o en 1440p si la grabación no cabe) y la grabación sale sin agrandarse ni achicarse, que es como mejor se lee el texto a pantalla completa. La hoja dice cuánto puede pesar el video como mucho ("hasta"): una pantalla con texto quieto suele pesar bastante menos. Al exportar, Seer te pregunta el nombre y la carpeta cada vez. macOS pregunta antes de reemplazar un archivo que ya existe, y Seer nunca lo hace por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
 
 ## Desde la terminal
 
