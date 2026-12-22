@@ -175,4 +175,37 @@ func pruebasUbicacion() {
         cola.mostrar(.noGuardada(detalle: ""), carpeta: URL(fileURLWithPath: "/tmp/no-existe-seer.seer"), panelAbierto: true)
         try igual(cola.visible?.carpetaActual?.path, "/tmp/no-existe-seer.seer")
     }
+
+    prueba("la tarjeta de una grabación borrada o en la Papelera sobra; las demás no") {
+        let c = try carpetaNueva("ubic-tarjeta-borrada")
+        func tarjeta(_ p: URL, _ tipo: (ResumenGrabacion) -> TipoTarjeta) -> Tarjeta {
+            var cola = ColaTarjetas()
+            cola.mostrar(tipo(ResumenGrabacion(grabacion: Grabacion(carpeta: p, fecha: Date(), duracion: 3, bytes: 1))),
+                         carpeta: p, panelAbierto: true)
+            return cola.visible!
+        }
+        let p = try crearPaquete(c, "Clase.seer")
+        let lista = tarjeta(p) { .lista($0) }
+        try esperar(!lista.sinGrabacion, "la grabación está en su lugar")
+        let video = tarjeta(p) { _ in .videoListo(destino: c.appendingPathComponent("Clase.mp4"), duracion: 3, bytes: 1, faltas: []) }
+        // Renombrada en el Finder: sigue siendo la misma grabación.
+        let q = c.appendingPathComponent("Clase renombrada.seer")
+        try fm.moveItem(at: p, to: q)
+        try esperar(!lista.sinGrabacion, "renombrada no sobra")
+        // En una Papelera.
+        let papelera = c.appendingPathComponent(".Trash")
+        try fm.createDirectory(at: papelera, withIntermediateDirectories: true)
+        let r = papelera.appendingPathComponent("Clase renombrada.seer")
+        try fm.moveItem(at: q, to: r)
+        try esperar(lista.sinGrabacion, "en la Papelera sobra")
+        try esperar(!video.sinGrabacion, "la del video exportado se queda")
+        // Borrada del todo, con cada tarjeta que habla de la grabación.
+        try fm.removeItem(at: r)
+        try esperar(lista.sinGrabacion, "borrada sobra")
+        let s = try crearPaquete(c, "Otra.seer")
+        let otras = [tarjeta(s) { .cortada($0) }, tarjeta(s) { .detenidaPorDisco($0) }, tarjeta(s) { .rescatada($0) }]
+        try esperar(otras.allSatisfy { !$0.sinGrabacion }, "las tres están en su lugar")
+        try fm.removeItem(at: s)
+        try esperar(otras.allSatisfy(\.sinGrabacion), "borrada, las tres sobran")
+    }
 }

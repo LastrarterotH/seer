@@ -284,6 +284,24 @@ final class ModeloApp {
             let libres = ModeloApp.bytesLibres(en: raiz)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.bytesLibres = libres } }
         }
+        quitarTarjetasSinGrabacion()
+    }
+
+    /// Una grabación borrada o enviada a la Papelera en el Finder se lleva su tarjeta. Mirar el disco va fuera del hilo
+    /// principal; si mientras tanto la tarjeta cambió, se queda.
+    private func quitarTarjetasSinGrabacion() {
+        let pendientes = tarjetas.tarjetas
+        guard !pendientes.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let sobran = pendientes.filter(\.sinGrabacion)
+            guard !sobran.isEmpty else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard let self else { return }
+                for t in sobran where self.tarjetas.tarjetas.contains(where: { $0.id == t.id && $0.tipo == t.tipo && $0.carpeta == t.carpeta }) {
+                    self.tarjetas.quitar(id: t.id)
+                }
+            } }
+        }
     }
 
     /// Relee la lista completa de grabaciones en una cola serial (el resultado más nuevo siempre llega último).

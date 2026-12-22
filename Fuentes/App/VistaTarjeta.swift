@@ -62,6 +62,8 @@ struct VistaTarjeta: View {
     private static let filete = Color(red: 0xE1 / 255, green: 0xE1 / 255, blue: 0xE6 / 255)
 
     var body: some View {
+        // Leer `panelAbierto` rehace la tarjeta cada vez que el panel se abre: si no, al otro día seguiría diciendo "Hoy".
+        let _ = modelo.panelAbierto
         let c = contenido(tarjeta.tipo, ahora: Date())
         VStack(alignment: .leading, spacing: 0) {
             cabecera(c)

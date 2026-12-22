@@ -222,6 +222,17 @@ struct Tarjeta: Equatable, Identifiable {
                                    relativeTo: nil, bookmarkDataIsStale: &obsoleto) else { return carpeta }
         return mismoArchivo(ahora, carpeta) ? carpeta : ahora
     }
+
+    /// La tarjeta es de una grabación que se borró o está en la Papelera: ya no hay nada que exportar ni mostrar.
+    /// Solo las que hablan de la grabación misma; las de un video o una exportación siguen. Lee disco.
+    var sinGrabacion: Bool {
+        switch tipo {
+        case .lista, .cortada, .detenidaPorDisco, .rescatada: break
+        default: return false
+        }
+        guard let actual = carpetaActual else { return false }
+        return !FileManager.default.fileExists(atPath: actual.path) || estaEnLaPapelera(actual)
+    }
 }
 
 /// Las tarjetas pendientes del panel; la última es la visible.
