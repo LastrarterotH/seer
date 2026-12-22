@@ -18,6 +18,8 @@ enum Diseno {
     static let siluetaFondo = Color(red: 0xFA / 255, green: 0xFA / 255, blue: 0xFB / 255)
     static let interruptorApagado = Color(red: 0xD9 / 255, green: 0xD9 / 255, blue: 0xDE / 255)
     static let cajaApp = Color(red: 0xED / 255, green: 0xED / 255, blue: 0xF0 / 255)
+    /// Fondo del selector de fuente y de los botones chicos del panel.
+    static let botonSuave = cajaApp.opacity(0.75)
     static let cajaAppCerrada = Color(red: 0xD1 / 255, green: 0xD1 / 255, blue: 0xD6 / 255)
     static let campoBorde = Color(red: 0xD1 / 255, green: 0xD1 / 255, blue: 0xD6 / 255)      // .grabador .campo
     static let teclaBorde = Color(red: 0xDC / 255, green: 0xDC / 255, blue: 0xE1 / 255)      // .tecla

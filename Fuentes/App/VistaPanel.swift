@@ -95,7 +95,7 @@ private struct Valor: View {
     }
 }
 
-/// Botón chico del panel: 12,5 pt con borde, para que se note que se puede presionar (antes era texto suelto y se
+/// Botón chico del panel: 12,5 pt sobre una cápsula gris suave, para que se note que se puede presionar (antes era texto suelto y se
 /// confundía con una etiqueta). `lleno`: negro, para la acción que confirma.
 struct Enlace: View {
     var texto: String
@@ -106,11 +106,10 @@ struct Enlace: View {
         Button(action: accion) {
             Text(texto).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).foregroundStyle(lleno ? Color.white : Diseno.tinta)
                 .fixedSize()
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(lleno ? Diseno.tinta : (encima ? Diseno.suave : Color.white)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(lleno ? Color.clear : Diseno.campoBorde, lineWidth: 1))
-                .contentShape(Rectangle())
+                .padding(.horizontal, 11)
+                .frame(height: 25)
+                .background(Capsule().fill(lleno ? Diseno.tinta : (encima ? Diseno.linea : Diseno.botonSuave)))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { encima = $0 }
@@ -338,7 +337,7 @@ private struct MiniaturaCamara: View {
             } else if pedida, modelo.panelAbierto {
                 VistaCamara(camara: p.camara, espejo: p.camaraEspejo).id(String(describing: p.camara))
             } else {
-                (puedeVer ? Color.white : Diseno.suave).overlay {
+                Diseno.suave.overlay {
                     if puedeVer { Text(L("Probar")).font(Diseno.letra(12, .medium)).foregroundStyle(Diseno.tinta) }
                 }
             }
@@ -376,7 +375,7 @@ private struct RecuadroMicrofono: View {
                 }
             }
             .frame(width: 58, height: 38)
-            .background(probando ? Diseno.suave : Color.white)
+            .background(Diseno.suave)
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.black.opacity(0.2), lineWidth: Diseno.filo))
             .contentShape(Rectangle())
@@ -656,37 +655,30 @@ private struct PanelListo: View {
         .padding(EdgeInsets(top: 20, leading: Diseno.margen, bottom: 14, trailing: Diseno.margen))
     }
 
-    // 2. Qué grabar: tres botones del mismo ancho, la elegida en negro
+    // 2. Qué grabar: un selector gris con la elegida en blanco
     private var pestanas: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             ForEach([TipoFuente.pantalla, .ventana, .zona], id: \.self) { t in
                 let si = p.fuente == t
                 Button { elegir(t) } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: simbolo(t)).font(.system(size: 13, weight: .medium))
-                        Text(nombreTipo(t)).font(Diseno.letra(14, .semibold)).lineaCSS(14).lineLimit(1)
-                    }
-                    .foregroundStyle(si ? Color.white : Diseno.tinta)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(si ? Diseno.tinta : Diseno.suave))
-                    .contentShape(Rectangle())
+                    Text(nombreTipo(t)).font(Diseno.letra(14, si ? .semibold : .medium)).lineaCSS(14).lineLimit(1)
+                        .foregroundStyle(si ? Diseno.tinta : Diseno.gris)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .background {
+                            if si { RoundedRectangle(cornerRadius: 7).fill(Color.white).shadow(color: .black.opacity(0.14), radius: 1.5, y: 1) }
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(si ? .isSelected : [])
             }
         }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Diseno.botonSuave))
         .padding(.top, modelo.tarjetas.visible == nil && !primerUso ? 2 : 14)
-        .padding(.bottom, 2)
+        .padding(.bottom, 4)
         .padding(.horizontal, Diseno.margen)
-    }
-
-    private func simbolo(_ t: TipoFuente) -> String {
-        switch t {
-        case .pantalla: return "display"
-        case .ventana: return "macwindow"
-        case .zona: return "rectangle.dashed"
-        }
     }
 
     private func elegir(_ t: TipoFuente) {
@@ -1058,7 +1050,7 @@ private struct PanelListo: View {
             Button { modelo.acciones.salir() } label: { Text(L("Salir")).lineaCSS(12.5).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
         }
-        .font(Diseno.letra(12.5, .medium))
+        .font(Diseno.letra(12.5))
         .foregroundStyle(Diseno.tinta)
         // Sin línea ni franja propias: arriba ya hay una, la negra de Grabar o la gris del aviso de atajo ocupado.
         .padding(EdgeInsets(top: 10, leading: Diseno.margen, bottom: 12, trailing: Diseno.margen))
