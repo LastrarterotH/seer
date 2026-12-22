@@ -7,7 +7,23 @@ func suave(_ x: Double) -> Double {
     return x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
 }
 
-/// Bloques de zoom automáticos a partir de los clics izquierdos que bajan.
+/// Los clics que pueden crear un zoom automático: los que cayeron dentro de lo grabado. Uno fuera (otra ventana, otro
+/// monitor, la barra de menús al parar) acercaría el video a un borde donde no pasa nada. En pantalla completa la barra
+/// de menús sí es parte del cuadro: ahí se saca el último clic si cae en ella justo antes del final, que es el de abrir el
+/// panel para parar.
+func clicsParaZoom(_ e: Eventos) -> [Clic] {
+    let area = e.tamanoPuntos
+    var clics = e.clics.filter { $0.x >= 0 && $0.y >= 0 && $0.x <= area.width && $0.y <= area.height }
+    let altoBarraDeMenus = 40.0, segundosParaParar = 5.0
+    if e.fuente == "pantalla", let i = clics.lastIndex(where: { $0.boton == .izquierdo && $0.baja }),
+       clics[i].y < altoBarraDeMenus, e.duracion - clics[i].t < segundosParaParar {
+        clics.remove(at: i)
+    }
+    return clics
+}
+
+/// Bloques de zoom automáticos a partir de los clics izquierdos que bajan. Se le pasan los de `clicsParaZoom`; solo la
+/// migración de la versión 1 usa todos, para reconocer los zooms que se crearon así.
 func zoomsAutomaticos(clics: [Clic], duracion: Double) -> [BloqueZoom] {
     let ts = clics.filter { $0.boton == .izquierdo && $0.baja }.map(\.t).sorted()
     guard !ts.isEmpty else { return [] }
@@ -166,7 +182,7 @@ extension Proyecto {
             }
         }
         let automaticos = estilo.zoomAutomatico
-            ? zoomsAutomaticos(clics: eventos.clics, duracion: eventos.duracion).map { z -> BloqueZoom in
+            ? zoomsAutomaticos(clics: clicsParaZoom(eventos), duracion: eventos.duracion).map { z -> BloqueZoom in
                 var z = z; z.origen = .automatico; return z }
             : []
         return Proyecto(

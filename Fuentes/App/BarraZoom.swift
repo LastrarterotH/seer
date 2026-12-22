@@ -236,7 +236,7 @@ final class BarraZoom: BarraLinea {
 extension ModeloEditor {
     /// Un paso de deshacer. Los zooms que se quitan o se suman pueden mover los índices: lo elegido se suelta.
     func alternarZoomAutomatico() {
-        let clics = eventos.clics, duracion = eventos.duracion
+        let clics = clicsParaZoom(eventos), duracion = eventos.duracion
         cambiar { $0.alternarZoomAutomatico(clics: clics, duracion: duracion) }
         if case .zoom = seleccion { seleccion = nil }
         avisar(.zoomAutomatico(proyecto.zoomAutomatico))

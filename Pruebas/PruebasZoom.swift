@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 private func clic(_ t: Double) -> Clic { Clic(t: t, x: 800, y: 500, boton: .izquierdo, baja: true) }
+private func clicEn(_ t: Double, _ x: Double, _ y: Double) -> Clic { Clic(t: t, x: x, y: y, boton: .izquierdo, baja: true) }
 private func b(_ i: Double, _ f: Double) -> BloqueZoom { BloqueZoom(inicio: i, fin: f, nivel: 2, modo: .sigueMouse) }
 private func bloques(_ ts: [Double]) -> [BloqueZoom] { zoomsAutomaticos(clics: ts.map(clic), duracion: 60) }
 
@@ -43,6 +44,33 @@ func pruebasZoom() {
         let cs = [Clic(t: 10, x: 0, y: 0, boton: .derecho, baja: true),
                   Clic(t: 20, x: 0, y: 0, boton: .izquierdo, baja: false)]
         try igual(zoomsAutomaticos(clics: cs, duracion: 60), [])
+    }
+
+    prueba("zoom automático: un clic fuera de lo grabado no crea zoom") {
+        // Ventana de 656 × 422 pt: el clic de "Parar" cae en la barra de menús, 375 pt más arriba.
+        var ev = Eventos(anchoPixeles: 1312, altoPixeles: 844, escala: 2, duracion: 21.3, pantallaInicio: 0, fuente: "ventana: Texto - x",
+                         muestras: [], clics: [clicEn(3, 149, 90), clicEn(8, 228, 116), clicEn(17.1, 564, -375)])
+        try igual(Proyecto.inicial(eventos: ev).zooms.map(\.inicio), [2.4, 7.4])
+        // Al otro lado, a la derecha y abajo (otro monitor u otra ventana), igual; justo en el borde, cuenta.
+        ev.clics = [clicEn(2, -1, 90), clicEn(7, 657, 90), clicEn(12, 100, 423), clicEn(18, 656, 422)]
+        try igual(Proyecto.inicial(eventos: ev).zooms.map(\.inicio), [17.4])
+        // Fuera y dentro seguidos: el de fuera no alarga el zoom del de dentro.
+        ev.clics = [clicEn(5, 100, 100), clicEn(7, 100, -20)]
+        try igual(Proyecto.inicial(eventos: ev).zooms.map(\.fin), [7])
+    }
+    prueba("zoom automático: parar desde la barra de menús no crea zoom en pantalla completa") {
+        var ev = Eventos(anchoPixeles: 1920, altoPixeles: 1080, escala: 1, duracion: 60, pantallaInicio: 0, fuente: "pantalla",
+                         muestras: [], clics: [clicEn(10, 800, 500), clicEn(58.4, 1270, 14)])
+        try igual(Proyecto.inicial(eventos: ev).zooms.map(\.inicio), [9.4])
+        // El mismo lugar antes del final es un menú que se está mostrando: sí crea zoom.
+        ev.clics = [clicEn(30, 60, 14)]
+        try igual(Proyecto.inicial(eventos: ev).zooms.map(\.inicio), [29.4])
+        // Al final, pero en el contenido: también.
+        ev.clics = [clicEn(58.4, 800, 500)]
+        try igual(Proyecto.inicial(eventos: ev).zooms.count, 1)
+        // En una zona, la parte de arriba es contenido.
+        ev.fuente = "zona"; ev.clics = [clicEn(58.4, 800, 14)]
+        try igual(Proyecto.inicial(eventos: ev).zooms.count, 1)
     }
 
     prueba("sin zoom se ve todo") { try igual(enc([]).rect(en: 5), CGRect(x: 0, y: 0, width: 1, height: 1)) }
