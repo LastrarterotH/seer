@@ -8,6 +8,8 @@ final class MedidasPanel {
     var altoMaximo: CGFloat
     /// Solo para las muestras: abre la lista de Audio de apps al dibujar el panel.
     var audioAbiertoAlInicio = false
+    /// Solo para las muestras: la pregunta de Descartar, abierta.
+    var preguntaDescartar = false
     init(altoMaximo: CGFloat = 800) { self.altoMaximo = altoMaximo }
 }
 
@@ -19,7 +21,7 @@ struct VistaPanel: View {
 
     var body: some View {
         Group {
-            if modelo.grabando { PanelGrabando(modelo: modelo) } else { PanelListo(modelo: modelo, medidas: medidas) }
+            if modelo.grabando { PanelGrabando(modelo: modelo, preguntaDescartar: medidas.preguntaDescartar) } else { PanelListo(modelo: modelo, medidas: medidas) }
         }
         .frame(width: Diseno.ancho)
         .background(Color.white)
@@ -93,16 +95,25 @@ private struct Valor: View {
     }
 }
 
-/// Botón de texto (`.link`): 12,5 pt, peso medio, 4 pt arriba y abajo.
+/// Botón chico del panel: 12,5 pt con borde, para que se note que se puede presionar (antes era texto suelto y se
+/// confundía con una etiqueta). `lleno`: negro, para la acción que confirma.
 struct Enlace: View {
     var texto: String
+    var lleno = false
     var accion: () -> Void
+    @State private var encima = false
     var body: some View {
         Button(action: accion) {
-            Text(texto).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).foregroundStyle(Diseno.tinta).padding(.vertical, 4)
+            Text(texto).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).foregroundStyle(lleno ? Color.white : Diseno.tinta)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(lleno ? Diseno.tinta : (encima ? Diseno.suave : Color.white)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(lleno ? Color.clear : Diseno.campoBorde, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { encima = $0 }
     }
 }
 
@@ -179,6 +190,52 @@ private struct FilaPausa: View {
         .opacity(activa ? 1 : 0.4)
         .accessibilityLabel(enPausa ? TextoPausa.reanudar : TextoPausa.pausar)
         .accessibilityHint(atajo)
+    }
+}
+
+/// Descartar lo que se está grabando, bajo Parar. Pregunta en la misma fila (la grabación sigue mientras tanto) y la
+/// envía a la Papelera, así que un clic por error no pierde nada.
+private struct FilaDescartar: View {
+    var activa = true
+    var accion: () -> Void
+    @State private var preguntando: Bool
+
+    init(activa: Bool, preguntando: Bool = false, accion: @escaping () -> Void) {
+        self.activa = activa
+        self.accion = accion
+        _preguntando = State(initialValue: preguntando)
+    }
+
+    var body: some View {
+        Group {
+            if preguntando {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L("¿Descartar lo grabado?")).font(Diseno.letra(13, .semibold)).lineaCSS(13).foregroundStyle(Diseno.tinta)
+                        Text(L("Se envía a la Papelera.")).font(Diseno.letra(12)).lineaCSS(12).foregroundStyle(Diseno.gris)
+                    }
+                    Spacer(minLength: 8)
+                    Enlace(texto: L("No")) { preguntando = false }
+                    Enlace(texto: L("Descartar"), lleno: true, accion: accion)
+                }
+            } else {
+                Button { preguntando = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "trash").font(.system(size: 14, weight: .medium)).frame(width: 28)
+                        Text(L("Descartar grabación")).font(Diseno.letra(14, .medium)).lineaCSS(14)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Diseno.tinta)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(height: 50)
+        .padding(.horizontal, Diseno.margen)
+        .disabled(!activa)
+        .opacity(activa ? 1 : 0.4)
     }
 }
 
@@ -266,8 +323,8 @@ private struct IconoApp: View {
     }
 }
 
-/// `.mini-cam` (58 × 38): la cámara en vivo solo si la persona la pidió ("Ver") con el panel abierto, sin grabar y con el permiso ya dado
-/// (nunca se pide desde aquí). Si no, un recuadro gris con "Ver" (sin el permiso, gris liso). Las muestras ponen una imagen fija en `camaraPintada`.
+/// `.mini-cam` (58 × 38): la cámara en vivo solo si la persona la pidió ("Probar") con el panel abierto, sin grabar y con el permiso ya dado
+/// (nunca se pide desde aquí). Si no, un recuadro gris con "Probar" (sin el permiso, gris liso). Las muestras ponen una imagen fija en `camaraPintada`.
 private struct MiniaturaCamara: View {
     let modelo: ModeloApp
 
@@ -281,8 +338,8 @@ private struct MiniaturaCamara: View {
             } else if pedida, modelo.panelAbierto {
                 VistaCamara(camara: p.camara, espejo: p.camaraEspejo).id(String(describing: p.camara))
             } else {
-                Diseno.suave.overlay {
-                    if puedeVer { Text(L("Ver")).font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris) }
+                (puedeVer ? Color.white : Diseno.suave).overlay {
+                    if puedeVer { Text(L("Probar")).font(Diseno.letra(12, .medium)).foregroundStyle(Diseno.tinta) }
                 }
             }
         }
@@ -315,11 +372,11 @@ private struct RecuadroMicrofono: View {
                         }
                     }
                 } else {
-                    Text(L("Probar")).font(Diseno.letra(11, .medium)).foregroundStyle(Diseno.gris)
+                    Text(L("Probar")).font(Diseno.letra(12, .medium)).foregroundStyle(Diseno.tinta)
                 }
             }
             .frame(width: 58, height: 38)
-            .background(Diseno.suave)
+            .background(probando ? Diseno.suave : Color.white)
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.black.opacity(0.2), lineWidth: Diseno.filo))
             .contentShape(Rectangle())
@@ -599,35 +656,37 @@ private struct PanelListo: View {
         .padding(EdgeInsets(top: 20, leading: Diseno.margen, bottom: 14, trailing: Diseno.margen))
     }
 
-    // 2. Qué grabar
+    // 2. Qué grabar: tres botones del mismo ancho, la elegida en negro
     private var pestanas: some View {
-        HStack(alignment: .bottom, spacing: 22) {
+        HStack(spacing: 8) {
             ForEach([TipoFuente.pantalla, .ventana, .zona], id: \.self) { t in
                 let si = p.fuente == t
                 Button { elegir(t) } label: {
-                    Text(nombreTipo(t))
-                        .font(Diseno.letra(15, .medium)).lineaCSS(15)
-                        .foregroundStyle(si ? Diseno.tinta : Diseno.gris)
-                        .padding(.bottom, 11)
-                        .overlay(alignment: .bottom) {
-                            if si { Rectangle().fill(Diseno.tinta).frame(height: 3).offset(y: 1) }
-                        }
-                        .contentShape(Rectangle())
+                    HStack(spacing: 7) {
+                        Image(systemName: simbolo(t)).font(.system(size: 13, weight: .medium))
+                        Text(nombreTipo(t)).font(Diseno.letra(14, .semibold)).lineaCSS(14).lineLimit(1)
+                    }
+                    .foregroundStyle(si ? Color.white : Diseno.tinta)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(si ? Diseno.tinta : Diseno.suave))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(si ? .isSelected : [])
             }
-            Spacer(minLength: 0)
-            if p.fuente != .pantalla {
-                Button { volverAElegir() } label: {
-                    Text(L("Volver a elegir")).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5).padding(.bottom, 11).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
         }
-        .padding(.top, modelo.tarjetas.visible == nil ? 4 : 12)       // `.tarjeta+.que{padding-top:12px}`
+        .padding(.top, modelo.tarjetas.visible == nil && !primerUso ? 2 : 14)
+        .padding(.bottom, 2)
         .padding(.horizontal, Diseno.margen)
-        .filete(.bottom, Diseno.tinta)
+    }
+
+    private func simbolo(_ t: TipoFuente) -> String {
+        switch t {
+        case .pantalla: return "display"
+        case .ventana: return "macwindow"
+        case .zona: return "rectangle.dashed"
+        }
     }
 
     private func elegir(_ t: TipoFuente) {
@@ -663,13 +722,12 @@ private struct PanelListo: View {
                 Text(d.detalle).font(Diseno.letra(12)).lineaCSS(12).foregroundStyle(Diseno.gris).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if p.fuente == .zona {
-                // "Ver" muestra el marco en su lugar; si la zona ya no cabe, lo que sigue es elegir otra.
-                Button { if d.zonaFuera { volverAElegir() } else { modelo.acciones.verZona() } } label: {
-                    Text(d.zonaFuera ? L("Volver a elegir") : L("Ver")).font(Diseno.letra(12.5, .medium)).lineaCSS(12.5)
-                        .padding(.vertical, 4).contentShape(Rectangle())
+            // Junto a lo que cambian. "Ver" muestra el marco en su lugar (si la zona ya no cabe, solo queda elegir otra).
+            if p.fuente != .pantalla {
+                HStack(spacing: 6) {
+                    if p.fuente == .zona, !d.zonaFuera { Enlace(texto: L("Ver")) { modelo.acciones.verZona() } }
+                    Enlace(texto: L("Elegir otra")) { volverAElegir() }
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 12)
@@ -1000,8 +1058,8 @@ private struct PanelListo: View {
             Button { modelo.acciones.salir() } label: { Text(L("Salir")).lineaCSS(12.5).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
         }
-        .font(Diseno.letra(12.5))
-        .foregroundStyle(Diseno.gris)
+        .font(Diseno.letra(12.5, .medium))
+        .foregroundStyle(Diseno.tinta)
         // Sin línea ni franja propias: arriba ya hay una, la negra de Grabar o la gris del aviso de atajo ocupado.
         .padding(EdgeInsets(top: 10, leading: Diseno.margen, bottom: 12, trailing: Diseno.margen))
     }
@@ -1115,6 +1173,8 @@ enum MenuGrabacion {
 
 private struct PanelGrabando: View {
     let modelo: ModeloApp
+    /// Solo para las muestras: dibuja la pregunta de Descartar ya abierta.
+    var preguntaDescartar = false
 
     var body: some View {
         let p = modelo.preferencias
@@ -1169,11 +1229,9 @@ private struct PanelGrabando: View {
                 modelo.acciones.alternarPausa()
             }
             FilaGrabar(parar: true, atajo: p.atajo.texto) { modelo.acciones.parar() }
-
-            Text(L("Las opciones se cambian al parar."))
-                .font(Diseno.letra(12.5)).lineaCSS(12.5).foregroundStyle(Diseno.gris)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: 11, leading: Diseno.margen, bottom: 13, trailing: Diseno.margen))
+            // `id`: al volver a abrir el panel, la pregunta empieza de cero.
+            FilaDescartar(activa: modelo.fase == .grabando, preguntando: preguntaDescartar) { modelo.acciones.descartar() }
+                .id(modelo.panelAbierto)
         }
     }
 

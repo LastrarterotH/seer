@@ -109,6 +109,7 @@ enum Muestras {
         modelo.tarjetas = ColaTarjetas()
         modelo.exportacion = nil
         try panelEn("grabando")
+        escritos.append(try guardar(panel(modelo, preguntaDescartar: true), en: carpeta.appendingPathComponent("grabando-descartar.png")))
 
         escritos.append(try guardar(barra(), en: carpeta.appendingPathComponent("barra.png")))
 
@@ -469,9 +470,10 @@ enum Muestras {
         return r.cgImage
     }
 
-    private static func panel(_ m: ModeloApp, audioAbierto: Bool = false) throws -> CGImage {
+    private static func panel(_ m: ModeloApp, audioAbierto: Bool = false, preguntaDescartar: Bool = false) throws -> CGImage {
         let medidas = MedidasPanel(altoMaximo: 2000)
         medidas.audioAbiertoAlInicio = audioAbierto
+        medidas.preguntaDescartar = preguntaDescartar
         guard let img = sacar(VistaPanel(modelo: m, medidas: medidas)) else { throw Falla.dibujo("el panel") }
         return img
     }

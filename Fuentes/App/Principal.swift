@@ -76,6 +76,7 @@ enum Principal {
             modelo.acciones = AccionesPanel(
                 grabar: { panel.cerrar(); sesion.pedirGrabar() },
                 parar: { panel.cerrar(); sesion.pedirParar() },
+                descartar: { panel.cerrar(); sesion.pedirDescartar() },
                 alternarPausa: { sesion.alternarPausa() },
                 elegirVentana: { panel.cerrar(); sesion.elegirVentanaDesdePanel() },
                 elegirZona: { panel.cerrar(); sesion.elegirZonaDesdePanel() },

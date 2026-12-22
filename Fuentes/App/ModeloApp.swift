@@ -21,7 +21,8 @@ extension PantallaPanel {
 
 /// Lo que el panel puede pedir; las conecta Principal. Todas en el hilo principal.
 struct AccionesPanel {
-    var grabar: () -> Void = {}, parar: () -> Void = {}, alternarPausa: () -> Void = {}, elegirVentana: () -> Void = {}, elegirZona: () -> Void = {}
+    /// `descartar`: para la grabación en curso y la envía a la Papelera.
+    var grabar: () -> Void = {}, parar: () -> Void = {}, descartar: () -> Void = {}, alternarPausa: () -> Void = {}, elegirVentana: () -> Void = {}, elegirZona: () -> Void = {}
     var verZona: () -> Void = {}, abrirAjustes: () -> Void = {}, abrirGrabaciones: () -> Void = {}, salir: () -> Void = {}
     /// Abre Ajustes con el grabador de teclas listo ("Cambiar" del atajo ocupado).
     var abrirAjustesEnAtajo: () -> Void = {}

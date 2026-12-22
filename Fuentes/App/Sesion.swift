@@ -192,6 +192,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     func pedirAlternar() { ejecutar(accionGrabar(fase: fase, alternar: true)) }
     func pedirGrabar() { ejecutar(accionGrabar(fase: fase, alternar: false)) }
     func pedirParar() { if fase == .grabando { parar(motivoCaida: nil) } }
+    /// "Descartar" del panel, ya confirmado: para y envía la grabación a la Papelera, sin preguntar dónde guardarla.
+    func pedirDescartar() { if fase == .grabando { parar(motivoCaida: nil, descartando: true) } }
 
     /// Atiende en la cola principal: lee la fase y la carpeta del momento, responde y deja el trabajo para después.
     private func abrirCanal() {
@@ -705,7 +707,7 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
         }
     }
 
-    private func parar(motivoCaida: CausaCaida?) {
+    private func parar(motivoCaida: CausaCaida?, descartando: Bool = false) {
         guard fase == .grabando, let c = captura, let carpeta else { return }
         fase = .parando
         marco.ocultar(); zonaEnCurso = nil
@@ -742,6 +744,13 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
             // (la exportación la recupera antes de exportar).
             let grabacion = r.eventos.map {
                 Grabacion(carpeta: carpeta, fecha: fecha, duracion: $0.duracion, bytes: bytes, tipo: tipoDesdeFuente($0.fuente))
+            }
+            // Descartada: ni tarjeta, ni panel de guardar, ni editor. Si no se pudo enviar a la Papelera, sigue como una normal.
+            if descartando, let grabacion, enviarALaPapelera(grabacion.carpeta) {
+                modelo.refrescarGrabaciones()
+                alTerminarDeParar()
+                responderSalida()
+                return
             }
             // La línea sale siempre que hubo micrófono (también si nunca llegó un buffer); "Escuchar" solo con la pista guardada.
             let silencio = huboMicrofono ? resumenSilencio(tramosSilencio, duracion: duracion) : nil
@@ -802,8 +811,8 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
     /// Decisión 5: el panel de guardar de macOS, suelto y con la app al frente (todavía no hay ventana del editor),
     /// propone el nombre del paquete y la última carpeta elegida (si ya no existe o nunca se eligió, la de Seer). Guardar
     /// mueve el paquete; en otro disco eso copia un video quizás grande, así que va fuera del hilo principal y el editor
-    /// se abre al terminar. Si no se puede, el paquete queda donde se grabó y la tarjeta lo dice. Cancelar lo deja donde
-    /// se grabó, como antes. `alTerminar` recibe la grabación con su ubicación final y si no se pudo guardar donde se pidió.
+    /// se abre al terminar. Si no se puede, el paquete queda donde se grabó y la tarjeta lo dice. Cancelar pregunta
+    /// si se descarta (va a la Papelera y no se abre nada) o se conserva donde se grabó. `alTerminar` recibe la grabación con su ubicación final y si no se pudo guardar donde se pidió.
     /// El panel se abre en un turno del bucle (`enUnTurnoDelBucle`), no dentro del `Task` que paró: mientras está abierto
     /// sigue corriendo la cola principal (el avance de la exportación, el guardado, el cierre del panel en el delegado).
     private func preguntarDondeGuardar(_ g: Grabacion, alTerminar: @escaping (Grabacion, Bool) -> Void) {
@@ -832,7 +841,10 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                 alTerminar(g, false)
                 return
             }
-            guard respuesta == .OK, let url = panel.url else { alTerminar(g, false); return }
+            guard respuesta == .OK, let url = panel.url else {
+                if confirmarDescarte(), enviarALaPapelera(paquete) { modelo.refrescarGrabaciones() } else { alTerminar(g, false) }
+                return
+            }
             let destino = Grabaciones.conExtension(url)
             let raices = [Grabaciones.raiz, Grabaciones.porDefecto]
             // Mientras se mueve (en otro disco, minutos), el original no se lista, abre, exporta ni va a la Papelera:
@@ -855,6 +867,26 @@ final class Sesion: NSObject, SCContentSharingPickerObserver {
                 }
             }
         } }
+    }
+
+    /// Cancelar el panel de guardar no basta para saber qué quiere la persona: se pregunta. Escape conserva.
+    private func confirmarDescarte() -> Bool {
+        let a = NSAlert()
+        a.messageText = L("¿Descartar esta grabación?")
+        a.informativeText = L("Si la descartas, se envía a la Papelera. Si la conservas, queda en Grabaciones y se abre en el editor.")
+        a.addButton(withTitle: L("Descartar"))
+        a.addButton(withTitle: L("Conservar")).keyEquivalent = "\u{1b}"
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    private func enviarALaPapelera(_ paquete: URL) -> Bool {
+        do {
+            try FileManager.default.trashItem(at: paquete, resultingItemURL: nil)
+            return true
+        } catch {
+            Principal.anotar(paquete, L("No se pudo enviar la grabación a la Papelera: \(error.localizedDescription)"))
+            return false
+        }
     }
 
     private func terminarDeGuardar(_ g: Grabacion, en destino: URL, _ r: Result<URL, ErrorMover>,
