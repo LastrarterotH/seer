@@ -27,6 +27,8 @@ struct HojaExportar: View {
     /// Con subtítulos: dibujados en el video, en un .srt junto a él, las dos cosas o ninguna.
     @State private var subtitulosEnVideo: Bool
     @State private var subtitulosEnArchivo: Bool
+    /// La lista de capítulos ya se copió: el botón lo dice hasta cerrar la hoja.
+    @State private var capitulosCopiados = false
 
     init(modelo: ModeloEditor, alCancelar: @escaping () -> Void, alExportar: @escaping (Salida) -> Void) {
         self.modelo = modelo
@@ -111,6 +113,7 @@ struct HojaExportar: View {
                     fila(L("Subtítulos"), opciones: [(L("En el video"), subtitulosEnVideo, { subtitulosEnVideo.toggle() }),
                                                   ("Archivo .srt", subtitulosEnArchivo, { subtitulosEnArchivo.toggle() })])
                 }
+                if !modelo.marcadores.isEmpty { filaCapitulos }
             }
             .overlay(alignment: .top) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
             .padding(.top, 12)
@@ -175,6 +178,41 @@ struct HojaExportar: View {
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Exportar video"))
+    }
+
+    /// Con marcadores en la grabación: copia la lista de capítulos para la descripción de YouTube. No cambia lo que se exporta.
+    private var filaCapitulos: some View {
+        let inicios = iniciosCapitulos(modelo.marcadores, mapa: modelo.mapa)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(TextoCapitulos.fila).font(.system(size: 13))
+                Spacer(minLength: 0)
+                Button {
+                    copiarCapitulos(inicios)
+                    capitulosCopiados = true
+                } label: {
+                    // Los dos textos ocupan su lugar: el botón no cambia de ancho al copiar.
+                    ZStack {
+                        Text(TextoCapitulos.copiar).opacity(capitulosCopiados ? 0 : 1)
+                        Text(TextoCapitulos.copiado).opacity(capitulosCopiados ? 1 : 0)
+                    }
+                    .font(.system(size: 12.5, weight: .medium))
+                    .padding(.horizontal, 12).frame(height: 28)
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PaletaEditor.linea.color, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(inicios.isEmpty)
+                .opacity(inicios.isEmpty ? 0.4 : 1)
+                .accessibilityLabel(capitulosCopiados ? TextoCapitulos.copiado : "\(TextoCapitulos.copiar), \(TextoCapitulos.fila)")
+            }
+            Text(TextoCapitulos.nota(inicios.count))
+                .font(.system(size: 11.5))
+                .foregroundStyle(PaletaEditor.gris.color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(PaletaEditor.linea.color).frame(height: 1) }
     }
 
     private func fila(_ rotulo: String, opciones: [(String, Bool, () -> Void)]) -> some View {

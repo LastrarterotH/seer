@@ -319,6 +319,11 @@ enum Muestras {
         escritos.append(try guardar(editor(hojaExportar: true), en: carpeta.appendingPathComponent("editor-exportar.png")))
         escritos.append(try guardar(editor(hojaExportar: true, monitor: true),
                                     en: carpeta.appendingPathComponent("editor-exportar-monitor.png")))
+        // Con marcadores, la hoja trae la fila de capítulos para YouTube; con uno solo no alcanza y el botón queda inactivo.
+        escritos.append(try guardar(editor(hojaExportar: true, marcadores: [33, 70, 104]),
+                                    en: carpeta.appendingPathComponent("editor-exportar-capitulos.png")))
+        escritos.append(try guardar(editor(hojaExportar: true, marcadores: [33]),
+                                    en: carpeta.appendingPathComponent("editor-exportar-un-marcador.png")))
         escritos.append(try guardar(editor(exportando: 0.45), en: carpeta.appendingPathComponent("editor-exportando.png")))
         escritos.append(try guardar(editor(otraExportacion: true), en: carpeta.appendingPathComponent("editor-otra-exportacion.png")))
 
@@ -496,7 +501,7 @@ enum Muestras {
                                siluetaCamara: Bool = false, tramosAudio: Bool = false, limpiarVoz: Bool = false,
                                limpiando: Double? = nil, emparejar: Bool = false, midiendo: Bool = false,
                                pestana: PestanaEstilo = .fondo, estilos: EstilosGuardados? = nil,
-                               sinFondo: Bool = false, monitor: Bool = false) throws -> CGImage {
+                               sinFondo: Bool = false, monitor: Bool = false, marcadores: [Double] = []) throws -> CGImage {
         let g = grabacion("Clase de álgebra", 0, 22, 41, 125, 1_800_000_000, .zona)
         // Con zooms: los clics y los cinco zooms de la maqueta (`RUTA` y `S.zoom`), con el cuarto en modo fijo.
         let clics = conZooms ? [(7.2, 118.0, 172.0), (9.8, 445, 246), (31.5, 1250, 127), (34, 1150, 244), (52, 1130, 566),
@@ -510,6 +515,7 @@ enum Muestras {
         // Con voz y apps grabadas: los dos carriles de Audio, con las ondas pintadas de `picosDeMuestra`.
         eventos.microfonoInicio = 0
         eventos.appsInicio = 0
+        if !marcadores.isEmpty { eventos.marcadores = marcadores.enumerated().map { Marcador(id: $0 + 1, t: $1) } }
         var proyecto = Proyecto.inicial(eventos: eventos)
         if monitor {                               // un monitor externo sin Retina: "Como la grabación" al 100 %; la hoja abre en Original, al doble
             proyecto.estilo.proporcion = .grabacion

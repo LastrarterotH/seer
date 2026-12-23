@@ -79,6 +79,7 @@ pruebasVarios()
 pruebasSilencios()
 pruebasVersiones()
 pruebasSubtitulos()
+pruebasCapitulos()
 pruebasIdioma()
 
 print("\n\(total - fallos) de \(total) pruebas pasaron")

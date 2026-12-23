@@ -347,7 +347,8 @@ func pruebasTextos() {
             }
         }
         textos += [TextoPausa.pausar, TextoPausa.reanudar, TextoPausa.enPausa, TextoPausa.filaAjustes, TextoPausa.atajoRepetido, TextoMarcador.filaAjustes,
-                    TextoEscritorio.ajuste, TextoEscritorio.nota, TextoMarcador.borrar, TextoMarcador.etiqueta(Marcador(id: 2, t: 65)), texto(AvisoEditor.marcadorBorrado)]
+                    TextoEscritorio.ajuste, TextoEscritorio.nota, TextoMarcador.borrar, TextoMarcador.etiqueta(Marcador(id: 2, t: 65)), TextoCapitulos.fila, TextoCapitulos.copiar,
+                    TextoCapitulos.copiado, TextoCapitulos.nota(4), TextoCapitulos.nota(0), textoCapitulos([0, 65]), texto(AvisoEditor.marcadorBorrado)]
         textos += [texto(NotaFila.zonaFuera), texto(NotaFila.camaraAusente("FaceTime HD")), texto(NotaFila.sinPermiso), texto(NotaFila.appCerrada),
                    texto(NotaFila.atajoOcupado("⌘⇧2")), textoCancelarCuenta(atajo: "⌘⇧2"), texto(NoDisponible.grabando),
                    texto(NoDisponible.exportandoEsta), texto(NoDisponible.otraExportacion), textoPapelera(g),
