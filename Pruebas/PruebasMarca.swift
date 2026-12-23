@@ -16,7 +16,7 @@ private func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (r: Double, g: Double,
 func pruebasMarca() {
     prueba("la marca tiene nombre, versión y bundle id estable") {
         try igual(Marca.nombre, "Seer")
-        try igual(Marca.version, "1.5.1")
+        try igual(Marca.version, "1.5.2")
         try igual(Marca.bundleID, "local.grabadora-pantalla")
     }
 

@@ -24,7 +24,7 @@ Necesitas un Mac con chip de Apple (M1 o posterior) y macOS 15.2 o posterior. Pa
 1. Descarga **[Seer.zip](https://github.com/LastrarterotH/seer/releases/latest/download/Seer.zip)**, la última versión (unos 13 MB).
 2. Abre el archivo descargado: se descomprime solo y aparece **Seer**.
 3. Arrastra **Seer** a la carpeta **Aplicaciones**.
-4. Ábrela con doble clic. La primera vez, macOS la bloquea con un aviso que dice que Apple no pudo verificarla. Aprieta **"Listo"** (no la mandes a la Papelera).
+4. Ábrela con doble clic. La primera vez, macOS la bloquea con un aviso que dice que Apple no pudo verificarla. Aprieta **"Listo"** (no la envíes a la Papelera).
 5. Abre **Ajustes del Sistema > Privacidad y seguridad** y baja hasta la sección **Seguridad**. Ahí aparece un aviso sobre Seer: aprieta **"Abrir igualmente"** y confirma con tu contraseña o Touch ID.
 6. Si vuelve a aparecer el aviso, aprieta **"Abrir igualmente"** otra vez. Seer queda en la barra de menús, arriba a la derecha, con su ícono de ojo, y la primera vez muestra una bienvenida.
 7. Abre el panel desde el ícono. Para grabar, macOS te pide el permiso de **Grabación de pantalla**: actívalo y deja que Seer se reabra (el panel te ofrece hacerlo). El micrófono y la cámara los pide solo cuando los uses.
@@ -61,9 +61,9 @@ Si no hay firma propia y ya tenías el certificado "Grabadora Local" de `herrami
 2. Abre el panel desde el ícono y elige qué grabar: la pantalla, una ventana o una zona.
 3. Decide si grabas la voz (micrófono), el audio de la computadora o de ciertas apps, y la cámara.
 4. Empieza con el botón del panel o con el atajo global (`⌘⇧2` por defecto; en Ajustes puedes elegir `⌥⌘R` o `⌃⌘R`). Hay una cuenta regresiva.
-5. Para detener, usa el mismo atajo o el panel. Para pausar y reanudar mientras grabas, usa `⌥⌘P` (se puede cambiar en Ajustes) o el botón Pausar del panel: lo que pasa en la pausa no queda en el video. Para dejar un marcador en un momento importante, usa `⌥⌘M` (también se cambia en Ajustes); en pausa no hace nada.
+5. Para detener, usa el mismo atajo o el panel. Para pausar y reanudar mientras grabas, usa `⌥⌘P` (se puede cambiar en Ajustes) o el botón Pausar del panel: lo que pasa en la pausa no queda en el video. Si no te gustó cómo salió, "Descartar grabación" la envía a la Papelera sin guardarla. Para dejar un marcador en un momento importante, usa `⌥⌘M` (también se cambia en Ajustes); en pausa no hace nada.
    Al grabar la pantalla o una zona, los íconos del escritorio no salen en el video, pero en tu pantalla siguen ahí. Puedes cambiarlo en Ajustes con "Ocultar los íconos del escritorio" (en el modo ventana no aplica).
-6. Al detener, Seer te pide el nombre y la carpeta del proyecto (si cancelas, queda en la carpeta de Seer con el nombre de la fecha) y la grabación se abre en el editor. Las anteriores están en la ventana Grabaciones, también las que guardaste en otras carpetas.
+6. Al detener, Seer te pide el nombre y la carpeta del proyecto (si cancelas, te pregunta si la descartas o la conservas) y la grabación se abre en el editor. Las anteriores están en la ventana Grabaciones, también las que guardaste en otras carpetas.
 7. Elige un estilo, ajusta lo que quieras y usa "Exportar".
 
 ## Permisos
@@ -100,7 +100,7 @@ Si la app se cierra a mitad de una grabación, al abrirse recupera lo que alcanz
 - **Subtítulos:** "Generar subtítulos" transcribe tu voz en el Mac, sin internet (necesita macOS 26). Los corriges, eliges su estilo y al exportar decides si van en el video, en un archivo .srt o en los dos.
 - **Audio y música:** limpiar la voz, emparejar el volumen, silenciar tramos y música de fondo opcional, con seis estilos. La música tiene su propia pista: tira de su línea para subirle o bajarle el volumen, divídela con `C` para cambiar solo una parte y decide cuánto tarda en entrar y en salir.
 - **Estilos:** guarda una combinación y úsala en la próxima grabación.
-- **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos.
+- **Marcadores:** los momentos que marcaste con `⌥⌘M` aparecen como banderitas en la regla de la línea de tiempo: un clic te lleva ahí y puedes borrarlos. La hoja de Exportar copia con ellos la lista de capítulos para la descripción de YouTube, con los tiempos del video final (YouTube pide al menos tres, de 10 segundos o más).
 - **Exportar:** video MP4 en H.264 o HEVC, en 1080p, 1440p u Original (el tamaño de la grabación, hasta 4K), a 30 o 60 cuadros por segundo; en 9:16, 1080 × 1920 o 1440 × 2560. También desde el menú Archivo (⌘E), que trae además Mostrar en el Finder y Enviar a la Papelera. Si grabaste en una pantalla sin Retina, Original exporta al doble: el texto se ve nítido aunque el reproductor agrande el video, a cambio de un archivo más pesado. El deslizador de Tamaño (pestaña Fondo) tiene una marca de tamaño real: con el Tamaño ahí, la hoja de Exportar abre en 1080p (o en 1440p si la grabación no cabe) y la grabación sale sin agrandarse ni achicarse, que es como mejor se lee el texto a pantalla completa. La hoja dice cuánto puede pesar el video como mucho ("hasta"): una pantalla con texto quieto suele pesar bastante menos. Al exportar, Seer te pregunta el nombre y la carpeta cada vez. macOS pregunta antes de reemplazar un archivo que ya existe, y Seer nunca lo hace por su cuenta. El video no queda dentro del proyecto, y el Finder se abre con él seleccionado.
 
 ## Desde la terminal
@@ -127,7 +127,7 @@ El ejecutable está en `/Applications/Seer.app/Contents/MacOS/Seer`.
 ## Desarrollo
 
 ```
-./probar.sh        # 1011 pruebas del núcleo
+./probar.sh        # 1178 pruebas del núcleo
 ./build.sh         # compila, firma e instala en /Applications
 ./build.sh --local # compila en .build/ sin instalar
 ```
