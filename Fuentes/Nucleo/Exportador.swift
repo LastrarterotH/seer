@@ -283,6 +283,7 @@ private final class MezclaAudio {
     private let salida: AVAssetReaderAudioMixOutput
     private var cursor = 0                       // cuadros ya entregados
     private let total: Int
+    private let finAudio: Int                    // cuadro donde termina el audio de la composición: después, solo silencio
     private var retenido: CMSampleBuffer?        // buffer leído que espera a que se rellene un hueco
     private var pendiente: CMSampleBuffer?       // siguiente buffer listo para escribir
     private var agotado = false
@@ -294,6 +295,7 @@ private final class MezclaAudio {
     init(composicion c: ComposicionEditada, duracion: Double) throws {
         guard let mezcla = c.mezclaAudio else { throw ErrorExportador.lectura(L("no hay audio que mezclar")) }
         total = Int((duracion * Self.tasa).rounded())
+        finAudio = min(total, Int((c.composicion.duration.seconds * Self.tasa).rounded()))
         lector = try AVAssetReader(asset: c.composicion)
         salida = AVAssetReaderAudioMixOutput(audioTracks: c.composicion.tracks(withMediaType: .audio), audioSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
@@ -301,7 +303,11 @@ private final class MezclaAudio {
             AVSampleRateKey: Self.tasa, AVNumberOfChannelsKey: 2])
         salida.audioMix = mezcla
         salida.audioTimePitchAlgorithm = ComposicionEditada.algoritmoTono
-        lector.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: duracion, preferredTimescale: 48_000))
+        // Solo hasta donde la composición tiene audio: más allá, si lo último que suena va a otra velocidad, AVFoundation a
+        // veces repite sus últimos 50 ms dentro del silencio (más con el Mac ocupado). El resto lo rellena `preparar`, y lo
+        // que igual llegue de más lo descarta `hastaElFinal`.
+        lector.timeRange = CMTimeRange(start: .zero, duration: min(CMTime(seconds: duracion, preferredTimescale: 48_000),
+                                                                   c.composicion.duration))
         lector.add(salida)
         var asbd = AudioStreamBasicDescription(
             mSampleRate: Self.tasa, mFormatID: kAudioFormatLinearPCM,
@@ -363,6 +369,18 @@ private final class MezclaAudio {
         return nuevo
     }
 
+    /// `m` sin lo que pase de `finAudio`; nil si empieza ahí o después.
+    private func hastaElFinal(_ m: CMSampleBuffer) -> CMSampleBuffer? {
+        let inicio = Int((CMSampleBufferGetPresentationTimeStamp(m).seconds * Self.tasa).rounded())
+        let n = CMSampleBufferGetNumSamples(m), caben = finAudio - inicio
+        if caben >= n { return m }
+        guard caben > 0 else { return nil }
+        var corto: CMSampleBuffer?
+        guard CMSampleBufferCopySampleBufferForRange(allocator: nil, sampleBuffer: m, sampleRange: CFRange(location: 0, length: caben),
+                                                     sampleBufferOut: &corto) == noErr else { return nil }
+        return corto
+    }
+
     /// Prepara `pendiente`: el siguiente buffer en orden, con silencio donde falte audio, ya por el limitador.
     private func preparar() {
         guard pendiente == nil else { return }
@@ -373,7 +391,12 @@ private final class MezclaAudio {
                 pendiente = silencio(cuadros: min(maximo, inicio - cursor)).map(limitado)
             } else { pendiente = limitado(r); retenido = nil }
         } else if !agotado {
-            if let m = salida.copyNextSampleBuffer() { retenido = m; preparar(); return }
+            while let m = salida.copyNextSampleBuffer() {
+                guard let util = hastaElFinal(m) else { continue }
+                retenido = util
+                preparar()
+                return
+            }
             agotado = true
             if lector.status == .failed { aviso = lector.error?.localizedDescription ?? L("falló la lectura") }
             preparar()
